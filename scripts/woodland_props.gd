@@ -105,7 +105,7 @@ func _spawn_grass() -> void:
 
 func _spawn_vine_leaves() -> void:
 	# Climbing heart-leaf vines on background trees (matches photo's pothos/philodendron vines)
-	var tree_anchors := [
+	var tree_anchors: Array[Vector3] = [
 		Vector3(-1.6, 0.5, -5.5),
 		Vector3(1.5, 0.5, -4.8),
 		Vector3(0.8, 0.5, -9.5),
@@ -149,7 +149,7 @@ func _spawn_vine_leaves() -> void:
 
 func _spawn_ferns() -> void:
 	# Arching fern clusters along the left undergrowth
-	var cluster_centers := [
+	var cluster_centers: Array[Vector3] = [
 		Vector3(-3.3, 0.0, -1.8),
 		Vector3(-3.8, 0.0, -3.2),
 		Vector3(-2.9, 0.0, -5.0),
