@@ -1,11 +1,13 @@
-[gd_scene load_steps=29 format=3]
+[gd_scene load_steps=28 format=3]
 
 [ext_resource type="Script" path="res://scripts/cat_path_scene.gd" id="1_scene"]
 [ext_resource type="PackedScene" path="res://scenes/cat.tscn" id="2_cat"]
+[ext_resource type="Script" path="res://scripts/woodland_props.gd" id="3_props"]
+[ext_resource type="Shader" path="res://shaders/woodland_ground.gdshader" id="4_ground_shader"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_overcast"]
-sky_top_color = Color(0.75, 0.8, 0.81, 1)
-sky_horizon_color = Color(0.86, 0.89, 0.85, 1)
+sky_top_color = Color(0.76, 0.81, 0.82, 1)
+sky_horizon_color = Color(0.88, 0.91, 0.87, 1)
 ground_bottom_color = Color(0.16, 0.22, 0.13, 1)
 ground_horizon_color = Color(0.65, 0.72, 0.58, 1)
 
@@ -16,75 +18,93 @@ sky_material = SubResource("ProceduralSkyMaterial_overcast")
 background_mode = 2
 sky = SubResource("Sky_overcast")
 ambient_light_source = 2
-ambient_light_color = Color(0.66, 0.71, 0.62, 1)
-ambient_light_energy = 0.8
+ambient_light_color = Color(0.68, 0.73, 0.64, 1)
+ambient_light_energy = 0.78
 tonemap_mode = 3
+tonemap_exposure = 1.05
 ssao_enabled = true
 ssao_radius = 1.2
-ssao_intensity = 1.4
+ssao_intensity = 1.5
+ssil_enabled = true
 glow_enabled = true
 glow_intensity = 0.35
 fog_enabled = true
 fog_light_color = Color(0.78, 0.84, 0.76, 1)
-fog_density = 0.014
+fog_density = 0.012
+volumetric_fog_enabled = true
+volumetric_fog_density = 0.018
+volumetric_fog_albedo = Color(0.82, 0.88, 0.8, 1)
 
-[sub_resource type="FastNoiseLite" id="FastNoiseLite_grass"]
+[sub_resource type="CameraAttributesPractical" id="CameraAttributesPractical_photo"]
+dof_blur_far_enabled = true
+dof_blur_far_distance = 16.0
+dof_blur_far_transition = 8.0
+dof_blur_amount = 0.06
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_ground"]
 noise_type = 3
-frequency = 0.045
+frequency = 0.05
 fractal_octaves = 4
 
-[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_grass_normal"]
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_ground_noise"]
 width = 512
 height = 512
-as_normal_map = true
-bump_strength = 4.0
-noise = SubResource("FastNoiseLite_grass")
+seamless = true
+noise = SubResource("FastNoiseLite_ground")
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_grass"]
-albedo_color = Color(0.24, 0.35, 0.15, 1)
-roughness = 0.96
-normal_enabled = true
-normal_scale = 0.8
-normal_texture = SubResource("NoiseTexture2D_grass_normal")
-uv1_scale = Vector3(14, 14, 14)
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_ground_normal"]
+width = 512
+height = 512
+seamless = true
+as_normal_map = true
+bump_strength = 4.5
+noise = SubResource("FastNoiseLite_ground")
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_ground"]
+shader = ExtResource("4_ground_shader")
+shader_parameter/noise_tex = SubResource("NoiseTexture2D_ground_noise")
+shader_parameter/normal_tex = SubResource("NoiseTexture2D_ground_normal")
+shader_parameter/grass_color = Vector3(0.2, 0.33, 0.11)
+shader_parameter/clover_color = Vector3(0.27, 0.43, 0.15)
+shader_parameter/dry_grass_color = Vector3(0.35, 0.31, 0.17)
+shader_parameter/dirt_color = Vector3(0.18, 0.14, 0.09)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_ground"]
 size = Vector3(40, 0.4, 50)
 
 [sub_resource type="BoxMesh" id="BoxMesh_ground"]
-material = SubResource("StandardMaterial3D_grass")
+material = SubResource("ShaderMaterial_ground")
 size = Vector3(40, 0.4, 50)
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_dirt"]
-albedo_color = Color(0.24, 0.19, 0.14, 1)
-roughness = 1.0
-normal_enabled = true
-normal_scale = 1.2
-normal_texture = SubResource("NoiseTexture2D_grass_normal")
-
-[sub_resource type="CylinderMesh" id="CylinderMesh_dirt_patch"]
-material = SubResource("StandardMaterial3D_dirt")
-top_radius = 1.9
-bottom_radius = 2.1
-height = 0.04
+[sub_resource type="Gradient" id="Gradient_oak_bark"]
+offsets = PackedFloat32Array(0, 0.35, 0.65, 1)
+colors = PackedColorArray(0.22, 0.19, 0.16, 1, 0.36, 0.32, 0.28, 1, 0.52, 0.48, 0.44, 1, 0.28, 0.25, 0.21, 1)
 
 [sub_resource type="FastNoiseLite" id="FastNoiseLite_oak_bark"]
 noise_type = 2
-frequency = 0.08
+frequency = 0.09
 fractal_octaves = 5
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_oak_albedo"]
+width = 512
+height = 512
+seamless = true
+color_ramp = SubResource("Gradient_oak_bark")
+noise = SubResource("FastNoiseLite_oak_bark")
 
 [sub_resource type="NoiseTexture2D" id="NoiseTexture2D_oak_normal"]
 width = 512
 height = 512
+seamless = true
 as_normal_map = true
-bump_strength = 8.0
+bump_strength = 9.0
 noise = SubResource("FastNoiseLite_oak_bark")
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_oak_bark"]
-albedo_color = Color(0.36, 0.32, 0.28, 1)
+albedo_texture = SubResource("NoiseTexture2D_oak_albedo")
 roughness = 0.95
 normal_enabled = true
-normal_scale = 1.4
+normal_scale = 1.5
 normal_texture = SubResource("NoiseTexture2D_oak_normal")
 uv1_scale = Vector3(2, 6, 2)
 
@@ -98,13 +118,24 @@ height = 7.5
 radius = 0.82
 height = 7.5
 
+[sub_resource type="Gradient" id="Gradient_cypress_bark"]
+offsets = PackedFloat32Array(0, 0.45, 0.8, 1)
+colors = PackedColorArray(0.24, 0.14, 0.1, 1, 0.39, 0.23, 0.16, 1, 0.48, 0.31, 0.22, 1, 0.28, 0.17, 0.12, 1)
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_cypress_albedo"]
+width = 512
+height = 512
+seamless = true
+color_ramp = SubResource("Gradient_cypress_bark")
+noise = SubResource("FastNoiseLite_oak_bark")
+
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_cypress_bark"]
-albedo_color = Color(0.36, 0.22, 0.16, 1)
+albedo_texture = SubResource("NoiseTexture2D_cypress_albedo")
 roughness = 0.92
 normal_enabled = true
-normal_scale = 1.1
+normal_scale = 1.2
 normal_texture = SubResource("NoiseTexture2D_oak_normal")
-uv1_scale = Vector3(1, 8, 1)
+uv1_scale = Vector3(1, 10, 1)
 
 [sub_resource type="CylinderMesh" id="CylinderMesh_cypress_trunk"]
 material = SubResource("StandardMaterial3D_cypress_bark")
@@ -116,25 +147,6 @@ height = 8.5
 radius = 0.34
 height = 8.5
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_foliage"]
-albedo_color = Color(0.16, 0.32, 0.13, 1)
-roughness = 0.82
-
-[sub_resource type="SphereMesh" id="SphereMesh_bush"]
-material = SubResource("StandardMaterial3D_foliage")
-radius = 0.9
-height = 1.2
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_moss"]
-albedo_color = Color(0.54, 0.58, 0.46, 1)
-roughness = 0.95
-
-[sub_resource type="CylinderMesh" id="CylinderMesh_moss"]
-material = SubResource("StandardMaterial3D_moss")
-top_radius = 0.04
-bottom_radius = 0.01
-height = 1.7
-
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_wire"]
 albedo_color = Color(0.84, 0.86, 0.84, 1)
 metallic = 0.45
@@ -142,25 +154,26 @@ roughness = 0.35
 
 [sub_resource type="BoxMesh" id="BoxMesh_wire_bar"]
 material = SubResource("StandardMaterial3D_wire")
-size = Vector3(0.018, 1.1, 0.018)
+size = Vector3(0.016, 1.15, 0.016)
 
 [node name="CatPathScene" type="Node3D"]
 script = ExtResource("1_scene")
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
 environment = SubResource("Environment_woodland")
+camera_attributes = SubResource("CameraAttributesPractical_photo")
 
 [node name="Sun" type="DirectionalLight3D" parent="."]
 transform = Transform3D(0.866025, -0.353553, 0.353553, 0, 0.707107, 0.707107, -0.5, -0.612372, 0.612372, 0, 14, 0)
 light_color = Color(0.95, 0.97, 0.92, 1)
-light_energy = 1.1
+light_energy = 1.15
 shadow_enabled = true
 
 [node name="ClearingSunSpot" type="OmniLight3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.5, 4.0, -14.0)
-light_color = Color(0.92, 1.0, 0.82, 1)
-light_energy = 2.4
-omni_range = 12.0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.5, 4.2, -14.0)
+light_color = Color(0.92, 1, 0.82, 1)
+light_energy = 2.8
+omni_range = 14.0
 
 [node name="PhotoCamera" type="Camera3D" parent="."]
 transform = Transform3D(0.996195, 0.0151344, -0.0858316, 0, 0.984808, 0.173648, 0.0871557, -0.172987, 0.98106, -0.2, 1.65, 6.2)
@@ -175,12 +188,8 @@ shape = SubResource("BoxShape3D_ground")
 [node name="MeshInstance3D" type="MeshInstance3D" parent="Ground"]
 mesh = SubResource("BoxMesh_ground")
 
-[node name="DirtPatchLeft" type="MeshInstance3D" parent="."]
-transform = Transform3D(1.35, 0, 0, 0, 1, 0, 0, 0, 1.15, -1.6, 0.01, 1.6)
-mesh = SubResource("CylinderMesh_dirt_patch")
-
 [node name="MainLeftOak" type="StaticBody3D" parent="."]
-transform = Transform3D(0.984808, -0.173648, 0, 0.173648, 0.984808, 0, 0, 0, 1, -2.0, 0, 1.4)
+transform = Transform3D(0.984808, -0.173648, 0, 0.173648, 0.984808, 0, 0, 0, 1, -2, 0, 1.4)
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="MainLeftOak"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.6, 0)
@@ -192,18 +201,18 @@ mesh = SubResource("CylinderMesh_oak_trunk")
 
 [node name="ForkLeft" type="MeshInstance3D" parent="MainLeftOak"]
 transform = Transform3D(0.866025, 0.5, 0, -0.5, 0.866025, 0, 0, 0, 1, -1.1, 6.8, 0)
-mesh = SubResource("CylinderMesh_oak_trunk")
 scale = Vector3(0.55, 0.5, 0.55)
+mesh = SubResource("CylinderMesh_oak_trunk")
 
 [node name="RootFlareR" type="MeshInstance3D" parent="MainLeftOak"]
 transform = Transform3D(0.707107, -0.707107, 0, 0.707107, 0.707107, 0, 0, 0, 1, 0.65, 0.25, 0.1)
-mesh = SubResource("CylinderMesh_oak_trunk")
 scale = Vector3(0.28, 0.16, 0.28)
+mesh = SubResource("CylinderMesh_oak_trunk")
 
 [node name="RootFlareL" type="MeshInstance3D" parent="MainLeftOak"]
 transform = Transform3D(0.707107, 0.707107, 0, -0.707107, 0.707107, 0, 0, 0, 1, -0.75, 0.22, 0.2)
-mesh = SubResource("CylinderMesh_oak_trunk")
 scale = Vector3(0.28, 0.16, 0.28)
+mesh = SubResource("CylinderMesh_oak_trunk")
 
 [node name="RightCypress" type="StaticBody3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.2, 0, 0.5)
@@ -219,53 +228,24 @@ mesh = SubResource("CylinderMesh_cypress_trunk")
 [node name="BackgroundTrees" type="Node3D" parent="."]
 
 [node name="Tree1" type="MeshInstance3D" parent="BackgroundTrees"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.6, 4.0, -5.5)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.6, 4, -5.5)
 mesh = SubResource("CylinderMesh_cypress_trunk")
 
 [node name="Tree2" type="MeshInstance3D" parent="BackgroundTrees"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.5, 4.0, -4.8)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.5, 4, -4.8)
 mesh = SubResource("CylinderMesh_cypress_trunk")
-
-[node name="Vines2" type="MeshInstance3D" parent="BackgroundTrees/Tree2"]
-transform = Transform3D(0.55, 0, 0, 0, 2.2, 0, 0, 0, 0.55, 0, 0.2, 0)
-mesh = SubResource("SphereMesh_bush")
 
 [node name="Tree3" type="MeshInstance3D" parent="BackgroundTrees"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.8, 4.0, -9.5)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.8, 4, -9.5)
 mesh = SubResource("CylinderMesh_cypress_trunk")
 
-[node name="Vines3" type="MeshInstance3D" parent="BackgroundTrees/Tree3"]
-transform = Transform3D(0.6, 0, 0, 0, 2.4, 0, 0, 0, 0.6, 0, 0.3, 0)
-mesh = SubResource("SphereMesh_bush")
+[node name="Tree4" type="MeshInstance3D" parent="BackgroundTrees"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.2, 4, -6.8)
+mesh = SubResource("CylinderMesh_cypress_trunk")
 
-[node name="SpanishMoss" type="Node3D" parent="."]
-
-[node name="Strand1" type="MeshInstance3D" parent="SpanishMoss"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.7, 3.8, -1.2)
-mesh = SubResource("CylinderMesh_moss")
-
-[node name="Strand2" type="MeshInstance3D" parent="SpanishMoss"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.1, 4.1, -2.5)
-mesh = SubResource("CylinderMesh_moss")
-
-[node name="Strand3" type="MeshInstance3D" parent="SpanishMoss"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.2, 4.3, -4.0)
-mesh = SubResource("CylinderMesh_moss")
-
-[node name="Undergrowth" type="Node3D" parent="."]
-
-[node name="FernClusterLeft1" type="MeshInstance3D" parent="Undergrowth"]
-transform = Transform3D(1.5, 0, 0, 0, 0.65, 0, 0, 0, 1.5, -3.5, 0.3, -2.5)
-mesh = SubResource("SphereMesh_bush")
-
-[node name="FernClusterLeft2" type="MeshInstance3D" parent="Undergrowth"]
-transform = Transform3D(1.9, 0, 0, 0, 0.9, 0, 0, 0, 1.7, -2.8, 0.4, -7.5)
-mesh = SubResource("SphereMesh_bush")
-
-[node name="BrushPileRight" type="MeshInstance3D" parent="Undergrowth"]
-transform = Transform3D(1.9, 0, 0, 0, 0.85, 0, 0, 0, 2.3, 3.4, 0.35, -1.8)
-mesh = SubResource("SphereMesh_bush")
-surface_material_override/0 = SubResource("StandardMaterial3D_dirt")
+[node name="Tree5" type="MeshInstance3D" parent="BackgroundTrees"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.6, 4, -8.2)
+mesh = SubResource("CylinderMesh_cypress_trunk")
 
 [node name="ForegroundWireCage" type="Node3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.8, 0, 3.6)
@@ -278,15 +258,27 @@ mesh = SubResource("BoxMesh_wire_bar")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.35, 0.55, 0)
 mesh = SubResource("BoxMesh_wire_bar")
 
-[node name="CrossBarTop" type="MeshInstance3D" parent="ForegroundWireCage"]
-transform = Transform3D(-4.37114e-08, -1, 0, 1, -4.37114e-08, 0, 0, 0, 1, 0, 0.92, 0)
+[node name="PostMid" type="MeshInstance3D" parent="ForegroundWireCage"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.55, 0)
 mesh = SubResource("BoxMesh_wire_bar")
+
+[node name="CrossBarTop" type="MeshInstance3D" parent="ForegroundWireCage"]
+transform = Transform3D(-4.37114e-08, -1, 0, 1, -4.37114e-08, 0, 0, 0, 1, 0, 0.95, 0)
 scale = Vector3(1, 0.65, 1)
+mesh = SubResource("BoxMesh_wire_bar")
 
 [node name="CrossBarMid" type="MeshInstance3D" parent="ForegroundWireCage"]
-transform = Transform3D(-4.37114e-08, -1, 0, 1, -4.37114e-08, 0, 0, 0, 1, 0, 0.52, 0)
-mesh = SubResource("BoxMesh_wire_bar")
+transform = Transform3D(-4.37114e-08, -1, 0, 1, -4.37114e-08, 0, 0, 0, 1, 0, 0.62, 0)
 scale = Vector3(1, 0.65, 1)
+mesh = SubResource("BoxMesh_wire_bar")
+
+[node name="CrossBarLow" type="MeshInstance3D" parent="ForegroundWireCage"]
+transform = Transform3D(-4.37114e-08, -1, 0, 1, -4.37114e-08, 0, 0, 0, 1, 0, 0.3, 0)
+scale = Vector3(1, 0.65, 1)
+mesh = SubResource("BoxMesh_wire_bar")
+
+[node name="WoodlandProps" type="Node3D" parent="."]
+script = ExtResource("3_props")
 
 [node name="Cat" parent="." instance=ExtResource("2_cat")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.2, 0.05, 3.8)

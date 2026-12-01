@@ -1,7 +1,7 @@
 extends CharacterBody3D
 
 ## Movement speeds in meters per second.
-@export var walk_speed: float = 1.6
+@export var walk_speed: float = 1.5
 @export var sprint_speed: float = 3.4
 @export var jump_velocity: float = 4.2
 @export var turn_speed: float = 10.0
@@ -9,6 +9,8 @@ extends CharacterBody3D
 
 @onready var _body: Node3D = $Body
 @onready var _head: Node3D = $Body/Head
+@onready var _ear_l: Node3D = $Body/Head/EarL
+@onready var _ear_r: Node3D = $Body/Head/EarR
 @onready var _tail_base: Node3D = $Body/TailBase
 @onready var _tail_tip: Node3D = $Body/TailBase/TailTip
 @onready var _leg_fl: Node3D = $Body/LegFL
@@ -20,6 +22,7 @@ extends CharacterBody3D
 
 var _gait_time: float = 0.0
 var _idle_time: float = 0.0
+var _ear_twitch_timer: float = 2.0
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 
 
@@ -75,30 +78,40 @@ func _physics_process(delta: float) -> void:
 func _animate_cat(delta: float) -> void:
 	var horiz_speed := Vector2(velocity.x, velocity.z).length()
 	_idle_time += delta * 2.0
+	_ear_twitch_timer -= delta
+
+	if _ear_twitch_timer <= 0.0:
+		_ear_twitch_timer = randf_range(2.2, 5.5)
+		_ear_r.rotation.z = -0.45
+	else:
+		_ear_r.rotation.z = lerpf(_ear_r.rotation.z, -0.26, 12.0 * delta)
 
 	if horiz_speed > 0.1:
 		var speed_factor := clampf(horiz_speed / walk_speed, 0.4, 2.2)
 		_gait_time += delta * 6.5 * speed_factor
-		var swing := 0.42 * minf(speed_factor, 1.3)
+		var swing := 0.44 * minf(speed_factor, 1.35)
 
 		_leg_fl.rotation.x = sin(_gait_time) * swing
 		_leg_br.rotation.x = sin(_gait_time + 0.6) * swing
 		_leg_fr.rotation.x = sin(_gait_time + PI) * swing
 		_leg_bl.rotation.x = sin(_gait_time + PI + 0.6) * swing
 
-		_body.position.y = 0.24 + abs(sin(_gait_time)) * 0.018
-		_body.rotation.z = sin(_gait_time) * 0.03
+		_body.position.y = 0.24 + abs(sin(_gait_time)) * 0.02
+		_body.rotation.z = sin(_gait_time) * 0.035
+		_body.rotation.x = sin(_gait_time * 2.0) * 0.025
 		_head.rotation.x = sin(_gait_time * 2.0) * 0.04
-		_tail_base.rotation.y = sin(_gait_time * 0.7) * 0.28
-		_tail_tip.rotation.y = sin(_gait_time * 0.7 - 0.8) * 0.35
+		_head.rotation.y = sin(_gait_time * 0.5) * 0.05
+		_tail_base.rotation.y = sin(_gait_time * 0.7) * 0.3
+		_tail_tip.rotation.y = sin(_gait_time * 0.7 - 0.8) * 0.38
 	else:
-		# Smoothly return legs to rest and breathe gently
 		_leg_fl.rotation.x = lerpf(_leg_fl.rotation.x, 0.0, 10.0 * delta)
 		_leg_fr.rotation.x = lerpf(_leg_fr.rotation.x, 0.0, 10.0 * delta)
 		_leg_bl.rotation.x = lerpf(_leg_bl.rotation.x, 0.0, 10.0 * delta)
 		_leg_br.rotation.x = lerpf(_leg_br.rotation.x, 0.0, 10.0 * delta)
 		_body.position.y = 0.24 + sin(_idle_time) * 0.005
 		_body.rotation.z = lerpf(_body.rotation.z, 0.0, 10.0 * delta)
+		_body.rotation.x = lerpf(_body.rotation.x, 0.0, 10.0 * delta)
 		_head.rotation.x = sin(_idle_time * 0.7) * 0.03
-		_tail_base.rotation.y = sin(_idle_time * 0.9) * 0.18
-		_tail_tip.rotation.y = sin(_idle_time * 0.9 - 0.7) * 0.25
+		_head.rotation.y = sin(_idle_time * 0.35) * 0.08
+		_tail_base.rotation.y = sin(_idle_time * 0.9) * 0.2
+		_tail_tip.rotation.y = sin(_idle_time * 0.9 - 0.7) * 0.28
