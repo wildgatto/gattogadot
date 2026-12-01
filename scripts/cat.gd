@@ -44,7 +44,10 @@ func _physics_process(delta: float) -> void:
 	elif Input.is_action_just_pressed("ui_accept"):
 		velocity.y = jump_velocity
 
-	var input_dir := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
+	var input_dir := Vector2(
+		float(Input.is_key_pressed(KEY_D) or Input.is_action_pressed("ui_right")) - float(Input.is_key_pressed(KEY_A) or Input.is_action_pressed("ui_left")),
+		float(Input.is_key_pressed(KEY_S) or Input.is_action_pressed("ui_down")) - float(Input.is_key_pressed(KEY_W) or Input.is_action_pressed("ui_up"))
+	)
 	var cam_basis := _camera_pivot.global_transform.basis
 	var forward := -cam_basis.z
 	forward.y = 0.0
