@@ -1,13 +1,24 @@
 extends Node3D
 
-@export var loop_walk: bool = true
+@onready var _photo_camera: Camera3D = $PhotoCamera
+@onready var _cat: CharacterBody3D = $Cat
 
-@onready var _path_follow: PathFollow3D = $WalkPath/PathFollow3D
-@onready var _cat: Node3D = $WalkPath/PathFollow3D/Cat
+var _using_follow_cam: bool = true
 
 
-func _process(delta: float) -> void:
-	var speed: float = _cat.get("walk_speed") if _cat.get("walk_speed") != null else 0.85
-	_path_follow.progress += speed * delta
-	if loop_walk and _path_follow.progress_ratio >= 1.0:
-		_path_follow.progress_ratio = 0.0
+func _ready() -> void:
+	_update_cameras()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_TAB or event.keycode == KEY_C:
+			_using_follow_cam = not _using_follow_cam
+			_update_cameras()
+
+
+func _update_cameras() -> void:
+	if _using_follow_cam and _cat.has_node("CameraPivot/SpringArm3D/Camera3D"):
+		_cat.follow_camera.current = true
+	else:
+		_photo_camera.current = true
