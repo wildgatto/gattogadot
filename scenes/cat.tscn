@@ -1,0 +1,125 @@
+[gd_scene load_steps=9 format=3]
+
+[ext_resource type="Script" path="res://scripts/cat.gd" id="1_cat"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_fur"]
+albedo_color = Color(0.78, 0.46, 0.22, 1)
+roughness = 0.85
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_belly"]
+albedo_color = Color(0.92, 0.86, 0.78, 1)
+roughness = 0.9
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_nose"]
+albedo_color = Color(0.85, 0.55, 0.55, 1)
+roughness = 0.5
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_eye"]
+albedo_color = Color(0.25, 0.55, 0.22, 1)
+roughness = 0.2
+
+[sub_resource type="CapsuleMesh" id="CapsuleMesh_torso"]
+material = SubResource("StandardMaterial3D_fur")
+radius = 0.1
+height = 0.44
+
+[sub_resource type="SphereMesh" id="SphereMesh_head"]
+material = SubResource("StandardMaterial3D_fur")
+radius = 0.095
+height = 0.17
+
+[sub_resource type="CapsuleMesh" id="CapsuleMesh_leg"]
+material = SubResource("StandardMaterial3D_fur")
+radius = 0.028
+height = 0.22
+
+[node name="Cat" type="Node3D"]
+script = ExtResource("1_cat")
+
+[node name="Body" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.24, 0)
+
+[node name="Torso" type="MeshInstance3D" parent="Body"]
+transform = Transform3D(1, 0, 0, 0, -4.37114e-08, -1, 0, 1, -4.37114e-08, 0, 0, 0)
+mesh = SubResource("CapsuleMesh_torso")
+
+[node name="Chest" type="MeshInstance3D" parent="Body"]
+transform = Transform3D(0.9, 0, 0, 0, 0.9, 0, 0, 0, 0.9, 0, -0.02, -0.14)
+mesh = SubResource("SphereMesh_head")
+surface_material_override/0 = SubResource("StandardMaterial3D_belly")
+
+[node name="Head" type="Node3D" parent="Body"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.09, -0.24)
+
+[node name="Skull" type="MeshInstance3D" parent="Body/Head"]
+mesh = SubResource("SphereMesh_head")
+
+[node name="EarL" type="MeshInstance3D" parent="Body/Head"]
+transform = Transform3D(0.965926, 0.258819, 0, -0.258819, 0.965926, 0, 0, 0, 1, -0.055, 0.085, 0.01)
+mesh = SubResource("CapsuleMesh_leg")
+scale = Vector3(0.7, 0.25, 0.5)
+
+[node name="EarR" type="MeshInstance3D" parent="Body/Head"]
+transform = Transform3D(0.965926, -0.258819, 0, 0.258819, 0.965926, 0, 0, 0, 1, 0.055, 0.085, 0.01)
+mesh = SubResource("CapsuleMesh_leg")
+scale = Vector3(0.7, 0.25, 0.5)
+
+[node name="Nose" type="MeshInstance3D" parent="Body/Head"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.015, -0.095)
+mesh = SubResource("SphereMesh_head")
+scale = Vector3(0.16, 0.12, 0.14)
+surface_material_override/0 = SubResource("StandardMaterial3D_nose")
+
+[node name="EyeL" type="MeshInstance3D" parent="Body/Head"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.038, 0.02, -0.08)
+mesh = SubResource("SphereMesh_head")
+scale = Vector3(0.16, 0.16, 0.12)
+surface_material_override/0 = SubResource("StandardMaterial3D_eye")
+
+[node name="EyeR" type="MeshInstance3D" parent="Body/Head"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.038, 0.02, -0.08)
+mesh = SubResource("SphereMesh_head")
+scale = Vector3(0.16, 0.16, 0.12)
+surface_material_override/0 = SubResource("StandardMaterial3D_eye")
+
+[node name="LegFL" type="Node3D" parent="Body"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.06, -0.03, -0.14)
+
+[node name="Mesh" type="MeshInstance3D" parent="Body/LegFL"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.09, 0)
+mesh = SubResource("CapsuleMesh_leg")
+
+[node name="LegFR" type="Node3D" parent="Body"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.06, -0.03, -0.14)
+
+[node name="Mesh" type="MeshInstance3D" parent="Body/LegFR"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.09, 0)
+mesh = SubResource("CapsuleMesh_leg")
+
+[node name="LegBL" type="Node3D" parent="Body"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.06, -0.03, 0.14)
+
+[node name="Mesh" type="MeshInstance3D" parent="Body/LegBL"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.09, 0)
+mesh = SubResource("CapsuleMesh_leg")
+
+[node name="LegBR" type="Node3D" parent="Body"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.06, -0.03, 0.14)
+
+[node name="Mesh" type="MeshInstance3D" parent="Body/LegBR"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.09, 0)
+mesh = SubResource("CapsuleMesh_leg")
+
+[node name="TailBase" type="Node3D" parent="Body"]
+transform = Transform3D(1, 0, 0, 0, 0.707107, -0.707107, 0, 0.707107, 0.707107, 0, 0.04, 0.2)
+
+[node name="Segment1" type="MeshInstance3D" parent="Body/TailBase"]
+transform = Transform3D(0.6, 0, 0, 0, 0.8, 0, 0, 0, 0.6, 0, 0.08, 0)
+mesh = SubResource("CapsuleMesh_leg")
+
+[node name="TailTip" type="Node3D" parent="Body/TailBase"]
+transform = Transform3D(1, 0, 0, 0, 0.906308, 0.422618, 0, -0.422618, 0.906308, 0, 0.16, 0)
+
+[node name="Segment2" type="MeshInstance3D" parent="Body/TailBase/TailTip"]
+transform = Transform3D(0.5, 0, 0, 0, 0.75, 0, 0, 0, 0.5, 0, 0.07, 0)
+mesh = SubResource("CapsuleMesh_leg")

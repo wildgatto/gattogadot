@@ -1,9 +1,10 @@
-[gd_scene load_steps=16 format=3]
+[gd_scene load_steps=12 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
-[ext_resource type="Script" path="res://scripts/player.gd" id="2_player"]
-[ext_resource type="Script" path="res://scripts/interactable_object.gd" id="3_interact"]
-[ext_resource type="Script" path="res://scripts/hud.gd" id="4_hud"]
+[ext_resource type="PackedScene" path="res://scenes/player.tscn" id="2_player"]
+[ext_resource type="PackedScene" path="res://scenes/supply_crate.tscn" id="3_crate"]
+[ext_resource type="PackedScene" path="res://scenes/bunker_terminal.tscn" id="4_terminal"]
+[ext_resource type="PackedScene" path="res://scenes/hud.tscn" id="5_hud"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_sky"]
 sky_top_color = Color(0.48, 0.42, 0.31, 1)
@@ -33,30 +34,6 @@ albedo_color = Color(0.36, 0.31, 0.24, 1)
 material = SubResource("StandardMaterial3D_ground")
 size = Vector3(40, 1, 40)
 
-[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_player"]
-radius = 0.4
-height = 1.8
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_crate"]
-size = Vector3(1.2, 1.0, 1.2)
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_crate"]
-albedo_color = Color(0.26, 0.38, 0.25, 1)
-
-[sub_resource type="BoxMesh" id="BoxMesh_crate"]
-material = SubResource("StandardMaterial3D_crate")
-size = Vector3(1.2, 1.0, 1.2)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_terminal"]
-size = Vector3(1.0, 1.8, 0.8)
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_terminal"]
-albedo_color = Color(0.22, 0.26, 0.29, 1)
-
-[sub_resource type="BoxMesh" id="BoxMesh_terminal"]
-material = SubResource("StandardMaterial3D_terminal")
-size = Vector3(1.0, 1.8, 0.8)
-
 [node name="Main" type="Node3D"]
 script = ExtResource("1_main")
 
@@ -76,95 +53,13 @@ shape = SubResource("BoxShape3D_ground")
 [node name="MeshInstance3D" type="MeshInstance3D" parent="Ground"]
 mesh = SubResource("BoxMesh_ground")
 
-[node name="Player" type="CharacterBody3D" parent="."]
+[node name="Player" parent="." instance=ExtResource("2_player")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.0, 5)
-script = ExtResource("2_player")
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Player"]
-shape = SubResource("CapsuleShape3D_player")
-
-[node name="Head" type="Node3D" parent="Player"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.65, 0)
-
-[node name="Camera3D" type="Camera3D" parent="Player/Head"]
-
-[node name="InteractRay" type="RayCast3D" parent="Player/Head/Camera3D"]
-target_position = Vector3(0, 0, -3.2)
-
-[node name="SupplyCrate" type="StaticBody3D" parent="."]
+[node name="SupplyCrate" parent="." instance=ExtResource("3_crate")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.5, 0.5, 0)
-script = ExtResource("3_interact")
-display_name = "Vault-Tec Supply Crate"
-action_verb = "Loot"
-inspect_message = "Found 2x Stimpaks, 18x 10mm Rounds, and Scrap Metal."
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="SupplyCrate"]
-shape = SubResource("BoxShape3D_crate")
-
-[node name="MeshInstance3D" type="MeshInstance3D" parent="SupplyCrate"]
-mesh = SubResource("BoxMesh_crate")
-
-[node name="BunkerTerminal" type="StaticBody3D" parent="."]
+[node name="BunkerTerminal" parent="." instance=ExtResource("4_terminal")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.5, 0.9, -1.5)
-script = ExtResource("3_interact")
-display_name = "RobCo Security Terminal"
-action_verb = "Access"
-inspect_message = "Bunker Blast Door status: SEALED. Override requires Supervisor Holotape."
-is_locked = true
-required_lockpick = 30
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="BunkerTerminal"]
-shape = SubResource("BoxShape3D_terminal")
-
-[node name="MeshInstance3D" type="MeshInstance3D" parent="BunkerTerminal"]
-mesh = SubResource("BoxMesh_terminal")
-
-[node name="HUD" type="CanvasLayer" parent="."]
-script = ExtResource("4_hud")
-
-[node name="Crosshair" type="Label" parent="HUD"]
-anchors_preset = 8
-anchor_left = 0.5
-anchor_top = 0.5
-anchor_right = 0.5
-anchor_bottom = 0.5
-offset_left = -10.0
-offset_top = -13.0
-offset_right = 10.0
-offset_bottom = 13.0
-grow_horizontal = 2
-grow_vertical = 2
-text = "+"
-horizontal_alignment = 1
-vertical_alignment = 1
-
-[node name="PromptLabel" type="Label" parent="HUD"]
-anchors_preset = 8
-anchor_left = 0.5
-anchor_top = 0.5
-anchor_right = 0.5
-anchor_bottom = 0.5
-offset_left = -220.0
-offset_top = 24.0
-offset_right = 220.0
-offset_bottom = 52.0
-grow_horizontal = 2
-grow_vertical = 2
-horizontal_alignment = 1
-
-[node name="LogLabel" type="Label" parent="HUD"]
-anchors_preset = 7
-anchor_left = 0.5
-anchor_top = 1.0
-anchor_right = 0.5
-anchor_bottom = 1.0
-offset_left = -360.0
-offset_top = -54.0
-offset_right = 360.0
-offset_bottom = -20.0
-grow_horizontal = 2
-grow_vertical = 0
-horizontal_alignment = 1
-
-[node name="ClearTimer" type="Timer" parent="HUD"]
-one_shot = true
+[node name="HUD" parent="." instance=ExtResource("5_hud")]
