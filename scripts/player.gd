@@ -2,21 +2,37 @@ extends CharacterBody3D
 
 signal interaction_prompt_changed(prompt_text: String)
 signal interaction_triggered(target: Node, message: String)
+signal player_stats_changed(hp: float, max_hp: float, shield: float, max_shield: float)
 
-@export var walk_speed: float = 5.0
-@export var sprint_speed: float = 8.5
+@export var walk_speed: float = 6.0
+@export var sprint_speed: float = 9.8
 @export var mouse_sensitivity: float = 0.0025
-@export var jump_velocity: float = 4.5
+@export var jump_velocity: float = 5.4
+@export var dash_speed: float = 18.0
+@export var dash_duration: float = 0.16
+@export var dash_cooldown: float = 1.25
+@export var max_jumps: int = 2
+@export var weapon_controller: WeaponController
+@export var health_component: HealthComponent
 
 @onready var head: Node3D = $Head
 @onready var camera: Camera3D = $Head/Camera3D
 @onready var interact_ray: RayCast3D = $Head/Camera3D/InteractRay
 
 var _current_interactable: Node = null
+var _jumps_left: int = 2
+var _dash_timer: float = 0.0
+var _dash_cd_timer: float = 0.0
+var _dash_dir: Vector3 = Vector3.ZERO
 
 
 func _ready() -> void:
+	add_to_group("player")
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if health_component:
+		health_component.health_changed.connect(_on_vitals_changed)
+		health_component.shield_changed.connect(_on_vitals_changed)
+		_on_vitals_changed(0.0, 0.0)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -39,25 +55,60 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if not is_on_floor():
+	_dash_cd_timer = maxf(0.0, _dash_cd_timer - delta)
+
+	if is_on_floor():
+		_jumps_left = max_jumps
+	else:
 		velocity += get_gravity() * delta
 
-	if Input.is_action_just_pressed("ui_accept") and is_on_floor():
+	if Input.is_action_just_pressed("ui_accept") and _jumps_left > 0:
 		velocity.y = jump_velocity
+		_jumps_left -= 1
 
 	var input_dir := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var direction := (transform.basis * Vector3(input_dir.x, 0.0, input_dir.y)).normalized()
-	var current_speed := sprint_speed if Input.is_action_pressed("sprint") else walk_speed
 
-	if direction:
-		velocity.x = direction.x * current_speed
-		velocity.z = direction.z * current_speed
+	if Input.is_action_just_pressed("dash") and _dash_cd_timer <= 0.0:
+		_dash_dir = direction if direction != Vector3.ZERO else -transform.basis.z
+		_dash_timer = dash_duration
+		_dash_cd_timer = dash_cooldown
+
+	if _dash_timer > 0.0:
+		_dash_timer -= delta
+		velocity.x = _dash_dir.x * dash_speed
+		velocity.z = _dash_dir.z * dash_speed
 	else:
-		velocity.x = move_toward(velocity.x, 0.0, current_speed)
-		velocity.z = move_toward(velocity.z, 0.0, current_speed)
+		var current_speed := sprint_speed if Input.is_action_pressed("sprint") else walk_speed
+		if direction:
+			velocity.x = direction.x * current_speed
+			velocity.z = direction.z * current_speed
+		else:
+			velocity.x = move_toward(velocity.x, 0.0, current_speed)
+			velocity.z = move_toward(velocity.z, 0.0, current_speed)
 
 	move_and_slide()
 	_check_interactable()
+
+
+func pickup_weapon(weapon: WeaponData) -> void:
+	if weapon_controller:
+		weapon_controller.add_weapon(weapon)
+
+
+func receive_damage(amount: float, element: WeaponData.Element = WeaponData.Element.KINETIC) -> void:
+	if health_component:
+		health_component.apply_damage(amount, element, false, global_position)
+
+
+func _on_vitals_changed(_c: float, _m: float) -> void:
+	if health_component:
+		player_stats_changed.emit(
+			health_component.current_health,
+			health_component.max_health,
+			health_component.current_shield,
+			health_component.max_shield
+		)
 
 
 func _check_interactable() -> void:

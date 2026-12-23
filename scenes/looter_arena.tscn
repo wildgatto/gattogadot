@@ -1,0 +1,181 @@
+[gd_scene load_steps=13 format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/player.tscn" id="1_player"]
+[ext_resource type="Script" path="res://scripts/weapon_controller.gd" id="2_wctrl"]
+[ext_resource type="Script" path="res://scripts/health_component.gd" id="3_health"]
+[ext_resource type="PackedScene" path="res://scenes/enemy_raider.tscn" id="4_enemy"]
+[ext_resource type="PackedScene" path="res://scenes/loot_pickup.tscn" id="5_loot"]
+[ext_resource type="Script" path="res://scripts/looter_arena.gd" id="6_arena"]
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_sky"]
+sky_top_color = Color(0.18, 0.36, 0.62, 1)
+sky_horizon_color = Color(0.92, 0.62, 0.36, 1)
+ground_bottom_color = Color(0.28, 0.18, 0.12, 1)
+ground_horizon_color = Color(0.86, 0.56, 0.34, 1)
+
+[sub_resource type="Sky" id="Sky_arena"]
+sky_material = SubResource("ProceduralSkyMaterial_sky")
+
+[sub_resource type="Environment" id="Environment_arena"]
+background_mode = 2
+sky = SubResource("Sky_arena")
+ambient_light_source = 2
+ambient_light_color = Color(0.85, 0.72, 0.58, 1)
+ambient_light_energy = 0.65
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_ground"]
+size = Vector3(64, 1, 64)
+
+[sub_resource type="BoxMesh" id="BoxMesh_ground"]
+size = Vector3(64, 1, 64)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ground"]
+albedo_color = Color(0.58, 0.38, 0.24, 1)
+roughness = 0.9
+
+[sub_resource type="BoxMesh" id="BoxMesh_cover"]
+size = Vector3(3.2, 1.8, 1.2)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_cover"]
+size = Vector3(3.2, 1.8, 1.2)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_cover"]
+albedo_color = Color(0.26, 0.28, 0.32, 1)
+roughness = 0.7
+
+[sub_resource type="BoxMesh" id="BoxMesh_gun"]
+size = Vector3(0.12, 0.14, 0.52)
+
+[node name="LooterArena" type="Node3D"]
+script = ExtResource("6_arena")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_arena")
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866, -0.353, 0.353, 0, 0.707, 0.707, -0.5, -0.612, 0.612, 0, 18, 0)
+shadow_enabled = true
+light_energy = 1.4
+
+[node name="Ground" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Ground"]
+shape = SubResource("BoxShape3D_ground")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Ground"]
+mesh = SubResource("BoxMesh_ground")
+surface_material_override/0 = SubResource("StandardMaterial3D_ground")
+
+[node name="CoverA" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 0.9, -6)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="CoverA"]
+shape = SubResource("BoxShape3D_cover")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="CoverA"]
+mesh = SubResource("BoxMesh_cover")
+surface_material_override/0 = SubResource("StandardMaterial3D_cover")
+
+[node name="CoverB" type="StaticBody3D" parent="."]
+transform = Transform3D(0.866, 0, -0.5, 0, 1, 0, 0.5, 0, 0.866, 6, 0.9, -8)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="CoverB"]
+shape = SubResource("BoxShape3D_cover")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="CoverB"]
+mesh = SubResource("BoxMesh_cover")
+surface_material_override/0 = SubResource("StandardMaterial3D_cover")
+
+[node name="Player" parent="." node_paths=PackedStringArray("weapon_controller", "health_component") instance=ExtResource("1_player")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.0, 8)
+weapon_controller = NodePath("Head/Camera3D/WeaponController")
+health_component = NodePath("HealthComponent")
+
+[node name="HealthComponent" type="Node" parent="Player"]
+script = ExtResource("3_health")
+max_health = 100.0
+max_shield = 80.0
+
+[node name="WeaponController" type="Node3D" parent="Player/Head/Camera3D" node_paths=PackedStringArray("camera")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.34, -0.26, -0.52)
+script = ExtResource("2_wctrl")
+camera = NodePath("..")
+
+[node name="GunMesh" type="MeshInstance3D" parent="Player/Head/Camera3D/WeaponController"]
+mesh = SubResource("BoxMesh_gun")
+
+[node name="EnemyRaider1" parent="." instance=ExtResource("4_enemy")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, 0.2, -12)
+
+[node name="EnemyRaider2" parent="." instance=ExtResource("4_enemy")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2, -15)
+
+[node name="EnemyRaider3" parent="." instance=ExtResource("4_enemy")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0.2, -13)
+
+[node name="StarterLoot" parent="." instance=ExtResource("5_loot")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.5, 0, 2.5)
+
+[node name="ArenaHUD" type="CanvasLayer" parent="."]
+
+[node name="Crosshair" type="Label" parent="ArenaHUD"]
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -12.0
+offset_top = -14.0
+offset_right = 12.0
+offset_bottom = 14.0
+horizontal_alignment = 1
+vertical_alignment = 1
+text = "+"
+
+[node name="PromptLabel" type="Label" parent="ArenaHUD"]
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -320.0
+offset_top = -140.0
+offset_right = 320.0
+offset_bottom = -108.0
+horizontal_alignment = 1
+text = ""
+
+[node name="VitalsLabel" type="Label" parent="ArenaHUD"]
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 24.0
+offset_top = -72.0
+offset_right = 340.0
+offset_bottom = -20.0
+text = "SHIELD: 80 / 80\nHP: 100 / 100"
+
+[node name="WeaponLabel" type="Label" parent="ArenaHUD"]
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -380.0
+offset_top = -90.0
+offset_right = -24.0
+offset_bottom = -20.0
+horizontal_alignment = 2
+text = "Weapon"
+
+[node name="ToastLabel" type="Label" parent="ArenaHUD"]
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -300.0
+offset_top = 24.0
+offset_right = 300.0
+offset_bottom = 54.0
+horizontal_alignment = 1
+text = "Vaultbreak Arena — WASD Move | Space Double-Jump | Q Dash | LMB Fire | R Reload | E Loot"
