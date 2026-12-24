@@ -85,3 +85,9 @@
 - Generated deterministic 512×256 `core/world/data/us_elevation.png` and `core/world/data/us_biomes.png` representing the contiguous US coastline silhouette, Great Lakes basins, Appalachian/Rockies/Sierra topography, and 6 regional biomes.
 - Implemented `core/world/us_world_map.gd` (`USWorldMap`) with lat/lon ↔ world conversions, bilinear height sampling, water detection, biome lookup, nearest-hub lookup, highway edges, and flat hub-pad blending (90m radius).
 - Gate: `245 passed, 0 failed`, import & `--quit-after 5` clean.
+
+## Milestone 7 — Phase 7B (Seamless US Heightmap Terrain Streaming, Coastline Water & Biome Transitions)
+- Created `core/world/us_terrain_chunk.gd` (`USTerrainChunk`) building lightweight 32×32 quad `ArrayMesh` + `HeightMapShape3D` chunks sampled from `USWorldMap.get_height()`, with translucent `y = 0` ocean/lake water planes on coastal/Great Lakes chunks.
+- Updated `core/world/sector_generator.gd` with `us_world_mode`, `build_us_chunk()`, `check_us_region_transition()`, `teleport_to_us_hub()`, and `us_region_changed` signal.
+- Added `update_region_readout(hub_name, biome_label)` to `core/ui/combat_hud.gd`.
+- Gate: `252 passed, 0 failed`, import & `--quit-after 5` clean.

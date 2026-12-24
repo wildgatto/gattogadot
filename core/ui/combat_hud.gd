@@ -69,6 +69,11 @@ func sync_loadout(slot_list: Array, current_index: int) -> void:
 	_refresh_slot_ui()
 
 
+func update_region_readout(hub_name: String, biome_label: String) -> void:
+	if _mission_label:
+		_mission_label.text = "SECTOR: %s // %s" % [hub_name.to_upper(), biome_label.to_upper()]
+
+
 func update_mission_tracker(objective_text: String, relay_progress: String = "", stock_price: float = -1.0) -> void:
 	if _mission_label:
 		var text := objective_text

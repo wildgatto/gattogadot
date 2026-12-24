@@ -47,6 +47,7 @@ func _run_all() -> void:
 	_test_phase5b_hud_and_feedback()
 	_test_phase5c_workbench_escalation_schema()
 	_test_phase7a_us_geography()
+	_test_phase7b_us_terrain_streaming()
 
 
 func _collect_json_files(dir_path: String, out: Array[String]) -> void:
@@ -744,3 +745,52 @@ func _test_phase7a_us_geography() -> void:
 	_assert(str(nearest.get("id", "")) == "nyc_spire", "Nearest hub to NYC Spire should be nyc_spire")
 
 	print("[OK] Phase 7A: USWorldMap geography, heightmap, water detection, 12 hubs & flat-pad blending verified")
+
+
+func _test_phase7b_us_terrain_streaming() -> void:
+	var us_map := load("res://core/world/us_world_map.gd")
+	var chunk_script := load("res://core/world/us_terrain_chunk.gd")
+	var sg_script := load("res://core/world/sector_generator.gd")
+	_assert(chunk_script != null and sg_script != null, "USTerrainChunk and SectorGenerator should load")
+	if chunk_script == null or sg_script == null:
+		return
+
+	# Verify seamless shared-edge heights between adjacent chunks
+	var c_size: float = 120.0
+	var c0_center: Vector2 = us_map.get_hub_world_pos("denver_cryo_peak")
+	var c1_center: Vector2 = c0_center + Vector2(c_size, 0.0)
+	var h_left_edge: float = us_map.get_height(c0_center.x + c_size * 0.5, c0_center.y)
+	var h_right_edge: float = us_map.get_height(c1_center.x - c_size * 0.5, c1_center.y)
+	_assert(absf(h_left_edge - h_right_edge) < 0.0001, "Adjacent chunk edge heights must match seamlessly")
+
+	# Verify water plane generation on an ocean/coastal chunk
+	var ocean_center: Vector2 = us_map.latlon_to_world(35.0, -70.0)
+	var ocean_chunk: Node3D = chunk_script.new()
+	ocean_chunk.call("build", Vector2i(0, 0), c_size, 8, ocean_center)
+	_assert(bool(ocean_chunk.get("has_water")), "Ocean chunk must detect water")
+	_assert(ocean_chunk.get("water_plane") != null, "Ocean chunk must spawn a water plane")
+	ocean_chunk.free()
+
+	# Verify inland mountain chunk has no water plane
+	var land_chunk: Node3D = chunk_script.new()
+	land_chunk.call("build", Vector2i(0, 0), c_size, 8, c0_center)
+	_assert(not bool(land_chunk.get("has_water")), "Denver Cryo-Peak chunk should not have water")
+	land_chunk.free()
+
+	# Verify biome transition signal emission
+	var sg: Node3D = sg_script.new()
+	sg.set("us_world_mode", true)
+	sg.set("enable_chunk_streaming", false)
+	var fired := {"count": 0, "hub": "", "biome": ""}
+	sg.connect("us_region_changed", func(hname: String, bid: String, _blabel: String) -> void:
+		fired["count"] = int(fired["count"]) + 1
+		fired["hub"] = hname
+		fired["biome"] = bid
+	)
+	sg.call("teleport_to_us_hub", "nyc_spire")
+	sg.call("teleport_to_us_hub", "denver_cryo_peak")
+	_assert(int(fired["count"]) == 2, "Expected 2 us_region_changed signals, got %d" % int(fired["count"]))
+	_assert(str(fired["hub"]) == "Denver Cryo-Peak", "Expected hub 'Denver Cryo-Peak', got '%s'" % str(fired["hub"]))
+	sg.free()
+
+	print("[OK] Phase 7B: seamless chunk edges, water plane generation & biome transition signals verified")

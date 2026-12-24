@@ -9,14 +9,18 @@ const CORP_DRONE_SCENE: PackedScene = preload("res://packs/base_campaign/enemies
 const CORP_ENFORCER_SCENE: PackedScene = preload("res://packs/base_campaign/enemies/corp_enforcer.tscn")
 const CORP_JUGGERNAUT_BOSS_SCENE: PackedScene = preload("res://packs/base_campaign/enemies/corp_juggernaut_boss.tscn")
 const TERRAIN_SHADER: Shader = preload("res://core/shaders/stylized_terrain.gdshader")
+const USTerrainChunkScript = preload("res://core/world/us_terrain_chunk.gd")
+
+signal us_region_changed(hub_name: String, biome_id: String, biome_label: String)
 
 const ORIGIN_REBASE_DISTANCE: float = 1500.0
 
 @export var terrain_size: float = 120.0
 @export var terrain_subdivisions: int = 40
 @export var enable_chunk_streaming: bool = true
+@export var us_world_mode: bool = false
 @export var chunk_size: float = 120.0
-@export var chunk_subdivisions: int = 18
+@export var chunk_subdivisions: int = 32
 
 var _rng := RandomNumberGenerator.new()
 var _noise := FastNoiseLite.new()
@@ -25,6 +29,9 @@ var _active_biome: BiomeProfile = null
 var _chunks: Dictionary = {} # Vector2i -> Node3D
 var _center_chunk: Vector2i = Vector2i(0, 0)
 var _origin_offset: Vector3 = Vector3.ZERO
+var _us_anchor_xz: Vector2 = Vector2.ZERO
+var _last_us_biome: String = ""
+var _last_us_hub_id: String = ""
 var _seed_value: int = 0
 var _tracked_player: Node3D = null
 
@@ -125,6 +132,8 @@ func _rebase_origin(shift: Vector3) -> void:
 
 
 func _build_chunk(coord: Vector2i) -> Node3D:
+	if us_world_mode:
+		return build_us_chunk(coord)
 	var chunk := Node3D.new()
 	chunk.name = "Chunk_%d_%d" % [coord.x, coord.y]
 	var origin_x := float(coord.x) * chunk_size - _origin_offset.x
@@ -182,6 +191,49 @@ func _build_chunk(coord: Vector2i) -> Node3D:
 
 	add_child(chunk)
 	return chunk
+
+
+func build_us_chunk(coord: Vector2i) -> USTerrainChunk:
+	var chunk := USTerrainChunkScript.new() as USTerrainChunk
+	chunk.name = "USChunk_%d_%d" % [coord.x, coord.y]
+	var origin_x := float(coord.x) * chunk_size - _origin_offset.x
+	var origin_z := float(coord.y) * chunk_size - _origin_offset.z
+	chunk.position = Vector3(origin_x, 0.0, origin_z)
+	var us_center := _us_anchor_xz + Vector2(float(coord.x) * chunk_size, float(coord.y) * chunk_size)
+	chunk.build(coord, chunk_size, chunk_subdivisions, us_center)
+	add_child(chunk)
+	return chunk
+
+
+func get_current_us_xz(local_pos: Vector3 = Vector3.ZERO) -> Vector2:
+	return _us_anchor_xz + Vector2(local_pos.x + _origin_offset.x, local_pos.z + _origin_offset.z)
+
+
+func check_us_region_transition(world_xz: Vector2) -> void:
+	var biome_id := USWorldMap.get_biome(world_xz.x, world_xz.y)
+	var nearest := USWorldMap.get_nearest_hub(world_xz)
+	var hub_id := str(nearest.get("id", ""))
+	if biome_id != _last_us_biome or hub_id != _last_us_hub_id:
+		_last_us_biome = biome_id
+		_last_us_hub_id = hub_id
+		var hub_name := str(nearest.get("name", "UNKNOWN SECTOR"))
+		var biome_label := USWorldMap.get_biome_label(biome_id)
+		us_region_changed.emit(hub_name, biome_id, biome_label)
+
+
+func teleport_to_us_hub(hub_id: String) -> Vector3:
+	var hub := USWorldMap.get_hub(hub_id)
+	if hub.is_empty():
+		return Vector3.ZERO
+	_us_anchor_xz = hub.get("world_pos", Vector2.ZERO)
+	_origin_offset = Vector3.ZERO
+	_center_chunk = Vector2i(999999, 999999)
+	clear_chunks()
+	if us_world_mode:
+		update_chunks(Vector3.ZERO)
+	check_us_region_transition(_us_anchor_xz)
+	var h := USWorldMap.get_height(_us_anchor_xz.x, _us_anchor_xz.y)
+	return Vector3(0.0, h + 1.5, 0.0)
 
 
 func _sample_height(x: float, z: float) -> float:
