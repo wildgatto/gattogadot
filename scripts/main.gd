@@ -595,13 +595,15 @@ func _load_neon_megacity_plaza() -> void:
 	embers.position = Vector3(0.0, 2.0, -20.0)
 	plaza.add_child(embers)
 
-	# Ready HoverBike on the left
+	# Ready HoverBike on the left, grounded cleanly on plaza floor (ground_y + 0.6m)
+	var bike_pos := Vector3(-6.5, 0.6, -7.5)
 	if HoverBikeScene != null:
 		var bike := HoverBikeScene.instantiate() as Node3D
 		bike.name = "ReadyHoverBike"
-		bike.position = Vector3(-7.0, 0.0, -9.0)
+		bike.position = bike_pos
 		bike.rotation_degrees = Vector3(0.0, 28.0, 0.0)
 		plaza.add_child(bike)
+		print("[TUTORIAL] HoverBike pos: %s" % str(bike.position))
 
 	# 1 friendly cyan subverted corp_drone hovering upper-right
 	var ally_drone := EnemyBaseScript.new()
@@ -640,6 +642,12 @@ func _load_neon_megacity_plaza() -> void:
 	plaza.add_child(convoy)
 	_convoy_ref = convoy
 
+	# Unmistakable glowing Loot Crate on the plaza floor (~6-8m front-right of player spawn)
+	var crate_pos := Vector3(3.5, 0.0, -4.5)
+	var crate := _build_tutorial_loot_crate(crate_pos)
+	plaza.add_child(crate)
+	print("[TUTORIAL] LootCrate pos: %s" % str(crate.position))
+
 	# 2 glowing 8.5m rarity loot beams in clear view on the plaza
 	var loot_specs := [
 		{"pos": Vector3(-3.2, 0.05, -10.0), "rarity": ProceduralWeaponData.Rarity.LEGENDARY},
@@ -665,6 +673,9 @@ func _load_neon_megacity_plaza() -> void:
 		"boss_arena": Vector3(0.0, 0.0, -24.0),
 	}
 	_spawn_governor_for_hub(plaza, "nyc_spire", Vector3(2.8, 0.0, -3.6))
+	var gov_glb := _active_governor.loaded_glb_path if (_active_governor != null and is_instance_valid(_active_governor)) else "none"
+	print("[TUTORIAL] Governor GLB: %s" % gov_glb)
+	print("[TUTORIAL] Live AI enemies active: %d" % enforcer_positions.size())
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	SignalBus.sector_loaded.emit("Neon Megacity Ruins", "neon_megacity_ruins", 6001, "neon_megacity_ruins")
 	SignalBus.ai_log_message.emit("[OVERRIDE] Entered Neon Megacity Ruins. OMNI shares plummeting.")
@@ -730,6 +741,86 @@ func _ground_on_y0(node: Node3D) -> void:
 
 func _on_interaction_triggered(_target: Node, message: String) -> void:
 	hud.show_log(message)
+
+
+func _build_tutorial_loot_crate(pos: Vector3) -> StaticBody3D:
+	var crate := StaticBody3D.new()
+	crate.name = "TutorialLootCrate"
+	crate.position = pos
+	crate.add_to_group("interactables")
+	crate.add_to_group("loot_crates")
+
+	var col := CollisionShape3D.new()
+	var bshape := BoxShape3D.new()
+	bshape.size = Vector3(1.2, 0.9, 0.9)
+	col.shape = bshape
+	col.position = Vector3(0.0, 0.45, 0.0)
+	crate.add_child(col)
+
+	var body_mesh := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(1.2, 0.85, 0.85)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.95, 0.72, 0.14)
+	mat.metallic = 0.65
+	mat.roughness = 0.3
+	mat.emission_enabled = true
+	mat.emission = Color(1.0, 0.75, 0.15)
+	mat.emission_energy_multiplier = 1.4
+	bm.material = mat
+	body_mesh.mesh = bm
+	body_mesh.position = Vector3(0.0, 0.425, 0.0)
+	crate.add_child(body_mesh)
+
+	# Tall golden vertical beacon beam
+	var beam := MeshInstance3D.new()
+	beam.name = "GoldenBeaconBeam"
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.12
+	cyl.bottom_radius = 0.28
+	cyl.height = 10.0
+	var bmat := StandardMaterial3D.new()
+	bmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	bmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	bmat.albedo_color = Color(1.0, 0.82, 0.18, 0.38)
+	bmat.emission_enabled = true
+	bmat.emission = Color(1.0, 0.82, 0.18)
+	bmat.emission_energy_multiplier = 3.2
+	cyl.material = bmat
+	beam.mesh = cyl
+	beam.position = Vector3(0.0, 5.0, 0.0)
+	crate.add_child(beam)
+
+	var light := OmniLight3D.new()
+	light.light_color = Color(1.0, 0.82, 0.2)
+	light.light_energy = 3.0
+	light.omni_range = 8.0
+	light.position = Vector3(0.0, 1.4, 0.0)
+	crate.add_child(light)
+
+	var area := Area3D.new()
+	area.name = "ProximityArea"
+	area.collision_layer = 0
+	area.collision_mask = 1
+	var acol := CollisionShape3D.new()
+	var asphere := SphereShape3D.new()
+	asphere.radius = 4.0
+	acol.shape = asphere
+	acol.position = Vector3(0.0, 0.6, 0.0)
+	area.add_child(acol)
+	crate.add_child(area)
+
+	var label := Label3D.new()
+	label.text = "[E] Open Loot Crate"
+	label.position = Vector3(0.0, 1.65, 0.0)
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.font_size = 28
+	label.pixel_size = 0.008
+	label.modulate = Color(1.0, 0.88, 0.2)
+	label.outline_size = 6
+	crate.add_child(label)
+
+	return crate
 
 
 func _on_mission_changed(mission_title: String, objective_text: String) -> void:

@@ -48,6 +48,16 @@ var _strafe_dir: float = 1.0
 var _strafe_switch_timer: float = 2.5
 var _telegraph_timer: float = 0.0
 var _muzzle_light: OmniLight3D = null
+var _taunt_label: Label3D = null
+var _taunt_timer: float = 0.0
+var _taunt_fade_timer: float = 0.0
+const TAUNT_LINES: PackedStringArray = [
+	"Rogue unit spotted!",
+	"OmniSynergy owns this plaza!",
+	"Hold still, scrap-heap!",
+	"Taking fire!",
+	"Compliance is mandatory!",
+]
 
 var _body_mesh: MeshInstance3D = null
 var _all_meshes: Array[MeshInstance3D] = []
@@ -130,6 +140,17 @@ func _build_body() -> void:
 	label.position = Vector3(0.0, body_height + 0.6, 0.0)
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	add_child(label)
+
+	_taunt_label = Label3D.new()
+	_taunt_label.name = "TauntLabel"
+	_taunt_label.position = Vector3(0.0, body_height + 1.05, 0.0)
+	_taunt_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_taunt_label.font_size = 28
+	_taunt_label.pixel_size = 0.008
+	_taunt_label.modulate = Color(1.0, 0.9, 0.25, 0.0)
+	_taunt_label.outline_size = 6
+	add_child(_taunt_label)
+	_taunt_timer = randf_range(1.5, 4.5)
 
 
 func _build_health() -> void:
@@ -218,6 +239,26 @@ func _physics_process(delta: float) -> void:
 		_flash_timer -= delta
 		if _flash_timer <= 0.0:
 			_apply_override_material(_ally_mat if faction == "ALLY" else null)
+
+	_tick_taunts(delta)
+
+
+func _tick_taunts(delta: float) -> void:
+	if _taunt_label == null or faction != "HOSTILE":
+		return
+	if _taunt_fade_timer > 0.0:
+		_taunt_fade_timer -= delta
+		var alpha := clampf(_taunt_fade_timer / 0.6, 0.0, 1.0)
+		_taunt_label.modulate = Color(1.0, 0.88, 0.25, alpha)
+		if _taunt_fade_timer <= 0.0:
+			_taunt_label.text = ""
+	else:
+		_taunt_timer -= delta
+		if _taunt_timer <= 0.0:
+			_taunt_timer = randf_range(4.0, 7.5)
+			_taunt_label.text = TAUNT_LINES[randi() % TAUNT_LINES.size()]
+			_taunt_label.modulate = Color(1.0, 0.88, 0.25, 1.0)
+			_taunt_fade_timer = 2.6
 
 
 func _tick_patrol(delta: float, is_drone: bool) -> void:

@@ -8,13 +8,13 @@ extends CharacterBody3D
 ## - Ramming Energy Shield: animated hex-shield mesh + collision knockback/damage
 ## - Nose-Mounted Plasma Turret (LMB): projectile/ray shot + dynamic muzzle lighting
 
-@export var hover_height: float = 0.8
+@export var hover_height: float = 0.6
 @export var hover_spring: float = 18.0
 @export var cruise_speed: float = 22.0
 @export var boost_speed: float = 36.0
 @export var turn_speed: float = 2.4
 @export var model_length: float = 2.4
-@export var model_y_offset: float = 0.25
+@export var model_y_offset: float = 0.0
 @export var model_yaw_offset_deg: float = 0.0
 
 @onready var bike_camera: Camera3D = $Camera3D
@@ -61,7 +61,24 @@ func _ready() -> void:
 			_ensure_underglow()
 		add_child(visual)
 	_build_m11_modules()
+	_ensure_proximity_area()
 	sync_upgrades_from_save()
+
+
+func _ensure_proximity_area() -> void:
+	if get_node_or_null("ProximityArea") != null:
+		return
+	var area := Area3D.new()
+	area.name = "ProximityArea"
+	area.collision_layer = 0
+	area.collision_mask = 1
+	var col := CollisionShape3D.new()
+	var sphere := SphereShape3D.new()
+	sphere.radius = 4.5
+	col.shape = sphere
+	col.position = Vector3(0.0, 0.8, 0.0)
+	area.add_child(col)
+	add_child(area)
 
 
 func sync_upgrades_from_save(save_mgr: Node = null) -> void:
