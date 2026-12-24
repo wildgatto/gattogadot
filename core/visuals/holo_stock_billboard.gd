@@ -90,10 +90,10 @@ func _build_billboard() -> void:
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_MIX
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mat.render_priority = 1
-	mat.albedo_color = Color(1.6, 1.6, 1.6, 1.0)
+	mat.albedo_color = Color(1.05, 1.12, 1.20, 0.94)
 	mat.albedo_texture = _viewport.get_texture()
 	quad.material = mat
 
@@ -102,6 +102,37 @@ func _build_billboard() -> void:
 	mesh.mesh = quad
 	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mesh)
+
+	# Dark weathered steel structural frame & backplate so the billboard never looks like a floating white panel
+	var steel_mat := StandardMaterial3D.new()
+	steel_mat.albedo_color = Color(0.11, 0.13, 0.16)
+	steel_mat.metallic = 0.72
+	steel_mat.roughness = 0.46
+
+	var backplate := MeshInstance3D.new()
+	backplate.name = "BillboardBackplate"
+	var bmesh := BoxMesh.new()
+	bmesh.size = Vector3(billboard_size.x + 0.4, billboard_size.y + 0.4, 0.24)
+	bmesh.material = steel_mat
+	backplate.mesh = bmesh
+	backplate.position = Vector3(0.0, 0.0, -0.18)
+	add_child(backplate)
+
+	var frame_t := 0.34
+	var bars := [
+		{"pos": Vector3(0.0, billboard_size.y * 0.5 + frame_t * 0.5, -0.04), "sz": Vector3(billboard_size.x + frame_t * 2.0, frame_t, 0.42)},
+		{"pos": Vector3(0.0, -billboard_size.y * 0.5 - frame_t * 0.5, -0.04), "sz": Vector3(billboard_size.x + frame_t * 2.0, frame_t, 0.42)},
+		{"pos": Vector3(-billboard_size.x * 0.5 - frame_t * 0.5, 0.0, -0.04), "sz": Vector3(frame_t, billboard_size.y, 0.42)},
+		{"pos": Vector3(billboard_size.x * 0.5 + frame_t * 0.5, 0.0, -0.04), "sz": Vector3(frame_t, billboard_size.y, 0.42)},
+	]
+	for b in bars:
+		var bar := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = b["sz"]
+		bm.material = steel_mat
+		bar.mesh = bm
+		bar.position = b["pos"]
+		add_child(bar)
 
 
 class _HoloChartControl extends Control:

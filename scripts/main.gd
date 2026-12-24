@@ -139,6 +139,7 @@ func _ready() -> void:
 	tutorial_hud.connect("tutorial_completed", _open_starting_state_selector)
 
 	AssetResolver.print_model_diagnostics()
+	_upgrade_megastructure_spire()
 	_load_neon_megacity_plaza()
 	_sync_hud_from_player()
 	_apply_pending_start_mode()
@@ -377,6 +378,7 @@ func _on_fast_travel_requested(hub_id: String) -> void:
 	_active_zones = built_info.get("zones", {})
 	var gov_pos: Vector3 = built_info.get("governor_pos", Vector3(0.0, spawn_pos.y - 1.5, -4.2))
 	_spawn_governor_for_hub(gen, hub_id, gov_pos)
+	_reposition_megastructure_for_state(hub_id, spawn_pos.y - 1.5)
 
 	_close_overlay_set()
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -688,6 +690,7 @@ func _load_neon_megacity_plaza() -> void:
 		"boss_arena": Vector3(0.0, 0.0, -24.0),
 	}
 	_spawn_governor_for_hub(plaza, "nyc_spire", Vector3(2.8, 0.0, -3.6))
+	_reposition_megastructure_for_state("nyc_spire", 0.0)
 	var gov_glb := _active_governor.loaded_glb_path if (_active_governor != null and is_instance_valid(_active_governor)) else "none"
 	print("[TUTORIAL] Governor GLB: %s" % gov_glb)
 	print("[TUTORIAL] Live Evil AI Showcase active: Tier %d" % _showcase_tier)
@@ -696,24 +699,182 @@ func _load_neon_megacity_plaza() -> void:
 	SignalBus.ai_log_message.emit("[OVERRIDE] Entered Neon Megacity Ruins. OMNI shares plummeting.")
 
 
+func _upgrade_megastructure_spire() -> void:
+	var anchor := get_node_or_null("MegastructureAnchor") as Node3D
+	if anchor == null:
+		return
+	var spire := anchor.get_node_or_null("OmniSpire") as MeshInstance3D
+	if spire == null:
+		return
+	if anchor.get_node_or_null("SpireArchitecture") != null:
+		return
+
+	# Replace plain gray box material with urban_facade lit window grid + neon bands
+	var facade_mat := ShaderMaterial.new()
+	facade_mat.shader = URBAN_FACADE_SHADER
+	facade_mat.set_shader_parameter("concrete_color", Color(0.07, 0.09, 0.13, 1.0))
+	facade_mat.set_shader_parameter("grime_color", Color(0.03, 0.04, 0.06, 1.0))
+	facade_mat.set_shader_parameter("window_color", Color(1.0, 0.72, 0.34, 1.0))
+	facade_mat.set_shader_parameter("neon_color", Color(1.0, 0.42, 0.14, 1.0))
+	facade_mat.set_shader_parameter("window_density", 14.0)
+	facade_mat.set_shader_parameter("emissive_strength", 2.2)
+	spire.material_override = facade_mat
+	spire.set_meta("spire_facade_mat", facade_mat)
+
+	var arch := Node3D.new()
+	arch.name = "SpireArchitecture"
+	anchor.add_child(arch)
+
+	var concrete_mat := StandardMaterial3D.new()
+	concrete_mat.albedo_color = Color(0.16, 0.17, 0.19)
+	concrete_mat.roughness = 0.88
+	concrete_mat.metallic = 0.08
+	if ResourceLoader.exists(ASPHALT_NORM_PATH):
+		concrete_mat.normal_enabled = true
+		concrete_mat.normal_texture = ResourceLoader.load(ASPHALT_NORM_PATH) as Texture2D
+		concrete_mat.normal_scale = 0.45
+	if ResourceLoader.exists(ASPHALT_ROUGH_PATH):
+		concrete_mat.roughness_texture = ResourceLoader.load(ASPHALT_ROUGH_PATH) as Texture2D
+
+	var steel_mat := StandardMaterial3D.new()
+	steel_mat.albedo_color = Color(0.10, 0.12, 0.15)
+	steel_mat.metallic = 0.78
+	steel_mat.roughness = 0.38
+
+	var beacon_mat := StandardMaterial3D.new()
+	beacon_mat.albedo_color = Color(1.0, 0.38, 0.14)
+	beacon_mat.emission_enabled = true
+	beacon_mat.emission = Color(1.0, 0.38, 0.14)
+	beacon_mat.emission_energy_multiplier = 3.2
+
+	# Stepped weathered concrete foundation plinths
+	for base_spec in [
+		{"y": -86.0, "sz": Vector3(34.0, 22.0, 34.0)},
+		{"y": -70.0, "sz": Vector3(28.0, 14.0, 28.0)},
+	]:
+		var b_mi := MeshInstance3D.new()
+		var b_mesh := BoxMesh.new()
+		b_mesh.size = base_spec["sz"]
+		b_mesh.material = concrete_mat
+		b_mi.mesh = b_mesh
+		b_mi.position = Vector3(0.0, base_spec["y"], 0.0)
+		arch.add_child(b_mi)
+
+	# 4 dark steel corner exoskeleton columns
+	for sx in [-11.2, 11.2]:
+		for sz in [-11.2, 11.2]:
+			var rib := MeshInstance3D.new()
+			var rmesh := BoxMesh.new()
+			rmesh.size = Vector3(2.4, 192.0, 2.4)
+			rmesh.material = steel_mat
+			rib.mesh = rmesh
+			rib.position = Vector3(sx, 0.0, sz)
+			arch.add_child(rib)
+
+	# Horizontal structural steel collar bands & recessed lit strips
+	for cy in [-42.0, 4.0, 48.0, 88.0]:
+		var collar := MeshInstance3D.new()
+		var cmesh := BoxMesh.new()
+		cmesh.size = Vector3(25.2, 3.2, 25.2)
+		cmesh.material = steel_mat
+		collar.mesh = cmesh
+		collar.position = Vector3(0.0, cy, 0.0)
+		arch.add_child(collar)
+
+		var strip := MeshInstance3D.new()
+		var smesh := BoxMesh.new()
+		smesh.size = Vector3(25.6, 0.65, 25.6)
+		smesh.material = beacon_mat
+		strip.mesh = smesh
+		strip.position = Vector3(0.0, cy + 1.9, 0.0)
+		arch.add_child(strip)
+
+	# Upper setback crown & roof comms antennae with beacons
+	var crown := MeshInstance3D.new()
+	var crown_mesh := BoxMesh.new()
+	crown_mesh.size = Vector3(14.5, 22.0, 14.5)
+	crown_mesh.material = facade_mat
+	crown.mesh = crown_mesh
+	crown.position = Vector3(0.0, 105.0, 0.0)
+	arch.add_child(crown)
+
+	for mast_off in [Vector3(0.0, 128.0, 0.0), Vector3(-4.5, 122.0, -4.5), Vector3(4.5, 122.0, 4.5)]:
+		var mast := MeshInstance3D.new()
+		var m_cyl := CylinderMesh.new()
+		m_cyl.top_radius = 0.25
+		m_cyl.bottom_radius = 0.65
+		m_cyl.height = 24.0
+		m_cyl.material = steel_mat
+		mast.mesh = m_cyl
+		mast.position = mast_off
+		arch.add_child(mast)
+
+		var tip := MeshInstance3D.new()
+		var t_sph := SphereMesh.new()
+		t_sph.radius = 0.85
+		t_sph.height = 1.7
+		t_sph.material = beacon_mat
+		tip.mesh = t_sph
+		tip.position = mast_off + Vector3(0.0, 12.2, 0.0)
+		arch.add_child(tip)
+
+
+func _reposition_megastructure_for_state(hub_id: String, anchor_y: float) -> void:
+	var anchor := get_node_or_null("MegastructureAnchor") as Node3D
+	if anchor == null:
+		return
+	var spire := anchor.get_node_or_null("OmniSpire") as MeshInstance3D
+	if hub_id == "nyc_spire":
+		anchor.position = Vector3(-45.0, 75.0, -165.0)
+		anchor.visible = true
+		if spire != null and spire.has_meta("spire_facade_mat"):
+			var fmat := spire.get_meta("spire_facade_mat") as ShaderMaterial
+			if fmat != null:
+				fmat.set_shader_parameter("neon_color", Color(1.0, 0.42, 0.14, 1.0))
+		return
+
+	# Place the architectural spire on the distant horizon so it frames state skylines without intruding on local landmarks
+	anchor.position = Vector3(-135.0, anchor_y + 72.0, -265.0)
+	anchor.visible = true
+	if spire != null and spire.has_meta("spire_facade_mat"):
+		var fmat := spire.get_meta("spire_facade_mat") as ShaderMaterial
+		if fmat != null:
+			var family := StateMapBuilderScript.get_state_terrain_family(hub_id)
+			var accent := Color(0.22, 0.88, 0.78, 1.0)
+			if family in ["red_rock_canyon", "desert_neon", "texas_plains"]:
+				accent = Color(1.0, 0.56, 0.18, 1.0)
+			elif family in ["rockies_snow", "alaska_fjord", "great_lakes"]:
+				accent = Color(0.28, 0.82, 1.0, 1.0)
+			fmat.set_shader_parameter("neon_color", accent)
+
+
 func _apply_sunset_atmosphere() -> void:
+	var is_high := CombatJuice.is_high_quality()
 	if world_env != null and world_env.environment != null:
 		var env := world_env.environment
 		env.background_mode = Environment.BG_SKY
-		env.background_energy_multiplier = 0.55
-		env.tonemap_mode = Environment.TONE_MAPPER_ACES
-		env.tonemap_exposure = 0.72
+		env.background_energy_multiplier = 0.82
+		env.tonemap_mode = Environment.TONE_MAPPER_AGX
+		env.tonemap_exposure = 0.90
 		env.sdfgi_enabled = false
-		env.ssao_enabled = false
-		env.glow_enabled = true
-		env.glow_intensity = 0.65
-		env.glow_bloom = 0.14
-		env.glow_hdr_threshold = 1.05
+		env.ssao_enabled = is_high
+		env.ssao_radius = 1.6
+		env.ssao_intensity = 1.85
+		env.glow_enabled = is_high
+		env.glow_intensity = 0.62
+		env.glow_bloom = 0.12
+		env.glow_hdr_threshold = 1.1
 		env.fog_enabled = true
-		env.fog_light_color = Color(0.92, 0.44, 0.22)
-		env.fog_density = 0.004
+		env.fog_light_color = Color(0.92, 0.56, 0.34)
+		env.fog_density = 0.0026
+		env.fog_aerial_perspective = 0.58
+		env.fog_sun_scatter = 0.32
 		env.fog_sky_affect = 0.0
-		env.volumetric_fog_enabled = false
+		env.volumetric_fog_enabled = is_high
+		env.volumetric_fog_density = 0.0032
+		env.volumetric_fog_anisotropy = 0.55
+		env.volumetric_fog_albedo = Color(0.95, 0.68, 0.45)
+		env.volumetric_fog_sky_affect = 0.0
 		if ResourceLoader.exists(SUNSET_HDRI_PATH):
 			var tex := ResourceLoader.load(SUNSET_HDRI_PATH)
 			if tex is Texture2D:
@@ -723,8 +884,15 @@ func _apply_sunset_atmosphere() -> void:
 				sky.sky_material = pmat
 				env.sky = sky
 	if sun != null:
-		sun.light_color = Color(1.0, 0.50, 0.22)
-		sun.light_energy = 1.2
+		sun.rotation_degrees = Vector3(-24.0, -34.0, 0.0)
+		sun.light_color = Color(1.0, 0.72, 0.44)
+		sun.light_energy = 1.55
+		sun.shadow_enabled = true
+		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+		sun.directional_shadow_blend_splits = true
+		sun.shadow_blur = 1.5
+		sun.shadow_bias = 0.025
+		sun.directional_shadow_max_distance = 220.0 if is_high else 95.0
 
 
 func _apply_shader_recursive(node: Node, shader_mat: ShaderMaterial) -> void:
@@ -841,26 +1009,33 @@ func _load_dungeon_sector(seed_value: int) -> void:
 func _apply_state_atmosphere(hub_id: String, biome: BiomeProfile) -> void:
 	var is_high := CombatJuice.is_high_quality()
 	var theme: Dictionary = StateMapBuilderScript.get_state_theme(hub_id)
+	var fog_col: Color = theme.get("fog", biome.fog_color if biome else Color(0.74, 0.78, 0.76))
 	if world_env != null and world_env.environment != null:
 		var env := world_env.environment
 		env.background_mode = Environment.BG_SKY
-		env.background_energy_multiplier = 0.85
-		env.tonemap_mode = Environment.TONE_MAPPER_ACES
-		env.tonemap_exposure = 0.88
+		env.background_energy_multiplier = 0.90
+		env.tonemap_mode = Environment.TONE_MAPPER_AGX
+		env.tonemap_exposure = 0.94
 		env.sdfgi_enabled = false
 		env.ssao_enabled = is_high
-		env.ssao_radius = 1.4
-		env.ssao_intensity = 1.8
+		env.ssao_radius = 1.6
+		env.ssao_intensity = 1.9
+		env.ssao_power = 1.4
 		env.glow_enabled = is_high
-		env.glow_intensity = 0.62
-		env.glow_bloom = 0.12
-		env.glow_hdr_threshold = 1.1
+		env.glow_intensity = 0.58
+		env.glow_bloom = 0.11
+		env.glow_hdr_threshold = 1.12
 		env.fog_enabled = true
-		env.fog_light_color = theme.get("fog", biome.fog_color if biome else Color(0.68, 0.74, 0.82))
-		env.fog_density = clampf(float(theme.get("fog_density", 0.0024)), 0.0014, 0.0038)
-		env.fog_aerial_perspective = 0.45
+		env.fog_light_color = fog_col
+		env.fog_density = clampf(float(theme.get("fog_density", 0.0024)), 0.0016, 0.0040)
+		env.fog_aerial_perspective = 0.62
+		env.fog_sun_scatter = 0.35
 		env.fog_sky_affect = 0.0
-		env.volumetric_fog_enabled = false
+		env.volumetric_fog_enabled = is_high
+		env.volumetric_fog_density = clampf(float(theme.get("fog_density", 0.0024)) * 1.15, 0.0022, 0.0045)
+		env.volumetric_fog_anisotropy = 0.58
+		env.volumetric_fog_albedo = fog_col.lerp(Color(1.0, 0.88, 0.72), 0.32)
+		env.volumetric_fog_sky_affect = 0.0
 
 		var hdri_choice := biome.hdri_path if (biome != null and not biome.hdri_path.is_empty()) else SUNSET_HDRI_PATH
 		if not ResourceLoader.exists(hdri_choice):
@@ -875,18 +1050,24 @@ func _apply_state_atmosphere(hub_id: String, biome: BiomeProfile) -> void:
 				env.sky = sky
 
 	if sun != null:
+		sun.rotation_degrees = Vector3(-24.0, -35.0, 0.0)
 		sun.shadow_enabled = true
 		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-		sun.directional_shadow_max_distance = 180.0 if is_high else 95.0
-		sun.light_energy = 1.45
+		sun.directional_shadow_blend_splits = true
+		sun.shadow_blur = 1.65
+		sun.shadow_bias = 0.025
+		sun.directional_shadow_max_distance = 220.0 if is_high else 95.0
+		sun.light_energy = 1.65
 		var family: String = StateMapBuilderScript.get_state_terrain_family(hub_id)
 		match family:
 			"red_rock_canyon", "desert_neon", "california_coast":
-				sun.light_color = Color(1.0, 0.76, 0.54)
+				sun.light_color = Color(1.0, 0.78, 0.52)
 			"rockies_snow", "alaska_fjord", "great_lakes":
-				sun.light_color = Color(0.92, 0.96, 1.0)
+				sun.light_color = Color(1.0, 0.93, 0.84)
+			"bayou_swamp", "florida_bay":
+				sun.light_color = Color(1.0, 0.86, 0.64)
 			_:
-				sun.light_color = Color(1.0, 0.88, 0.74)
+				sun.light_color = Color(1.0, 0.85, 0.66)
 
 
 func _apply_biome_atmosphere(biome: BiomeProfile) -> void:

@@ -9,6 +9,9 @@ const GLBModelLoader = preload("res://core/world/glb_model_loader.gd")
 const WorldProps = preload("res://core/world/world_interactive_prop.gd")
 const LootCrateScript = preload("res://core/world/loot_crate.gd")
 const TERRAIN_SHADER: Shader = preload("res://core/visuals/terrain_stylized.gdshader")
+const URBAN_FACADE_SHADER: Shader = preload("res://core/visuals/urban_facade.gdshader")
+const WATER_SHADER: Shader = preload("res://core/visuals/stylized_water.gdshader")
+const FOLIAGE_WIND_SHADER: Shader = preload("res://shaders/foliage_wind.gdshader")
 const TERRAIN_DIFF_TEX: Texture2D = preload("res://packs/base_campaign/assets/textures/terrain/rocky_terrain_02_diff_2k.jpg")
 const TERRAIN_NOR_TEX: Texture2D = preload("res://packs/base_campaign/assets/textures/terrain/rocky_terrain_02_nor_gl_2k.jpg")
 const TERRAIN_ROUGH_TEX: Texture2D = preload("res://packs/base_campaign/assets/textures/terrain/rocky_terrain_02_rough_2k.jpg")
@@ -238,9 +241,12 @@ static func sample_terrain_height(x: float, z: float, hub_id: String = "") -> fl
 			var crest := pow(ridge_val, 1.25) * 0.65 + fbm_val * 0.35
 			raw_h = max_h * (0.14 + 0.86 * wall) * crest + micro_val * 1.1
 		"volcanic_island":
-			var d_norm := clampf(absf(Vector2(x, z + 62.0).length() - 36.0) / 78.0, 0.0, 1.0)
+			var radial_dist := Vector2(x, z + 62.0).length()
+			var d_norm := clampf(absf(radial_dist - 36.0) / 78.0, 0.0, 1.0)
 			var caldera := pow(1.0 - d_norm * 0.85, 1.15)
 			raw_h = max_h * caldera * (0.55 + 0.45 * ridge_val) + micro_val * 0.9
+			var outer_bay := smoothstep(95.0, 155.0, radial_dist)
+			raw_h = lerpf(raw_h, -1.45 + micro_val * 0.3, outer_bay)
 		"red_rock_canyon":
 			var mesa_blend := _smooth_terrace(fbm_val * 0.62 + ridge_val * 0.38, 5.0)
 			raw_h = max_h * (0.08 + 0.92 * mesa_blend) + micro_val * 0.55
@@ -454,69 +460,439 @@ static func _is_clear_of_landmarks(wx: float, wz: float, geo: Dictionary, min_di
 	return true
 
 
-static func _create_grass_tuft_mesh(grass_col: Color) -> ArrayMesh:
+static func _make_grass_clump_mesh() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var blade_angles := [0.0, 1.05, 2.1, 3.14, 4.2, 5.25]
-	for idx in range(blade_angles.size()):
-		var ang: float = blade_angles[idx]
-		var w := 0.24
-		var h := 0.85 + float(idx % 3) * 0.22
-		var lean := 0.22
+	var blade_count := 10
+	for idx in range(blade_count):
+		var ang := (TAU * float(idx)) / float(blade_count) + float(idx % 3) * 0.21
+		var rad_off := 0.06 + float(idx % 3) * 0.07
+		var ox := cos(ang) * rad_off
+		var oz := sin(ang) * rad_off
+		var w_base := 0.055
+		var w_mid := 0.032
+		var h := 0.42 + float(idx % 4) * 0.11
+		var lean := 0.16 + float(idx % 3) * 0.06
 		var dx := cos(ang)
 		var dz := sin(ang)
-		var px := -dz * w
-		var pz := dx * w
-		var b0 := Vector3(-px, 0.0, -pz)
-		var b1 := Vector3(px, 0.0, pz)
-		var tip := Vector3(dx * lean, h, dz * lean)
-		st.set_uv(Vector2(0.0, 1.0))
-		st.add_vertex(b0)
-		st.set_uv(Vector2(1.0, 1.0))
-		st.add_vertex(b1)
-		st.set_uv(Vector2(0.5, 0.0))
-		st.add_vertex(tip)
-		st.set_uv(Vector2(1.0, 1.0))
-		st.add_vertex(b1)
-		st.set_uv(Vector2(0.0, 1.0))
-		st.add_vertex(b0)
-		st.set_uv(Vector2(0.5, 0.0))
-		st.add_vertex(tip)
+		var px := -dz
+		var pz := dx
+
+		var b0 := Vector3(ox - px * w_base, 0.0, oz - pz * w_base)
+		var b1 := Vector3(ox + px * w_base, 0.0, oz + pz * w_base)
+		var m0 := Vector3(ox - px * w_mid + dx * (lean * 0.42), h * 0.52, oz - pz * w_mid + dz * (lean * 0.42))
+		var m1 := Vector3(ox + px * w_mid + dx * (lean * 0.42), h * 0.52, oz + pz * w_mid + dz * (lean * 0.42))
+		var tip := Vector3(ox + dx * lean, h, oz + dz * lean)
+
+		st.set_uv(Vector2(0.0, 1.0)); st.add_vertex(b0)
+		st.set_uv(Vector2(1.0, 1.0)); st.add_vertex(b1)
+		st.set_uv(Vector2(1.0, 0.45)); st.add_vertex(m1)
+
+		st.set_uv(Vector2(0.0, 1.0)); st.add_vertex(b0)
+		st.set_uv(Vector2(1.0, 0.45)); st.add_vertex(m1)
+		st.set_uv(Vector2(0.0, 0.45)); st.add_vertex(m0)
+
+		st.set_uv(Vector2(0.0, 0.45)); st.add_vertex(m0)
+		st.set_uv(Vector2(1.0, 0.45)); st.add_vertex(m1)
+		st.set_uv(Vector2(0.5, 0.0)); st.add_vertex(tip)
 	st.generate_normals()
+	return st.commit()
+
+
+static func _append_faceted_rock_lobe(st: SurfaceTool, offset: Vector3, radii: Vector3, seed_val: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_val
+	var rings := 4
+	var segs := 6
+	var ring_verts: Array = []
+	for r in range(rings + 1):
+		var v_t := float(r) / float(rings)
+		var phi := v_t * PI
+		var y_base := cos(phi)
+		var ring_r := sin(phi)
+		var row: Array[Vector3] = []
+		for s in range(segs):
+			var theta := (TAU * float(s)) / float(segs)
+			var disp := 1.0
+			if r > 0 and r < rings:
+				disp = rng.randf_range(0.68, 1.24)
+			var vx := cos(theta) * ring_r * radii.x * disp
+			var vy := y_base * radii.y * rng.randf_range(0.84, 1.12)
+			var vz := sin(theta) * ring_r * radii.z * disp
+			row.append(offset + Vector3(vx, vy, vz))
+		ring_verts.append(row)
+
+	for r in range(rings):
+		var row_a: Array = ring_verts[r]
+		var row_b: Array = ring_verts[r + 1]
+		for s in range(segs):
+			var sn := (s + 1) % segs
+			var a0: Vector3 = row_a[s]
+			var a1: Vector3 = row_a[sn]
+			var b0: Vector3 = row_b[s]
+			var b1: Vector3 = row_b[sn]
+			# Duplicate vertices per triangle for crisp angular faceted normals
+			var n1 := (a1 - a0).cross(b0 - a0).normalized()
+			if n1.length_squared() < 0.001:
+				n1 = Vector3.UP
+			st.set_normal(n1)
+			st.set_uv(Vector2(0.0, 0.0)); st.add_vertex(a0)
+			st.set_normal(n1)
+			st.set_uv(Vector2(1.0, 0.0)); st.add_vertex(a1)
+			st.set_normal(n1)
+			st.set_uv(Vector2(0.0, 1.0)); st.add_vertex(b0)
+
+			var n2 := (a1 - b0).cross(b1 - b0).normalized()
+			if n2.length_squared() < 0.001:
+				n2 = Vector3.UP
+			st.set_normal(n2)
+			st.set_uv(Vector2(1.0, 0.0)); st.add_vertex(a1)
+			st.set_normal(n2)
+			st.set_uv(Vector2(1.0, 1.0)); st.add_vertex(b1)
+			st.set_normal(n2)
+			st.set_uv(Vector2(0.0, 1.0)); st.add_vertex(b0)
+
+
+static func _create_angular_rock_cluster_mesh(rock_col: Color, seed_val: int = 77) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_append_faceted_rock_lobe(st, Vector3(0.0, 0.28, 0.0), Vector3(1.10, 0.85, 0.95), seed_val)
+	_append_faceted_rock_lobe(st, Vector3(0.75, 0.08, 0.42), Vector3(0.68, 0.56, 0.64), seed_val + 31)
+	_append_faceted_rock_lobe(st, Vector3(-0.66, 0.02, -0.35), Vector3(0.58, 0.48, 0.55), seed_val + 67)
+	st.generate_tangents()
 	var mesh := st.commit()
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = grass_col.lightened(0.10)
-	mat.roughness = 0.88
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.albedo_color = rock_col.lightened(0.32)
+	mat.albedo_texture = TERRAIN_DIFF_TEX
+	mat.normal_enabled = true
+	mat.normal_texture = TERRAIN_NOR_TEX
+	mat.normal_scale = 1.1
+	mat.roughness_texture = TERRAIN_ROUGH_TEX
+	mat.roughness = 0.92
+	mat.metallic = 0.04
+	mat.uv1_triplanar = true
+	mat.uv1_scale = Vector3(0.45, 0.45, 0.45)
 	mesh.surface_set_material(0, mat)
 	return mesh
 
 
+static func _append_tapered_tube(st: SurfaceTool, p0: Vector3, p1: Vector3, r0: float, r1: float, segs: int = 7, flute_amp: float = 0.0, flute_freq: float = 5.0) -> void:
+	var axis := p1 - p0
+	var len_val := axis.length()
+	if len_val < 0.001:
+		return
+	var up := axis / len_val
+	var ref := Vector3.RIGHT if absf(up.x) < 0.85 else Vector3.FORWARD
+	var tangent := up.cross(ref).normalized()
+	var bitangent := up.cross(tangent).normalized()
+
+	var bot_ring: Array[Vector3] = []
+	var top_ring: Array[Vector3] = []
+	for s in range(segs):
+		var ang := (TAU * float(s)) / float(segs)
+		var flute := 1.0 + flute_amp * sin(ang * flute_freq)
+		var dir := tangent * cos(ang) + bitangent * sin(ang)
+		bot_ring.append(p0 + dir * (r0 * flute))
+		top_ring.append(p1 + dir * r1)
+
+	for s in range(segs):
+		var sn := (s + 1) % segs
+		var b0 := bot_ring[s]
+		var b1 := bot_ring[sn]
+		var t0 := top_ring[s]
+		var t1 := top_ring[sn]
+		st.set_uv(Vector2(float(s) / float(segs), 1.0)); st.add_vertex(b0)
+		st.set_uv(Vector2(float(s + 1) / float(segs), 1.0)); st.add_vertex(b1)
+		st.set_uv(Vector2(float(s + 1) / float(segs), 0.0)); st.add_vertex(t1)
+		st.set_uv(Vector2(float(s) / float(segs), 1.0)); st.add_vertex(b0)
+		st.set_uv(Vector2(float(s + 1) / float(segs), 0.0)); st.add_vertex(t1)
+		st.set_uv(Vector2(float(s) / float(segs), 0.0)); st.add_vertex(t0)
+
+
+static func _append_foliage_cluster(st: SurfaceTool, center: Vector3, radii: Vector3, seed_val: int, jagged: float = 0.25) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_val
+	var rings := 3
+	var segs := 8
+	var rows: Array = []
+	for r in range(rings + 1):
+		var vt := float(r) / float(rings)
+		var phi := vt * PI
+		var yb := cos(phi)
+		var rr := sin(phi)
+		var row: Array[Vector3] = []
+		for s in range(segs):
+			var ang := (TAU * float(s)) / float(segs)
+			var lobe := 1.0 + jagged * sin(ang * 4.0 + float(seed_val)) * rng.randf_range(0.75, 1.25)
+			row.append(center + Vector3(cos(ang) * rr * radii.x * lobe, yb * radii.y, sin(ang) * rr * radii.z * lobe))
+		rows.append(row)
+	for r in range(rings):
+		var ra: Array = rows[r]
+		var rb: Array = rows[r + 1]
+		var uv_ya := float(r) / float(rings)
+		var uv_yb := float(r + 1) / float(rings)
+		for s in range(segs):
+			var sn := (s + 1) % segs
+			st.set_uv(Vector2(0.0, uv_ya)); st.add_vertex(ra[s])
+			st.set_uv(Vector2(1.0, uv_ya)); st.add_vertex(ra[sn])
+			st.set_uv(Vector2(0.0, uv_yb)); st.add_vertex(rb[s])
+			st.set_uv(Vector2(1.0, uv_ya)); st.add_vertex(ra[sn])
+			st.set_uv(Vector2(1.0, uv_yb)); st.add_vertex(rb[sn])
+			st.set_uv(Vector2(0.0, uv_yb)); st.add_vertex(rb[s])
+
+
+static func _append_pine_bough_tier(st: SurfaceTool, base_pos: Vector3, bottom_r: float, height: float, offset_xz: Vector2, rot_y: float, segs: int = 9) -> void:
+	var apex := base_pos + Vector3(offset_xz.x * 0.45, height, offset_xz.y * 0.45)
+	var rim_pts: Array[Vector3] = []
+	for s in range(segs):
+		var ang := rot_y + (TAU * float(s)) / float(segs)
+		var scallop := 1.0 + 0.24 * sin(ang * 5.0 + rot_y * 2.0)
+		var droop := -0.22 * (1.0 if (s % 2 == 0) else -0.35)
+		var r := bottom_r * scallop
+		rim_pts.append(base_pos + Vector3(offset_xz.x + cos(ang) * r, droop, offset_xz.y + sin(ang) * r))
+	for s in range(segs):
+		var sn := (s + 1) % segs
+		st.set_uv(Vector2(0.0, 1.0)); st.add_vertex(rim_pts[s])
+		st.set_uv(Vector2(1.0, 1.0)); st.add_vertex(rim_pts[sn])
+		st.set_uv(Vector2(0.5, 0.0)); st.add_vertex(apex)
+		# Underside bough shadow closure
+		st.set_uv(Vector2(1.0, 1.0)); st.add_vertex(rim_pts[sn])
+		st.set_uv(Vector2(0.0, 1.0)); st.add_vertex(rim_pts[s])
+		st.set_uv(Vector2(0.5, 0.8)); st.add_vertex(base_pos + Vector3(offset_xz.x, height * 0.15, offset_xz.y))
+
+
+static func _make_bark_mat(col: Color) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = col
+	mat.normal_enabled = true
+	mat.normal_texture = TERRAIN_NOR_TEX
+	mat.normal_scale = 0.75
+	mat.roughness = 0.94
+	mat.uv1_scale = Vector3(2.0, 4.0, 1.0)
+	return mat
+
+
+static func _make_foliage_wind_mat(base_col: Color, tip_col: Color, wind_spd: float, wind_str: float, backlight: Color) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = FOLIAGE_WIND_SHADER
+	mat.set_shader_parameter("base_color", base_col)
+	mat.set_shader_parameter("tip_color", tip_col)
+	mat.set_shader_parameter("wind_speed", wind_spd)
+	mat.set_shader_parameter("wind_strength", wind_str)
+	mat.set_shader_parameter("roughness_val", 0.84)
+	mat.set_shader_parameter("backlight_color", Vector3(backlight.r, backlight.g, backlight.b))
+	return mat
+
+
+static func _create_cypress_meshes() -> Dictionary:
+	# Gnarled flared cypress trunk + limbs
+	var trunk_st := SurfaceTool.new()
+	trunk_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_append_tapered_tube(trunk_st, Vector3(0.0, -0.3, 0.0), Vector3(0.08, 2.2, 0.04), 0.78, 0.36, 8, 0.30, 5.0)
+	_append_tapered_tube(trunk_st, Vector3(0.08, 2.15, 0.04), Vector3(-0.18, 4.6, 0.12), 0.36, 0.24, 7, 0.10, 4.0)
+	_append_tapered_tube(trunk_st, Vector3(-0.18, 4.5, 0.12), Vector3(0.05, 6.6, -0.05), 0.24, 0.12, 6, 0.0, 1.0)
+	# Spreading gnarled limbs
+	_append_tapered_tube(trunk_st, Vector3(-0.10, 4.1, 0.08), Vector3(2.1, 5.4, 0.8), 0.16, 0.07, 6)
+	_append_tapered_tube(trunk_st, Vector3(-0.14, 4.3, 0.10), Vector3(-2.0, 5.5, -0.7), 0.16, 0.07, 6)
+	_append_tapered_tube(trunk_st, Vector3(0.0, 4.9, 0.0), Vector3(0.5, 6.2, -2.0), 0.14, 0.06, 6)
+	_append_tapered_tube(trunk_st, Vector3(0.0, 5.0, 0.0), Vector3(-0.6, 6.1, 2.1), 0.14, 0.06, 6)
+	trunk_st.generate_normals()
+	var trunk_mesh := trunk_st.commit()
+	trunk_mesh.surface_set_material(0, _make_bark_mat(Color(0.25, 0.20, 0.15)))
+
+	# Wide layered irregular foliage canopy
+	var crown_st := SurfaceTool.new()
+	crown_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_append_foliage_cluster(crown_st, Vector3(0.0, 7.1, 0.0), Vector3(2.4, 1.05, 2.3), 101, 0.28)
+	_append_foliage_cluster(crown_st, Vector3(2.1, 5.8, 0.9), Vector3(1.85, 0.82, 1.75), 202, 0.30)
+	_append_foliage_cluster(crown_st, Vector3(-2.0, 5.9, -0.7), Vector3(1.9, 0.85, 1.75), 303, 0.26)
+	_append_foliage_cluster(crown_st, Vector3(0.5, 6.4, -2.0), Vector3(1.75, 0.78, 1.8), 404, 0.28)
+	_append_foliage_cluster(crown_st, Vector3(-0.6, 6.3, 2.1), Vector3(1.75, 0.80, 1.7), 505, 0.28)
+	crown_st.generate_normals()
+	var crown_mesh := crown_st.commit()
+
+	# Hanging Spanish moss strips
+	var moss_st := SurfaceTool.new()
+	moss_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var moss_anchors: Array[Vector3] = [
+		Vector3(2.4, 5.4, 0.9), Vector3(1.6, 5.5, 1.4), Vector3(2.6, 5.2, 0.2),
+		Vector3(-2.2, 5.5, -0.8), Vector3(-1.5, 5.6, -1.3), Vector3(-2.5, 5.3, 0.1),
+		Vector3(0.6, 6.0, -2.2), Vector3(-0.2, 6.1, -1.8), Vector3(-0.8, 5.9, 2.2),
+		Vector3(0.4, 5.8, 2.0), Vector3(1.1, 6.3, -0.4), Vector3(-1.1, 6.4, 0.5),
+	]
+	for idx in range(moss_anchors.size()):
+		var a: Vector3 = moss_anchors[idx]
+		var mh := 1.45 + float(idx % 3) * 0.45
+		var mw := 0.16
+		var ang := float(idx) * 0.85
+		var px := cos(ang) * mw
+		var pz := sin(ang) * mw
+		# Hanging strip: UV.y = 1.0 at attachment top (fixed), UV.y = 0.0 at bottom tip (sways!)
+		moss_st.set_uv(Vector2(0.0, 1.0)); moss_st.add_vertex(a + Vector3(-px, 0.0, -pz))
+		moss_st.set_uv(Vector2(1.0, 1.0)); moss_st.add_vertex(a + Vector3(px, 0.0, pz))
+		moss_st.set_uv(Vector2(0.5, 0.0)); moss_st.add_vertex(a + Vector3(0.0, -mh, 0.0))
+	moss_st.generate_normals()
+	var moss_mesh := moss_st.commit()
+
+	return {"trunk": trunk_mesh, "crown": crown_mesh, "moss": moss_mesh}
+
+
+static func _create_multi_tier_pine_meshes() -> Dictionary:
+	var trunk_st := SurfaceTool.new()
+	trunk_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_append_tapered_tube(trunk_st, Vector3(0.0, -0.3, 0.0), Vector3(0.06, 4.4, -0.04), 0.38, 0.20, 7, 0.12, 5.0)
+	_append_tapered_tube(trunk_st, Vector3(0.06, 4.35, -0.04), Vector3(0.0, 8.2, 0.0), 0.20, 0.06, 6)
+	trunk_st.generate_normals()
+	var trunk_mesh := trunk_st.commit()
+	trunk_mesh.surface_set_material(0, _make_bark_mat(Color(0.22, 0.14, 0.09)))
+
+	var crown_st := SurfaceTool.new()
+	crown_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_append_pine_bough_tier(crown_st, Vector3(0.0, 2.5, 0.0), 2.35, 2.6, Vector2(0.14, -0.10), 0.15, 9)
+	_append_pine_bough_tier(crown_st, Vector3(0.0, 4.1, 0.0), 1.95, 2.4, Vector2(-0.16, 0.12), 1.05, 9)
+	_append_pine_bough_tier(crown_st, Vector3(0.0, 5.6, 0.0), 1.48, 2.1, Vector2(0.10, 0.14), 2.10, 8)
+	_append_pine_bough_tier(crown_st, Vector3(0.0, 7.0, 0.0), 0.96, 1.8, Vector2(-0.06, -0.08), 3.05, 7)
+	crown_st.generate_normals()
+	var crown_mesh := crown_st.commit()
+	return {"trunk": trunk_mesh, "crown": crown_mesh}
+
+
+static func _create_palm_meshes() -> Dictionary:
+	# Curved segmented palm trunk
+	var trunk_st := SurfaceTool.new()
+	trunk_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var pts: Array[Vector3] = [
+		Vector3(0.0, -0.3, 0.0),
+		Vector3(0.14, 1.2, 0.05),
+		Vector3(0.40, 2.7, 0.12),
+		Vector3(0.75, 4.2, 0.18),
+		Vector3(1.06, 5.6, 0.16),
+		Vector3(1.24, 6.9, 0.10),
+	]
+	var radii: Array[float] = [0.34, 0.28, 0.24, 0.21, 0.18, 0.15]
+	for i in range(pts.size() - 1):
+		_append_tapered_tube(trunk_st, pts[i], pts[i + 1], radii[i], radii[i + 1], 7)
+	trunk_st.generate_normals()
+	var trunk_mesh := trunk_st.commit()
+	trunk_mesh.surface_set_material(0, _make_bark_mat(Color(0.38, 0.28, 0.19)))
+
+	# Fanned 3D arching palm fronds
+	var crown_st := SurfaceTool.new()
+	crown_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var apex := pts[pts.size() - 1]
+	var frond_count := 9
+	for f in range(frond_count):
+		var ang := (TAU * float(f)) / float(frond_count) + float(f % 2) * 0.18
+		var dx := cos(ang)
+		var dz := sin(ang)
+		var px := -dz
+		var pz := dx
+		var len_f := 2.6 + float(f % 3) * 0.35
+		var lift := 0.72 if (f % 2 == 0) else 0.35
+		var p0 := apex
+		var p1 := apex + Vector3(dx * len_f * 0.45, lift, dz * len_f * 0.45)
+		var p2 := apex + Vector3(dx * len_f, -0.45 + lift * 0.2, dz * len_f)
+		var w0 := 0.18
+		var w1 := 0.42
+		crown_st.set_uv(Vector2(0.0, 1.0)); crown_st.add_vertex(p0 + Vector3(-px * w0, 0.0, -pz * w0))
+		crown_st.set_uv(Vector2(1.0, 1.0)); crown_st.add_vertex(p0 + Vector3(px * w0, 0.0, pz * w0))
+		crown_st.set_uv(Vector2(1.0, 0.45)); crown_st.add_vertex(p1 + Vector3(px * w1, 0.0, pz * w1))
+
+		crown_st.set_uv(Vector2(0.0, 1.0)); crown_st.add_vertex(p0 + Vector3(-px * w0, 0.0, -pz * w0))
+		crown_st.set_uv(Vector2(1.0, 0.45)); crown_st.add_vertex(p1 + Vector3(px * w1, 0.0, pz * w1))
+		crown_st.set_uv(Vector2(0.0, 0.45)); crown_st.add_vertex(p1 + Vector3(-px * w1, 0.0, -pz * w1))
+
+		crown_st.set_uv(Vector2(0.0, 0.45)); crown_st.add_vertex(p1 + Vector3(-px * w1, 0.0, -pz * w1))
+		crown_st.set_uv(Vector2(1.0, 0.45)); crown_st.add_vertex(p1 + Vector3(px * w1, 0.0, pz * w1))
+		crown_st.set_uv(Vector2(0.5, 0.0)); crown_st.add_vertex(p2)
+	crown_st.generate_normals()
+	var crown_mesh := crown_st.commit()
+	return {"trunk": trunk_mesh, "crown": crown_mesh}
+
+
+static func _create_saguaro_meshes() -> Dictionary:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# Ribbed main trunk
+	_append_tapered_tube(st, Vector3(0.0, -0.3, 0.0), Vector3(0.0, 3.8, 0.0), 0.30, 0.27, 8, 0.14, 8.0)
+	_append_tapered_tube(st, Vector3(0.0, 3.8, 0.0), Vector3(0.0, 4.15, 0.0), 0.27, 0.08, 8)
+	# Right curved L-arm
+	_append_tapered_tube(st, Vector3(0.18, 1.8, 0.0), Vector3(0.75, 1.95, 0.0), 0.20, 0.18, 7, 0.10, 6.0)
+	_append_tapered_tube(st, Vector3(0.75, 1.90, 0.0), Vector3(0.82, 3.35, 0.0), 0.18, 0.14, 7, 0.10, 6.0)
+	# Left higher arm
+	_append_tapered_tube(st, Vector3(-0.18, 2.35, 0.05), Vector3(-0.68, 2.48, 0.05), 0.18, 0.16, 7, 0.10, 6.0)
+	_append_tapered_tube(st, Vector3(-0.68, 2.44, 0.05), Vector3(-0.74, 3.55, 0.05), 0.16, 0.12, 7, 0.10, 6.0)
+	st.generate_normals()
+	var c_mesh := st.commit()
+	var cmat := StandardMaterial3D.new()
+	cmat.albedo_color = Color(0.20, 0.40, 0.18)
+	cmat.roughness = 0.86
+	cmat.normal_enabled = true
+	cmat.normal_texture = TERRAIN_NOR_TEX
+	cmat.normal_scale = 0.45
+	c_mesh.surface_set_material(0, cmat)
+
+	# Desert red-mesa rock spire mesh
+	var mesa_st := SurfaceTool.new()
+	mesa_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_append_faceted_rock_lobe(mesa_st, Vector3(0.0, 1.6, 0.0), Vector3(1.5, 2.6, 1.3), 808)
+	_append_faceted_rock_lobe(mesa_st, Vector3(0.25, 3.8, -0.15), Vector3(0.95, 2.2, 0.88), 809)
+	mesa_st.generate_tangents()
+	var spire_mesh := mesa_st.commit()
+	var smat := StandardMaterial3D.new()
+	smat.albedo_color = Color(0.68, 0.34, 0.21)
+	smat.albedo_texture = TERRAIN_DIFF_TEX
+	smat.normal_enabled = true
+	smat.normal_texture = TERRAIN_NOR_TEX
+	smat.normal_scale = 1.2
+	smat.roughness_texture = TERRAIN_ROUGH_TEX
+	smat.roughness = 0.92
+	smat.uv1_triplanar = true
+	smat.uv1_scale = Vector3(0.32, 0.32, 0.32)
+	spire_mesh.surface_set_material(0, smat)
+
+	return {"trunk": c_mesh, "crown": spire_mesh}
+
+
+static func _get_foliage_biome_mode(state_code: String, family: String) -> String:
+	var sc := state_code.to_upper()
+	if sc in ["LA", "FL", "GA", "SC", "MS"] or family == "bayou_swamp":
+		return "swamp_bayou"
+	if sc in ["CA", "HI"] or family in ["california_coast", "hawaii_caldera"]:
+		return "coastal_tropical"
+	if sc in ["AZ", "NM", "NV", "UT", "TX"] or family in ["red_rock_canyon", "desert_neon"]:
+		return "desert_southwest"
+	return "mountain_forest"
+
+
 static func _build_environmental_scatter(root: Node3D, hub_id: String, geo: Dictionary, grass_col: Color, rock_col: Color) -> void:
 	var is_high := CombatJuice.is_high_quality()
-	var rock_count := 180 if is_high else 40
-	var shrub_count := 280 if is_high else 55
-	var tree_count := 140 if is_high else 30
-	var debris_count := 120 if is_high else 25
+	var rock_count := 165 if is_high else 40
+	var grass_count := 1150 if is_high else 220
+	var tree_count := 130 if is_high else 32
+	var debris_count := 90 if is_high else 20
 
 	var water_level := float(geo.get("water_level", -4.0))
 	var has_water := bool(geo.get("has_water", false))
+	var state_code := str(geo.get("state_code", "")).to_upper()
 	var family := get_state_terrain_family(hub_id)
+	var foliage_mode := _get_foliage_biome_mode(state_code, family)
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hub_id.hash()
 
 	# Helper to pick grounded terrain spots avoiding pad, landmarks, and deep water
-	var pick_spot := func(min_r: float, max_r: float) -> Vector3:
-		for _attempt in range(12):
+	var pick_spot := func(min_r: float, max_r: float, allow_shallow: bool = false) -> Vector3:
+		for _attempt in range(14):
 			var angle := rng.randf() * TAU
 			var radius := rng.randf_range(min_r, max_r)
 			var wx := cos(angle) * radius
 			var wz := sin(angle) * radius
-			if not _is_clear_of_landmarks(wx, wz, geo, 14.0):
+			if not _is_clear_of_landmarks(wx, wz, geo, 15.0):
 				continue
 			var wy := sample_terrain_height(wx, wz, hub_id) - _active_anchor_y
-			if has_water and wy < water_level - 0.15:
+			var min_wl := water_level - 0.55 if allow_shallow else water_level + 0.08
+			if has_water and wy < min_wl:
 				continue
 			return Vector3(wx, wy, wz)
 		var fallback_ang := rng.randf() * TAU
@@ -525,29 +901,19 @@ static func _build_environmental_scatter(root: Node3D, hub_id: String, geo: Dict
 		var fz := sin(fallback_ang) * fallback_r
 		return Vector3(fx, sample_terrain_height(fx, fz, hub_id) - _active_anchor_y, fz)
 
-	# 1. Mossy / layered boulders
+	# 1. Multi-faceted displaced angular rock clusters with rocky_terrain_02 PBR maps
 	var rock_mm := MultiMesh.new()
 	rock_mm.transform_format = MultiMesh.TRANSFORM_3D
 	rock_mm.instance_count = rock_count
-	var rock_mesh := SphereMesh.new()
-	rock_mesh.radial_segments = 7
-	rock_mesh.rings = 4
-	rock_mesh.radius = 1.0
-	rock_mesh.height = 1.3
-	var rock_mat := StandardMaterial3D.new()
-	rock_mat.albedo_color = rock_col
-	rock_mat.roughness = 0.92
-	rock_mat.metallic = 0.03
-	rock_mesh.material = rock_mat
-	rock_mm.mesh = rock_mesh
+	rock_mm.mesh = _create_angular_rock_cluster_mesh(rock_col, hub_id.hash() + 17)
 
 	for i in range(rock_count):
-		var sp: Vector3 = pick_spot.call(19.0, 230.0)
-		var s := rng.randf_range(0.55, 2.65)
-		var tilt_x := rng.randf_range(-0.22, 0.22)
-		var tilt_z := rng.randf_range(-0.22, 0.22)
-		var b := Basis().rotated(Vector3.UP, rng.randf() * TAU).rotated(Vector3.RIGHT, tilt_x).rotated(Vector3.FORWARD, tilt_z).scaled(Vector3(s * rng.randf_range(0.85, 1.45), s * rng.randf_range(0.48, 1.05), s * rng.randf_range(0.85, 1.45)))
-		rock_mm.set_instance_transform(i, Transform3D(b, Vector3(sp.x, sp.y - 0.18 * s, sp.z)))
+		var sp: Vector3 = pick_spot.call(19.0, 235.0, true)
+		var s := rng.randf_range(0.55, 2.45)
+		var tilt_x := rng.randf_range(-0.18, 0.18)
+		var tilt_z := rng.randf_range(-0.18, 0.18)
+		var b := Basis().rotated(Vector3.UP, rng.randf() * TAU).rotated(Vector3.RIGHT, tilt_x).rotated(Vector3.FORWARD, tilt_z).scaled(Vector3(s * rng.randf_range(0.85, 1.35), s * rng.randf_range(0.65, 1.25), s * rng.randf_range(0.85, 1.35)))
+		rock_mm.set_instance_transform(i, Transform3D(b, Vector3(sp.x, sp.y - 0.14 * s, sp.z)))
 
 	var rock_mmi := MultiMeshInstance3D.new()
 	rock_mmi.name = "ScatterRocks"
@@ -555,107 +921,112 @@ static func _build_environmental_scatter(root: Node3D, hub_id: String, geo: Dict
 	rock_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if is_high else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(rock_mmi)
 
-	# 2. Clustered grass tufts / ferns / desert scrub
-	var shrub_mm := MultiMesh.new()
-	shrub_mm.transform_format = MultiMesh.TRANSFORM_3D
-	shrub_mm.instance_count = shrub_count
-	var shrub_col := grass_col
-	if family in ["red_rock_canyon", "desert_neon", "texas_plains"]:
-		shrub_col = Color(0.36, 0.40, 0.20)
-	shrub_mm.mesh = _create_grass_tuft_mesh(shrub_col)
+	# 2. Softer, denser, color-varied wind-swaying grass clumps / desert scrub
+	var grass_mm := MultiMesh.new()
+	grass_mm.transform_format = MultiMesh.TRANSFORM_3D
+	grass_mm.use_colors = true
+	grass_mm.instance_count = grass_count
+	grass_mm.mesh = _make_grass_clump_mesh()
 
-	for i in range(shrub_count):
-		var sp: Vector3 = pick_spot.call(17.5, 195.0)
-		var s := rng.randf_range(0.75, 1.85)
+	var base_g := grass_col.darkened(0.25)
+	var tip_g := grass_col.lightened(0.22)
+	if foliage_mode == "desert_southwest":
+		base_g = Color(0.28, 0.30, 0.14)
+		tip_g = Color(0.46, 0.44, 0.22)
+	elif foliage_mode == "swamp_bayou":
+		base_g = Color(0.10, 0.24, 0.10)
+		tip_g = Color(0.26, 0.44, 0.18)
+
+	for i in range(grass_count):
+		var sp: Vector3 = pick_spot.call(16.5, 195.0, false)
+		var s := rng.randf_range(0.65, 1.55)
 		var b := Basis().rotated(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s * rng.randf_range(0.9, 1.3), s * rng.randf_range(0.75, 1.35), s * rng.randf_range(0.9, 1.3)))
-		shrub_mm.set_instance_transform(i, Transform3D(b, Vector3(sp.x, sp.y - 0.04, sp.z)))
+		grass_mm.set_instance_transform(i, Transform3D(b, Vector3(sp.x, sp.y - 0.04, sp.z)))
+		grass_mm.set_instance_color(i, Color(
+			rng.randf_range(0.72, 1.24),
+			rng.randf_range(0.80, 1.22),
+			rng.randf_range(0.68, 1.10)
+		))
 
-	var shrub_mmi := MultiMeshInstance3D.new()
-	shrub_mmi.name = "ScatterShrubs"
-	shrub_mmi.multimesh = shrub_mm
-	shrub_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(shrub_mmi)
+	var grass_mmi := MultiMeshInstance3D.new()
+	grass_mmi.name = "ScatterShrubs"
+	grass_mmi.multimesh = grass_mm
+	grass_mmi.material_override = _make_foliage_wind_mat(base_g, tip_g, 1.75, 0.075, tip_g)
+	grass_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(grass_mmi)
 
-	# 3. Biome trees (pines, palms, cacti, or dead industrial trunks)
-	var is_palm_biome := family in ["florida_bay", "hawaii_caldera", "california_coast"]
-	var is_desert_biome := family in ["red_rock_canyon", "desert_neon"]
-	var is_industrial_biome := family in ["great_lakes", "nyc_hero"]
-
+	# 3. Biome-accurate multi-tier trees (Swamp Cypress+Moss, Mountain Pines, Desert Saguaro+Mesas, Coastal Palms)
 	var trunk_mm := MultiMesh.new()
 	trunk_mm.transform_format = MultiMesh.TRANSFORM_3D
 	trunk_mm.instance_count = tree_count
-	var trunk_mesh := CylinderMesh.new()
-	trunk_mesh.radial_segments = 7
-	trunk_mesh.top_radius = 0.20 if is_palm_biome else (0.28 if is_desert_biome else 0.22)
-	trunk_mesh.bottom_radius = 0.34 if is_palm_biome else (0.34 if is_desert_biome else 0.38)
-	trunk_mesh.height = 6.2 if is_palm_biome else (3.6 if is_desert_biome else 4.2)
-	var trunk_mat := StandardMaterial3D.new()
-	trunk_mat.albedo_color = Color(0.24, 0.42, 0.18) if is_desert_biome else (Color(0.24, 0.24, 0.25) if is_industrial_biome else Color(0.32, 0.21, 0.13))
-	trunk_mat.roughness = 0.90
-	trunk_mesh.material = trunk_mat
-	trunk_mm.mesh = trunk_mesh
 
 	var crown_mm := MultiMesh.new()
 	crown_mm.transform_format = MultiMesh.TRANSFORM_3D
+	crown_mm.use_colors = (foliage_mode != "desert_southwest")
 	crown_mm.instance_count = tree_count
-	var crown_mesh: Mesh
-	var crown_mat := StandardMaterial3D.new()
-	crown_mat.roughness = 0.88
-	if is_palm_biome:
-		var pm := SphereMesh.new()
-		pm.radius = 2.1
-		pm.height = 1.05
-		pm.radial_segments = 8
-		pm.rings = 4
-		crown_mat.albedo_color = Color(0.18, 0.44, 0.20)
-		pm.material = crown_mat
-		crown_mesh = pm
-	elif is_desert_biome:
-		var cm := CylinderMesh.new()
-		cm.top_radius = 0.22
-		cm.bottom_radius = 0.24
-		cm.height = 1.8
-		cm.radial_segments = 7
-		crown_mat.albedo_color = Color(0.26, 0.46, 0.20)
-		cm.material = crown_mat
-		crown_mesh = cm
-	elif is_industrial_biome:
-		var dm := BoxMesh.new()
-		dm.size = Vector3(1.6, 0.28, 0.28)
-		crown_mat.albedo_color = Color(0.24, 0.24, 0.26)
-		dm.material = crown_mat
-		crown_mesh = dm
-	else:
-		var pine_m := CylinderMesh.new()
-		pine_m.top_radius = 0.12
-		pine_m.bottom_radius = 2.1
-		pine_m.height = 6.2
-		pine_m.radial_segments = 7
-		crown_mat.albedo_color = Color(0.11, 0.28, 0.15)
-		pine_m.material = crown_mat
-		crown_mesh = pine_m
-	crown_mm.mesh = crown_mesh
 
-	var trunk_h := trunk_mesh.height
+	var moss_mm: MultiMesh = null
+	var tree_pack: Dictionary = {}
+	var crown_wind_mat: ShaderMaterial = null
+	var moss_wind_mat: ShaderMaterial = null
+
+	match foliage_mode:
+		"swamp_bayou":
+			tree_pack = _create_cypress_meshes()
+			trunk_mm.mesh = tree_pack["trunk"]
+			crown_mm.mesh = tree_pack["crown"]
+			crown_wind_mat = _make_foliage_wind_mat(Color(0.11, 0.25, 0.12), Color(0.24, 0.42, 0.18), 1.1, 0.032, Color(0.22, 0.36, 0.14))
+			moss_mm = MultiMesh.new()
+			moss_mm.transform_format = MultiMesh.TRANSFORM_3D
+			moss_mm.use_colors = true
+			moss_mm.instance_count = tree_count
+			moss_mm.mesh = tree_pack["moss"]
+			moss_wind_mat = _make_foliage_wind_mat(Color(0.38, 0.44, 0.32), Color(0.54, 0.60, 0.46), 0.95, 0.10, Color(0.45, 0.50, 0.38))
+		"coastal_tropical":
+			tree_pack = _create_palm_meshes()
+			trunk_mm.mesh = tree_pack["trunk"]
+			crown_mm.mesh = tree_pack["crown"]
+			crown_wind_mat = _make_foliage_wind_mat(Color(0.14, 0.38, 0.15), Color(0.28, 0.56, 0.21), 1.55, 0.065, Color(0.28, 0.48, 0.16))
+		"desert_southwest":
+			tree_pack = _create_saguaro_meshes()
+			trunk_mm.mesh = tree_pack["trunk"]
+			crown_mm.mesh = tree_pack["crown"]
+		_:
+			tree_pack = _create_multi_tier_pine_meshes()
+			trunk_mm.mesh = tree_pack["trunk"]
+			crown_mm.mesh = tree_pack["crown"]
+			crown_wind_mat = _make_foliage_wind_mat(Color(0.08, 0.22, 0.12), Color(0.17, 0.35, 0.19), 1.15, 0.028, Color(0.16, 0.30, 0.14))
+
 	for i in range(tree_count):
-		var sp: Vector3 = pick_spot.call(22.0, 215.0)
-		var s := rng.randf_range(0.78, 1.55)
+		var sp: Vector3 = pick_spot.call(22.0, 220.0, foliage_mode == "swamp_bayou")
+		var s := rng.randf_range(0.82, 1.52)
 		var yaw := rng.randf() * TAU
-		var lean_x := rng.randf_range(-0.08, 0.08)
-		var lean_z := rng.randf_range(-0.08, 0.08)
+		var lean_x := rng.randf_range(-0.07, 0.07)
+		var lean_z := rng.randf_range(-0.07, 0.07)
 		var tb := Basis().rotated(Vector3.UP, yaw).rotated(Vector3.RIGHT, lean_x).rotated(Vector3.FORWARD, lean_z).scaled(Vector3.ONE * s)
-		trunk_mm.set_instance_transform(i, Transform3D(tb, Vector3(sp.x, sp.y + (trunk_h * 0.46) * s, sp.z)))
+		var xf := Transform3D(tb, sp)
+		trunk_mm.set_instance_transform(i, xf)
 
-		if is_desert_biome:
-			var arm_off := tb * Vector3(0.45, 0.65, 0.0)
-			var ab := tb.rotated(Vector3.FORWARD, 0.45)
-			crown_mm.set_instance_transform(i, Transform3D(ab, Vector3(sp.x, sp.y + 1.8 * s, sp.z) + arm_off))
-		elif is_palm_biome:
-			crown_mm.set_instance_transform(i, Transform3D(tb, Vector3(sp.x, sp.y + trunk_h * 0.94 * s, sp.z)))
-		elif is_industrial_biome:
-			crown_mm.set_instance_transform(i, Transform3D(tb.rotated(Vector3.FORWARD, 0.35), Vector3(sp.x, sp.y + trunk_h * 0.72 * s, sp.z)))
+		if foliage_mode == "desert_southwest":
+			# Place red-mesa spire offset away from the saguaro cactus
+			var mesa_sp: Vector3 = pick_spot.call(26.0, 230.0, false)
+			var ms := rng.randf_range(0.95, 2.35)
+			var mb := Basis().rotated(Vector3.UP, rng.randf() * TAU).scaled(Vector3(ms, ms * rng.randf_range(0.85, 1.45), ms))
+			crown_mm.set_instance_transform(i, Transform3D(mb, Vector3(mesa_sp.x, mesa_sp.y - 0.35, mesa_sp.z)))
 		else:
-			crown_mm.set_instance_transform(i, Transform3D(tb, Vector3(sp.x, sp.y + (trunk_h * 0.45 + 2.8) * s, sp.z)))
+			crown_mm.set_instance_transform(i, xf)
+			crown_mm.set_instance_color(i, Color(
+				rng.randf_range(0.82, 1.16),
+				rng.randf_range(0.86, 1.18),
+				rng.randf_range(0.80, 1.12)
+			))
+			if moss_mm != null:
+				moss_mm.set_instance_transform(i, xf)
+				moss_mm.set_instance_color(i, Color(
+					rng.randf_range(0.85, 1.12),
+					rng.randf_range(0.88, 1.12),
+					rng.randf_range(0.82, 1.08)
+				))
 
 	var trunk_mmi := MultiMeshInstance3D.new()
 	trunk_mmi.name = "ScatterTreeTrunks"
@@ -666,25 +1037,39 @@ static func _build_environmental_scatter(root: Node3D, hub_id: String, geo: Dict
 	var crown_mmi := MultiMeshInstance3D.new()
 	crown_mmi.name = "ScatterTreeCrowns"
 	crown_mmi.multimesh = crown_mm
+	if crown_wind_mat != null:
+		crown_mmi.material_override = crown_wind_mat
 	crown_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if is_high else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(crown_mmi)
 
-	# 4. Road debris / weathered concrete slabs & perimeter pylons
+	if moss_mm != null:
+		var moss_mmi := MultiMeshInstance3D.new()
+		moss_mmi.name = "ScatterSpanishMoss"
+		moss_mmi.multimesh = moss_mm
+		moss_mmi.material_override = moss_wind_mat
+		moss_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(moss_mmi)
+
+	# 4. Weathered industrial concrete debris slabs
 	var debris_mm := MultiMesh.new()
 	debris_mm.transform_format = MultiMesh.TRANSFORM_3D
 	debris_mm.instance_count = debris_count
 	var debris_mesh := BoxMesh.new()
 	debris_mesh.size = Vector3(1.15, 0.34, 0.68)
 	var debris_mat := StandardMaterial3D.new()
-	debris_mat.albedo_color = Color(0.28, 0.30, 0.32)
-	debris_mat.roughness = 0.78
-	debris_mat.metallic = 0.22
+	debris_mat.albedo_color = Color(0.24, 0.26, 0.28)
+	debris_mat.normal_enabled = true
+	debris_mat.normal_texture = TERRAIN_NOR_TEX
+	debris_mat.normal_scale = 0.5
+	debris_mat.roughness_texture = TERRAIN_ROUGH_TEX
+	debris_mat.roughness = 0.86
+	debris_mat.metallic = 0.16
 	debris_mesh.material = debris_mat
 	debris_mm.mesh = debris_mesh
 
 	for i in range(debris_count):
-		var sp: Vector3 = pick_spot.call(20.0, 185.0)
-		var s := rng.randf_range(0.65, 1.5)
+		var sp: Vector3 = pick_spot.call(20.0, 185.0, false)
+		var s := rng.randf_range(0.65, 1.45)
 		var b := Basis().rotated(Vector3.UP, rng.randf() * TAU).rotated(Vector3.RIGHT, rng.randf_range(-0.14, 0.14)).scaled(Vector3(s, s, s))
 		debris_mm.set_instance_transform(i, Transform3D(b, Vector3(sp.x, sp.y + 0.08 * s, sp.z)))
 
@@ -1038,11 +1423,13 @@ static func build_hub_set_piece(parent: Node3D, hub_id: String, anchor_y: float 
 
 	# Walkable 3D ArrayMesh heightmap terrain (skipped only for nyc_spire flat hero core)
 	var terrain_mesh: MeshInstance3D = null
+	var family := get_state_terrain_family(hub_id)
+	var has_terrain_water := bool(geo.get("has_water", false))
 	if not geo.is_empty() and str(geo.get("landmark_type", "")) != "nyc_hero":
 		terrain_mesh = _build_heightmap_terrain(root, hub_id, geo)
-		if bool(geo.get("has_water", false)):
+		if has_terrain_water:
 			var wl := float(geo.get("water_level", -0.5))
-			_add_water_plane(root, Vector3(0.0, wl, 0.0), Vector2(TERRAIN_SIZE, TERRAIN_SIZE), Color(0.08, 0.42, 0.62, 0.78))
+			_add_water_plane(root, Vector3(0.0, wl, 0.0), Vector2(TERRAIN_SIZE, TERRAIN_SIZE), Color(0.08, 0.42, 0.62, 0.78), family, hub_id)
 
 	# Interactive Landmark Console (E prompt) + optional .glb landmark hot-swap
 	var landmark_id := str(geo.get("landmark_id", ""))
@@ -1056,7 +1443,6 @@ static func build_hub_set_piece(parent: Node3D, hub_id: String, anchor_y: float 
 	root.add_child(pad)
 
 	var theme_info := get_state_theme(hub_id)
-	var family := get_state_terrain_family(hub_id)
 	match family:
 		"florida_bay":
 			_build_florida_coast(root, hub_id == "tampa_bay_node")
@@ -1388,50 +1774,260 @@ static func _spawn_side_mission_terminal(parent: Node3D, hub_id: String, pos: Ve
 	return term
 
 
+static func _make_weathered_steel_mat(col: Color = Color(0.14, 0.16, 0.19), metallic: float = 0.72, roughness: float = 0.46) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = col
+	mat.metallic = metallic
+	mat.roughness = roughness
+	mat.normal_enabled = true
+	mat.normal_texture = TERRAIN_NOR_TEX
+	mat.normal_scale = 0.35
+	mat.roughness_texture = TERRAIN_ROUGH_TEX
+	mat.uv1_triplanar = true
+	mat.uv1_scale = Vector3(0.28, 0.28, 0.28)
+	return mat
+
+
+static func _make_pbr_concrete_mat(col: Color = Color(0.26, 0.27, 0.29), roughness: float = 0.88) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = col
+	mat.albedo_texture = TERRAIN_DIFF_TEX
+	mat.normal_enabled = true
+	mat.normal_texture = TERRAIN_NOR_TEX
+	mat.normal_scale = 0.65
+	mat.roughness_texture = TERRAIN_ROUGH_TEX
+	mat.roughness = roughness
+	mat.metallic = 0.06
+	mat.uv1_triplanar = true
+	mat.uv1_scale = Vector3(0.22, 0.22, 0.22)
+	return mat
+
+
+static func _make_urban_facade_mat(neon_col: Color, concrete_col: Color = Color(0.08, 0.10, 0.14), window_density: float = 10.0) -> ShaderMaterial:
+	var fmat := ShaderMaterial.new()
+	fmat.shader = URBAN_FACADE_SHADER
+	fmat.set_shader_parameter("concrete_color", concrete_col)
+	fmat.set_shader_parameter("grime_color", Color(0.04, 0.04, 0.06, 1.0))
+	fmat.set_shader_parameter("window_color", Color(1.0, 0.72, 0.36, 1.0))
+	fmat.set_shader_parameter("neon_color", neon_col)
+	fmat.set_shader_parameter("window_density", window_density)
+	fmat.set_shader_parameter("emissive_strength", 2.2)
+	return fmat
+
+
+static func _add_mesh_box(parent: Node3D, pos: Vector3, sz: Vector3, mat: Material, rot_deg: Vector3 = Vector3.ZERO) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = sz
+	bm.material = mat
+	mi.mesh = bm
+	mi.position = pos
+	mi.rotation_degrees = rot_deg
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if CombatJuice.is_high_quality() else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+	return mi
+
+
+static func _build_detailed_tower(parent: Node3D, pos: Vector3, width: float, height: float, depth: float, neon_col: Color, concrete_col: Color = Color(0.09, 0.11, 0.15)) -> void:
+	var tower := Node3D.new()
+	tower.position = pos
+	parent.add_child(tower)
+
+	var base_mat := _make_pbr_concrete_mat(Color(0.22, 0.24, 0.26), 0.90)
+	var steel_mat := _make_weathered_steel_mat(Color(0.12, 0.14, 0.17), 0.75, 0.44)
+	var facade_mat := _make_urban_facade_mat(neon_col, concrete_col, clampf(height * 0.35, 6.0, 18.0))
+	var beacon_mat := StandardMaterial3D.new()
+	beacon_mat.albedo_color = neon_col
+	beacon_mat.emission_enabled = true
+	beacon_mat.emission = neon_col
+	beacon_mat.emission_energy_multiplier = 2.8
+
+	# Weathered concrete base plinth (sunk 2m below ground to avoid slope gaps)
+	var plinth_h := maxf(height * 0.14, 2.4)
+	_add_mesh_box(tower, Vector3(0.0, plinth_h * 0.5 - 1.5, 0.0), Vector3(width + 1.8, plinth_h + 1.5, depth + 1.8), base_mat)
+
+	# Main shaft with recessed lit window bands (urban_facade.gdshader)
+	var shaft_h := height * 0.78
+	_add_mesh_box(tower, Vector3(0.0, plinth_h + shaft_h * 0.5 - 0.5, 0.0), Vector3(width, shaft_h, depth), facade_mat)
+
+	# Dark steel corner framing pilasters & horizontal collar bands
+	var pilaster_w := clampf(width * 0.14, 0.28, 0.95)
+	for sx in [-width * 0.5, width * 0.5]:
+		for sz in [-depth * 0.5, depth * 0.5]:
+			_add_mesh_box(tower, Vector3(sx, plinth_h + shaft_h * 0.5 - 0.5, sz), Vector3(pilaster_w, shaft_h + 0.6, pilaster_w), steel_mat)
+
+	var band_y := plinth_h + shaft_h * 0.5
+	_add_mesh_box(tower, Vector3(0.0, band_y, 0.0), Vector3(width + 0.45, 0.55, depth + 0.45), steel_mat)
+	_add_mesh_box(tower, Vector3(0.0, plinth_h + shaft_h - 0.4, 0.0), Vector3(width + 0.6, 0.65, depth + 0.6), steel_mat)
+
+	# Upper setback crown + glowing neon trim
+	var crown_h := maxf(height * 0.16, 1.8)
+	var crown_y := plinth_h + shaft_h + crown_h * 0.5 - 0.4
+	_add_mesh_box(tower, Vector3(0.0, crown_y, 0.0), Vector3(width * 0.66, crown_h, depth * 0.66), steel_mat)
+	_add_mesh_box(tower, Vector3(0.0, crown_y + crown_h * 0.42, 0.0), Vector3(width * 0.69, 0.28, depth * 0.69), beacon_mat)
+
+	# Roof comms antennae & beacon
+	var mast_h := maxf(height * 0.18, 3.2)
+	var roof_y := crown_y + crown_h * 0.5
+	_add_mesh_box(tower, Vector3(0.0, roof_y + mast_h * 0.5, 0.0), Vector3(0.24, mast_h, 0.24), steel_mat)
+	_add_mesh_box(tower, Vector3(width * 0.18, roof_y + mast_h * 0.35, -depth * 0.18), Vector3(0.16, mast_h * 0.7, 0.16), steel_mat)
+	_add_mesh_box(tower, Vector3(0.0, roof_y + mast_h + 0.25, 0.0), Vector3(0.55, 0.55, 0.55), beacon_mat)
+
+
+static func _build_industrial_holo_wall(parent: Node3D, pos: Vector3, size: Vector3, accent_col: Color) -> void:
+	var panel := Node3D.new()
+	panel.position = pos
+	parent.add_child(panel)
+
+	var concrete_mat := _make_pbr_concrete_mat(Color(0.20, 0.22, 0.24), 0.90)
+	var steel_mat := _make_weathered_steel_mat(Color(0.12, 0.14, 0.16), 0.74, 0.46)
+	var facade_mat := _make_urban_facade_mat(accent_col, Color(0.07, 0.09, 0.12, 1.0), 6.0)
+
+	# Weathered concrete footing
+	_add_mesh_box(panel, Vector3(0.0, -0.5, 0.0), Vector3(size.x + 1.4, 2.2, size.z + 1.2), concrete_mat)
+	# Corrugated dark steel backing & vertical support I-beams
+	_add_mesh_box(panel, Vector3(0.0, size.y * 0.5, 0.0), size, steel_mat)
+	for bx in [-size.x * 0.46, 0.0, size.x * 0.46]:
+		_add_mesh_box(panel, Vector3(bx, size.y * 0.5, 0.0), Vector3(0.55, size.y + 0.6, size.z + 0.45), steel_mat)
+	# Recessed glowing megacorp display face
+	_add_mesh_box(panel, Vector3(0.0, size.y * 0.52, size.z * 0.5 + 0.06), Vector3(size.x * 0.84, size.y * 0.68, 0.16), facade_mat)
+	_add_emissive_box(panel, Vector3(0.0, size.y + 0.25, 0.0), Vector3(size.x * 0.92, 0.26, 0.35), accent_col)
+
+
 static func _build_signature_landmark(root: Node3D, lm_type: String, pos: Vector3) -> void:
 	var node := Node3D.new()
 	node.name = "SignatureLandmark_%s" % lm_type
 	node.position = pos
 	root.add_child(node)
+
+	var steel_mat := _make_weathered_steel_mat(Color(0.14, 0.16, 0.19), 0.76, 0.44)
+	var concrete_mat := _make_pbr_concrete_mat(Color(0.24, 0.25, 0.27), 0.90)
+	var timber_mat := _make_bark_mat(Color(0.30, 0.20, 0.12))
+
 	match lm_type:
+		"riverboat_dock", "paddle_terminal":
+			# Stilt cypress-wood & weathered steel bayou dock + moored riverboat hull + industrial boathouse
+			_add_mesh_box(node, Vector3(0.0, 1.4, 0.0), Vector3(16.0, 0.55, 10.0), timber_mat)
+			for px in [-7.0, -2.5, 2.5, 7.0]:
+				for pz in [-4.2, 4.2]:
+					_add_mesh_box(node, Vector3(px, -0.4, pz), Vector3(0.55, 4.2, 0.55), timber_mat)
+			# Corrugated dark steel dockside warehouse with lit facade windows (never a blank white box)
+			var shed_facade := _make_urban_facade_mat(Color(1.0, 0.68, 0.22), Color(0.10, 0.13, 0.15, 1.0), 6.0)
+			_add_mesh_box(node, Vector3(-3.2, 3.6, -1.6), Vector3(7.6, 3.8, 5.2), shed_facade)
+			_add_mesh_box(node, Vector3(-3.2, 5.7, -1.6), Vector3(8.4, 0.45, 5.8), steel_mat)
+			# Moored paddleboat hull & twin smokestacks
+			_add_mesh_box(node, Vector3(4.2, 2.1, 1.8), Vector3(6.8, 1.6, 3.6), steel_mat)
+			_add_mesh_box(node, Vector3(4.2, 3.6, 1.8), Vector3(4.6, 1.6, 2.8), shed_facade)
+			for sx in [3.2, 5.2]:
+				_add_mesh_box(node, Vector3(sx, 5.6, 1.8), Vector3(0.55, 3.6, 0.55), steel_mat)
+			_add_emissive_box(node, Vector3(0.6, 2.8, 4.6), Vector3(0.45, 0.55, 0.45), Color(1.0, 0.72, 0.22))
+			_add_emissive_box(node, Vector3(-6.8, 2.8, 4.6), Vector3(0.45, 0.55, 0.45), Color(0.22, 0.90, 0.82))
+		"harbor_fort", "harbor_battery", "naval_drydock", "submarine_drydock", "ore_dock":
+			# Weathered concrete seawall bastion + dark steel gantry crane & industrial dock bay
+			_add_mesh_box(node, Vector3(0.0, 1.8, 0.0), Vector3(22.0, 5.2, 10.0), concrete_mat)
+			_add_mesh_box(node, Vector3(0.0, 4.8, 0.0), Vector3(22.6, 0.7, 10.6), steel_mat)
+			var dock_facade := _make_urban_facade_mat(Color(0.20, 0.88, 1.0), Color(0.09, 0.11, 0.14, 1.0), 8.0)
+			_add_mesh_box(node, Vector3(-4.5, 6.8, -1.0), Vector3(8.0, 4.0, 6.0), dock_facade)
+			for gx in [4.0, 9.0]:
+				_add_mesh_box(node, Vector3(gx, 9.0, 0.0), Vector3(1.1, 12.0, 1.1), steel_mat)
+			_add_mesh_box(node, Vector3(6.5, 14.8, 0.0), Vector3(8.5, 1.1, 1.6), steel_mat)
+			_add_emissive_box(node, Vector3(6.5, 15.6, 0.0), Vector3(1.2, 0.5, 1.2), Color(1.0, 0.52, 0.14))
+		"aero_hangar":
+			_add_mesh_box(node, Vector3(0.0, 0.2, 0.0), Vector3(24.0, 1.4, 18.0), concrete_mat)
+			var h_facade := _make_urban_facade_mat(Color(0.22, 0.90, 1.0), Color(0.11, 0.13, 0.16, 1.0), 8.0)
+			_add_mesh_box(node, Vector3(0.0, 4.8, 0.0), Vector3(20.0, 8.2, 14.0), h_facade)
+			for rx in [-8.0, 0.0, 8.0]:
+				_add_mesh_box(node, Vector3(rx, 5.2, 0.0), Vector3(0.9, 9.4, 14.8), steel_mat)
+			_add_emissive_box(node, Vector3(0.0, 9.4, 7.2), Vector3(16.0, 0.45, 0.35), Color(0.20, 0.90, 1.0))
+		"canyon_dam":
+			_add_mesh_box(node, Vector3(0.0, 6.0, 0.0), Vector3(36.0, 14.0, 8.0), concrete_mat)
+			for bx in [-13.0, -4.5, 4.5, 13.0]:
+				_add_mesh_box(node, Vector3(bx, 5.2, 4.2), Vector3(2.4, 12.0, 3.6), concrete_mat)
+			_add_mesh_box(node, Vector3(0.0, 13.4, 0.0), Vector3(37.0, 1.2, 9.2), steel_mat)
+			_build_detailed_tower(node, Vector3(0.0, 13.5, 0.0), 5.0, 7.5, 4.0, Color(0.20, 0.88, 1.0))
 		"rocket_test_stand", "launch_pad":
-			_add_box(node, Vector3(0.0, 10.0, 0.0), Vector3(2.8, 20.0, 2.8), Color(0.88, 0.90, 0.94), false)
-			_add_box(node, Vector3(0.0, 22.0, 0.0), Vector3(1.6, 5.0, 1.6), Color(0.90, 0.25, 0.18), false)
-			_add_emissive_pillar(node, Vector3(3.2, 7.0, 0.0), Color(1.0, 0.55, 0.16))
+			# Concrete flame trench + dark steel lattice gantry tower + orange fuel core
+			_add_mesh_box(node, Vector3(0.0, 1.2, 0.0), Vector3(11.0, 3.6, 11.0), concrete_mat)
+			_build_detailed_tower(node, Vector3(-2.8, 2.5, 0.0), 3.6, 20.0, 3.6, Color(1.0, 0.48, 0.14))
+			var core_mat := _make_weathered_steel_mat(Color(0.76, 0.24, 0.14), 0.45, 0.48)
+			_add_mesh_box(node, Vector3(2.0, 11.0, 0.0), Vector3(2.4, 16.0, 2.4), core_mat)
+			_add_emissive_box(node, Vector3(2.0, 19.6, 0.0), Vector3(1.6, 1.2, 1.6), Color(1.0, 0.55, 0.16))
 		"glacier_pipeline":
-			_add_box(node, Vector3(0.0, 3.5, 0.0), Vector3(38.0, 1.8, 1.8), Color(0.72, 0.80, 0.88), false)
+			var pipe_mat := _make_weathered_steel_mat(Color(0.32, 0.38, 0.44), 0.72, 0.38)
+			_add_mesh_box(node, Vector3(0.0, 3.8, 0.0), Vector3(38.0, 1.8, 1.8), pipe_mat)
 			for px in [-14.0, 0.0, 14.0]:
-				_add_box(node, Vector3(px, 1.8, 0.0), Vector3(1.2, 3.6, 1.2), Color(0.42, 0.50, 0.58), false)
+				_add_mesh_box(node, Vector3(px, 1.5, 0.0), Vector3(1.8, 4.6, 2.2), concrete_mat)
+				_add_emissive_box(node, Vector3(px, 4.9, 0.0), Vector3(0.6, 0.4, 0.6), Color(0.22, 0.90, 1.0))
 		"canyon_span", "causeway_bridge", "twin_tower_bridge", "gorge_bridge", "foundry_bridge", "suspension_bridge_red":
-			var deck_col := Color(0.84, 0.26, 0.18) if lm_type == "suspension_bridge_red" else Color(0.72, 0.76, 0.80)
-			_add_box(node, Vector3(0.0, 5.5, 0.0), Vector3(44.0, 1.1, 5.0), deck_col, false)
+			var bridge_mat := _make_weathered_steel_mat(Color(0.74, 0.24, 0.16) if lm_type == "suspension_bridge_red" else Color(0.26, 0.30, 0.34), 0.65, 0.46)
+			_add_mesh_box(node, Vector3(0.0, 5.5, 0.0), Vector3(44.0, 1.2, 5.4), bridge_mat)
+			_add_mesh_box(node, Vector3(0.0, 6.2, 0.0), Vector3(44.2, 0.35, 5.8), steel_mat)
 			for px in [-14.0, 14.0]:
-				_add_box(node, Vector3(px, 11.0, 0.0), Vector3(2.0, 18.0, 2.4), deck_col, false)
+				_build_detailed_tower(node, Vector3(px, 0.0, 0.0), 3.0, 18.0, 3.4, Color(1.0, 0.52, 0.18) if lm_type == "suspension_bridge_red" else Color(0.22, 0.88, 1.0))
 		"diamond_dome", "peach_dome", "cheese_dome":
-			var dcol := Color(0.96, 0.62, 0.24) if lm_type == "peach_dome" else (Color(0.95, 0.84, 0.28) if lm_type == "cheese_dome" else Color(0.78, 0.90, 0.98))
+			var dcol := Color(0.86, 0.52, 0.22) if lm_type == "peach_dome" else (Color(0.84, 0.72, 0.24) if lm_type == "cheese_dome" else Color(0.32, 0.48, 0.60))
+			_add_mesh_box(node, Vector3(0.0, 0.8, 0.0), Vector3(20.0, 2.4, 20.0), concrete_mat)
 			var dome := MeshInstance3D.new()
 			var sm := SphereMesh.new()
 			sm.radius = 9.0
 			sm.height = 10.0
 			var mat := StandardMaterial3D.new()
 			mat.albedo_color = dcol
-			mat.roughness = 0.28
-			mat.metallic = 0.35
+			mat.roughness = 0.34
+			mat.metallic = 0.42
+			mat.normal_enabled = true
+			mat.normal_texture = TERRAIN_NOR_TEX
+			mat.normal_scale = 0.35
 			sm.material = mat
 			dome.mesh = sm
-			dome.position = Vector3(0.0, 4.0, 0.0)
+			dome.position = Vector3(0.0, 4.2, 0.0)
 			node.add_child(dome)
 		"summit_observatory", "space_needle", "colonial_spire", "toll_spire", "radar_tower":
-			_add_box(node, Vector3(0.0, 11.0, 0.0), Vector3(2.4, 22.0, 2.4), Color(0.86, 0.90, 0.95), false)
-			_add_emissive_pillar(node, Vector3(0.0, 23.0, 0.0), Color(0.22, 0.92, 1.0))
+			var accent := Color(0.22, 0.92, 1.0) if lm_type in ["space_needle", "radar_tower"] else Color(1.0, 0.68, 0.22)
+			_build_detailed_tower(node, Vector3.ZERO, 4.2, 22.0, 4.2, accent)
+			# Observation ring pod near upper deck
+			var pod := MeshInstance3D.new()
+			var pod_cyl := CylinderMesh.new()
+			pod_cyl.top_radius = 4.8
+			pod_cyl.bottom_radius = 3.6
+			pod_cyl.height = 2.4
+			pod_cyl.radial_segments = 12
+			pod_cyl.material = _make_urban_facade_mat(accent, Color(0.08, 0.10, 0.14, 1.0), 8.0)
+			pod.mesh = pod_cyl
+			pod.position = Vector3(0.0, 17.5, 0.0)
+			node.add_child(pod)
 		"volcanic_caldera", "crater_overlook", "geyser_basin":
 			_add_mountain_peak(node, Vector3(0.0, 8.0, 0.0), 16.0, 18.0, Color(0.24, 0.20, 0.18), Color(1.0, 0.38, 0.12))
 			_add_emissive_pillar(node, Vector3(0.0, 16.0, 0.0), Color(1.0, 0.42, 0.10))
 		"lighthouse":
-			_add_box(node, Vector3(0.0, 8.0, 0.0), Vector3(4.2, 16.0, 4.2), Color(0.95, 0.95, 0.96), false)
-			_add_box(node, Vector3(0.0, 11.5, 0.0), Vector3(4.5, 3.2, 4.5), Color(0.86, 0.16, 0.16), false)
-			_add_emissive_pillar(node, Vector3(0.0, 17.5, 0.0), Color(1.0, 0.94, 0.45))
+			# Tapered weathered stone & crimson banded lighthouse (never a flat white box)
+			_add_mesh_box(node, Vector3(0.0, 0.6, 0.0), Vector3(8.5, 2.4, 8.5), concrete_mat)
+			var body := MeshInstance3D.new()
+			var lcyl := CylinderMesh.new()
+			lcyl.top_radius = 1.6
+			lcyl.bottom_radius = 2.6
+			lcyl.height = 15.0
+			lcyl.radial_segments = 10
+			lcyl.material = _make_pbr_concrete_mat(Color(0.56, 0.56, 0.58), 0.88)
+			body.mesh = lcyl
+			body.position = Vector3(0.0, 8.5, 0.0)
+			node.add_child(body)
+			var band := MeshInstance3D.new()
+			var bcyl := CylinderMesh.new()
+			bcyl.top_radius = 1.98
+			bcyl.bottom_radius = 2.24
+			bcyl.height = 3.8
+			bcyl.radial_segments = 10
+			bcyl.material = _make_weathered_steel_mat(Color(0.68, 0.16, 0.14), 0.3, 0.65)
+			band.mesh = bcyl
+			band.position = Vector3(0.0, 10.5, 0.0)
+			node.add_child(band)
+			_add_mesh_box(node, Vector3(0.0, 16.2, 0.0), Vector3(4.2, 0.55, 4.2), steel_mat)
+			_add_emissive_box(node, Vector3(0.0, 17.6, 0.0), Vector3(2.2, 2.2, 2.2), Color(1.0, 0.90, 0.40))
 		"ferris_pier":
+			_add_mesh_box(node, Vector3(0.0, 0.8, 0.0), Vector3(14.0, 2.0, 8.0), concrete_mat)
+			for fx in [-2.8, 2.8]:
+				_add_mesh_box(node, Vector3(fx, 6.2, 0.0), Vector3(0.8, 12.0, 1.2), steel_mat)
 			var wheel := MeshInstance3D.new()
 			var tm := TorusMesh.new()
 			tm.inner_radius = 8.5
@@ -1446,38 +2042,92 @@ static func _build_signature_landmark(root: Node3D, lm_type: String, pos: Vector
 			wheel.position = Vector3(0.0, 11.0, 0.0)
 			node.add_child(wheel)
 		"wind_turbine_array", "oil_windmill":
+			var mast_mat := _make_weathered_steel_mat(Color(0.38, 0.41, 0.45), 0.72, 0.40)
 			for tx in [-10.0, 0.0, 10.0]:
-				_add_box(node, Vector3(tx, 9.0, 0.0), Vector3(0.9, 18.0, 0.9), Color(0.94, 0.96, 0.98), false)
-				_add_box(node, Vector3(tx, 18.0, 0.6), Vector3(8.0, 0.6, 0.4), Color(0.98, 0.86, 0.32), false)
+				_add_mesh_box(node, Vector3(tx, 0.4, 0.0), Vector3(3.2, 1.6, 3.2), concrete_mat)
+				var mast := MeshInstance3D.new()
+				var mcyl := CylinderMesh.new()
+				mcyl.top_radius = 0.32
+				mcyl.bottom_radius = 0.62
+				mcyl.height = 18.0
+				mcyl.material = mast_mat
+				mast.mesh = mcyl
+				mast.position = Vector3(tx, 9.0, 0.0)
+				node.add_child(mast)
+				_add_mesh_box(node, Vector3(tx, 18.0, 0.4), Vector3(1.4, 1.4, 2.8), steel_mat)
+				for b_rot in [0.0, 120.0, 240.0]:
+					_add_mesh_box(node, Vector3(tx, 18.0, 1.8), Vector3(8.5, 0.48, 0.22), mast_mat, Vector3(0.0, 0.0, b_rot))
 		"dish_array":
 			for dx in [-10.0, 0.0, 10.0]:
-				_add_box(node, Vector3(dx, 3.0, 0.0), Vector3(1.6, 6.0, 1.6), Color(0.80, 0.82, 0.86), false)
-				_add_box(node, Vector3(dx, 6.5, 0.5), Vector3(5.5, 0.7, 5.5), Color(0.92, 0.94, 0.98), false)
+				_add_mesh_box(node, Vector3(dx, 2.6, 0.0), Vector3(2.2, 5.6, 2.2), concrete_mat)
+				var dish := MeshInstance3D.new()
+				var dcyl := CylinderMesh.new()
+				dcyl.top_radius = 3.2
+				dcyl.bottom_radius = 0.6
+				dcyl.height = 1.6
+				dcyl.radial_segments = 12
+				dcyl.material = _make_weathered_steel_mat(Color(0.46, 0.49, 0.54), 0.68, 0.38)
+				dish.mesh = dcyl
+				dish.position = Vector3(dx, 6.2, 0.5)
+				dish.rotation_degrees = Vector3(38.0, 0.0, 0.0)
+				node.add_child(dish)
 		"refinery_derrick", "energy_derrick":
-			_add_box(node, Vector3(0.0, 10.0, 0.0), Vector3(3.2, 20.0, 3.2), Color(0.28, 0.24, 0.20), false)
-			_add_box(node, Vector3(0.0, 20.5, 0.0), Vector3(7.0, 1.4, 1.4), Color(0.95, 0.55, 0.16), false)
+			_add_mesh_box(node, Vector3(0.0, 0.8, 0.0), Vector3(9.0, 2.2, 9.0), concrete_mat)
+			_build_detailed_tower(node, Vector3.ZERO, 3.4, 19.0, 3.4, Color(1.0, 0.55, 0.16))
+			_add_mesh_box(node, Vector3(0.0, 21.0, 0.0), Vector3(7.6, 1.4, 1.6), steel_mat)
 		"neon_marquee", "music_amphitheater":
-			_add_box(node, Vector3(0.0, 7.0, 0.0), Vector3(22.0, 10.0, 2.5), Color(0.14, 0.12, 0.22), false)
-			_add_emissive_pillar(node, Vector3(-11.5, 7.0, 1.2), Color(1.0, 0.18, 0.68))
-			_add_emissive_pillar(node, Vector3(11.5, 7.0, 1.2), Color(0.18, 0.92, 1.0))
+			_build_industrial_holo_wall(node, Vector3.ZERO, Vector3(20.0, 9.5, 2.2), Color(1.0, 0.20, 0.68))
+			_add_emissive_pillar(node, Vector3(-11.2, 6.5, 1.0), Color(1.0, 0.18, 0.68))
+			_add_emissive_pillar(node, Vector3(11.2, 6.5, 1.0), Color(0.18, 0.92, 1.0))
 		"cliff_monument":
-			_add_box(node, Vector3(0.0, 9.0, 0.0), Vector3(28.0, 16.0, 9.0), Color(0.76, 0.74, 0.70), false)
+			# Multi-tiered angular PBR rock monoliths instead of a plain light-gray box
+			var cliff_mesh := _create_angular_rock_cluster_mesh(Color(0.44, 0.40, 0.36), 919)
+			for idx in range(3):
+				var mi := MeshInstance3D.new()
+				mi.mesh = cliff_mesh
+				mi.position = Vector3(float(idx - 1) * 7.5, 2.0 + float(idx % 2) * 1.2, 0.0)
+				mi.scale = Vector3(5.8, 7.2 + float((idx + 1) % 2) * 2.4, 4.4)
+				node.add_child(mi)
+		"cliff_mansion":
+			_add_mesh_box(node, Vector3(0.0, 1.2, 0.0), Vector3(22.0, 3.0, 12.0), concrete_mat)
+			_add_mesh_box(node, Vector3(0.0, 5.2, 0.0), Vector3(18.0, 5.6, 9.0), _make_urban_facade_mat(Color(1.0, 0.72, 0.32), Color(0.12, 0.13, 0.16, 1.0), 8.0))
+			_add_mesh_box(node, Vector3(0.0, 8.4, 0.0), Vector3(19.6, 0.8, 10.2), steel_mat)
+		"cog_rail_summit", "rail_viaduct":
+			_add_mesh_box(node, Vector3(0.0, 5.8, 0.0), Vector3(36.0, 1.4, 4.4), steel_mat)
+			for vx in [-14.0, -7.0, 0.0, 7.0, 14.0]:
+				_add_mesh_box(node, Vector3(vx, 2.5, 0.0), Vector3(2.2, 6.8, 4.0), concrete_mat)
+		"covered_bridge":
+			var barn_mat := _make_weathered_steel_mat(Color(0.48, 0.16, 0.13), 0.12, 0.82)
+			_add_mesh_box(node, Vector3(-11.0, 1.2, 0.0), Vector3(4.0, 3.6, 6.0), concrete_mat)
+			_add_mesh_box(node, Vector3(11.0, 1.2, 0.0), Vector3(4.0, 3.6, 6.0), concrete_mat)
+			_add_mesh_box(node, Vector3(0.0, 3.6, 0.0), Vector3(22.0, 3.8, 5.2), barn_mat)
+			_add_mesh_box(node, Vector3(0.0, 5.8, 0.0), Vector3(23.0, 0.9, 6.0), steel_mat)
+		"derby_grandstand", "speedway_oval":
+			_add_mesh_box(node, Vector3(0.0, 2.4, 0.0), Vector3(26.0, 5.2, 8.0), concrete_mat)
+			_add_mesh_box(node, Vector3(0.0, 6.2, 0.0), Vector3(24.0, 3.6, 6.2), _make_urban_facade_mat(Color(1.0, 0.76, 0.22), Color(0.10, 0.12, 0.16, 1.0), 10.0))
+			_add_mesh_box(node, Vector3(0.0, 8.4, 1.2), Vector3(26.0, 0.7, 9.0), steel_mat)
+		"glacier_overlook":
+			_add_mesh_box(node, Vector3(0.0, 2.5, 0.0), Vector3(14.0, 0.8, 8.0), steel_mat)
+			for px in [-5.5, 5.5]:
+				_add_mesh_box(node, Vector3(px, 0.6, 0.0), Vector3(1.4, 4.4, 6.0), concrete_mat)
+			_add_mesh_box(node, Vector3(0.0, 4.8, -1.5), Vector3(9.0, 3.8, 4.2), _make_urban_facade_mat(Color(0.22, 0.92, 1.0), Color(0.09, 0.12, 0.16, 1.0), 6.0))
 		"cloud_mirror":
 			var bean := MeshInstance3D.new()
 			var bs := SphereMesh.new()
 			bs.radius = 6.5
 			bs.height = 8.0
 			var bmat := StandardMaterial3D.new()
-			bmat.albedo_color = Color(0.86, 0.90, 0.96)
+			bmat.albedo_color = Color(0.68, 0.74, 0.82)
 			bmat.metallic = 0.95
-			bmat.roughness = 0.08
+			bmat.roughness = 0.10
 			bs.material = bmat
 			bean.mesh = bs
 			bean.position = Vector3(0.0, 4.0, 0.0)
 			node.add_child(bean)
 		_:
-			_add_box(node, Vector3(0.0, 6.0, 0.0), Vector3(14.0, 12.0, 6.0), Color(0.72, 0.76, 0.82), false)
-			_add_emissive_pillar(node, Vector3(0.0, 13.0, 0.0), Color(0.22, 0.90, 1.0))
+			# Detailed dark weathered steel industrial relay + holographic panel (never a blank white box)
+			_build_industrial_holo_wall(node, Vector3.ZERO, Vector3(12.0, 8.0, 2.0), Color(0.20, 0.88, 1.0))
+			_build_detailed_tower(node, Vector3(-7.5, 0.0, -1.5), 2.8, 13.0, 2.8, Color(0.20, 0.88, 1.0))
 
 
 ## Spawns a glowing Natural Resource Vein / Extraction Rig tinted with the state's
@@ -1601,16 +2251,15 @@ static func get_state_theme(hub_id: String) -> Dictionary:
 
 
 static func _build_florida_coast(root: Node3D, include_causeway: bool) -> void:
-	# Turquoise bay water plane
-	_add_water_plane(root, Vector3(0.0, -0.6, -55.0), Vector2(220.0, 140.0), Color(0.06, 0.72, 0.78, 0.82))
-	# Sandy shoreline strip
-	_add_box(root, Vector3(0.0, -0.25, -14.0), Vector3(110.0, 0.5, 42.0), Color(0.90, 0.82, 0.60), true)
+	if not bool(_active_geo.get("has_water", false)):
+		_add_water_plane(root, Vector3(0.0, -0.6, -55.0), Vector2(220.0, 140.0), Color(0.06, 0.72, 0.78, 0.82), "florida_bay")
 	# Suspension causeway bridge
 	if include_causeway:
-		_add_box(root, Vector3(0.0, 1.8, -48.0), Vector3(84.0, 0.8, 7.0), Color(0.72, 0.74, 0.78), true)
+		var steel_mat := _make_weathered_steel_mat(Color(0.24, 0.27, 0.30), 0.65, 0.45)
+		_add_mesh_box(root, Vector3(0.0, 1.8, -48.0), Vector3(84.0, 0.8, 7.0), steel_mat)
 		for px in [-28.0, 0.0, 28.0]:
-			_add_box(root, Vector3(px, 8.0, -48.0), Vector3(1.6, 16.0, 1.8), Color(0.88, 0.90, 0.94), false)
-	# Stylized palm silhouettes
+			_build_detailed_tower(root, Vector3(px, 0.0, -48.0), 2.2, 16.0, 2.2, Color(0.18, 0.90, 0.92))
+	# Curved coastal palms
 	var palm_spots := [
 		Vector3(-18.0, 0.0, -8.0), Vector3(-26.0, 0.0, -18.0),
 		Vector3(19.0, 0.0, -10.0), Vector3(28.0, 0.0, -20.0),
@@ -1631,7 +2280,6 @@ static func _build_rockies(root: Node3D) -> void:
 	]
 	for pk in peaks:
 		_add_mountain_peak(root, pk["pos"], float(pk["r"]), float(pk["h"]), Color(0.32, 0.36, 0.44), Color(0.92, 0.96, 1.0))
-	# Stylized pine clusters
 	var pine_spots := [
 		Vector3(-16.0, 0.0, -18.0), Vector3(-22.0, 0.0, -28.0),
 		Vector3(18.0, 0.0, -16.0), Vector3(26.0, 0.0, -24.0),
@@ -1642,11 +2290,9 @@ static func _build_rockies(root: Node3D) -> void:
 
 
 static func _build_pacific_nw(root: Node3D) -> void:
-	# Puget Sound water inlet
-	_add_water_plane(root, Vector3(-42.0, -0.5, -40.0), Vector2(120.0, 160.0), Color(0.14, 0.32, 0.40, 0.86))
-	# Distant volcanic snow peak silhouette
+	if not bool(_active_geo.get("has_water", false)):
+		_add_water_plane(root, Vector3(-42.0, -0.5, -40.0), Vector2(120.0, 160.0), Color(0.14, 0.32, 0.40, 0.86), "pacific_nw")
 	_add_mountain_peak(root, Vector3(46.0, 30.0, -82.0), 34.0, 74.0, Color(0.28, 0.32, 0.36), Color(0.90, 0.93, 0.96))
-	# Evergreen hillside trees
 	for i in range(8):
 		var angle := float(i) * 0.78
 		var pos := Vector3(cos(angle) * 26.0 + 10.0, 0.0, sin(angle) * 22.0 - 24.0)
@@ -1654,60 +2300,78 @@ static func _build_pacific_nw(root: Node3D) -> void:
 
 
 static func _build_desert_canyon(root: Node3D, neon_strip: bool) -> void:
-	var mesa_col := Color(0.76, 0.36, 0.22)
+	var mesa_mesh := _create_angular_rock_cluster_mesh(Color(0.68, 0.34, 0.20), 404)
 	var mesas := [
-		{"pos": Vector3(-38.0, 8.0, -44.0), "size": Vector3(28.0, 16.0, 18.0)},
-		{"pos": Vector3(36.0, 10.0, -48.0), "size": Vector3(32.0, 20.0, 20.0)},
-		{"pos": Vector3(0.0, 12.0, -68.0), "size": Vector3(54.0, 24.0, 22.0)},
+		{"pos": Vector3(-42.0, 4.0, -54.0), "scale": Vector3(12.0, 10.0, 9.0)},
+		{"pos": Vector3(42.0, 5.0, -58.0), "scale": Vector3(14.0, 12.0, 10.0)},
+		{"pos": Vector3(0.0, 6.0, -78.0), "scale": Vector3(22.0, 14.0, 11.0)},
 	]
 	for m in mesas:
-		_add_box(root, m["pos"], m["size"], mesa_col, false)
+		var mi := MeshInstance3D.new()
+		mi.mesh = mesa_mesh
+		mi.position = m["pos"]
+		mi.scale = m["scale"]
+		root.add_child(mi)
 	if neon_strip:
 		for nx in [-14.0, 14.0]:
 			_add_emissive_pillar(root, Vector3(nx, 6.0, -24.0), Color(1.0, 0.16, 0.62))
 
 
 static func _build_california_coast(root: Node3D) -> void:
-	_add_water_plane(root, Vector3(-52.0, -0.8, -32.0), Vector2(120.0, 160.0), Color(0.08, 0.42, 0.68, 0.85))
-	# Golden bridge silhouette
-	_add_box(root, Vector3(-28.0, 6.0, -52.0), Vector3(68.0, 1.0, 6.0), Color(0.84, 0.26, 0.18), false)
+	if not bool(_active_geo.get("has_water", false)):
+		_add_water_plane(root, Vector3(-52.0, -0.8, -32.0), Vector2(120.0, 160.0), Color(0.08, 0.42, 0.68, 0.85), "california_coast")
+	var bridge_mat := _make_weathered_steel_mat(Color(0.76, 0.24, 0.16), 0.65, 0.44)
+	_add_mesh_box(root, Vector3(-28.0, 6.0, -52.0), Vector3(68.0, 1.0, 6.0), bridge_mat)
 	for px in [-42.0, -14.0]:
-		_add_box(root, Vector3(px, 14.0, -52.0), Vector3(1.8, 28.0, 2.0), Color(0.88, 0.30, 0.20), false)
+		_build_detailed_tower(root, Vector3(px, 0.0, -52.0), 2.4, 24.0, 2.4, Color(1.0, 0.42, 0.18))
 	for p in [Vector3(16.0, 0.0, -16.0), Vector3(24.0, 0.0, -26.0)]:
 		_add_palm(root, p)
 
 
 static func _build_great_lakes_skyline(root: Node3D) -> void:
-	_add_water_plane(root, Vector3(48.0, -0.5, -36.0), Vector2(120.0, 160.0), Color(0.16, 0.36, 0.56, 0.84))
+	if not bool(_active_geo.get("has_water", false)):
+		_add_water_plane(root, Vector3(48.0, -0.5, -36.0), Vector2(120.0, 160.0), Color(0.16, 0.36, 0.56, 0.84), "great_lakes")
+	var accents := [Color(0.20, 0.88, 1.0), Color(1.0, 0.62, 0.18), Color(0.20, 0.88, 1.0), Color(1.0, 0.24, 0.58), Color(0.20, 0.88, 1.0)]
 	for i in range(5):
-		var h := 22.0 + float((i * 11) % 24)
-		_add_box(root, Vector3(-36.0 + float(i) * 14.0, h * 0.5, -58.0), Vector3(10.0, h, 10.0), Color(0.18, 0.24, 0.34), false)
+		var h := 24.0 + float((i * 11) % 24)
+		var wx := -42.0 + float(i) * 18.0
+		var wz := -82.0 - float((i % 2) * 14)
+		var wy := sample_terrain_height(wx, wz) - _active_anchor_y
+		_build_detailed_tower(root, Vector3(wx, wy, wz), 9.5, h, 9.5, accents[i])
 
 
 static func _build_texas_plains(root: Node3D) -> void:
-	_add_box(root, Vector3(0.0, 5.0, -68.0), Vector3(88.0, 10.0, 20.0), Color(0.68, 0.52, 0.34), false)
-	# Energy / oil rig silhouettes
+	var mesa_mesh := _create_angular_rock_cluster_mesh(Color(0.56, 0.40, 0.26), 515)
+	var ridge := MeshInstance3D.new()
+	ridge.mesh = mesa_mesh
+	ridge.position = Vector3(0.0, 2.0, -82.0)
+	ridge.scale = Vector3(32.0, 8.0, 10.0)
+	root.add_child(ridge)
 	for rx in [-28.0, 28.0]:
-		_add_box(root, Vector3(rx, 8.0, -30.0), Vector3(2.4, 16.0, 2.4), Color(0.28, 0.24, 0.20), false)
-		_add_box(root, Vector3(rx, 16.5, -30.0), Vector3(6.5, 1.4, 1.4), Color(0.95, 0.55, 0.16), false)
+		_build_detailed_tower(root, Vector3(rx, 0.0, -34.0), 2.6, 16.0, 2.6, Color(0.95, 0.55, 0.16))
 
 
 static func _build_new_england_harbor(root: Node3D) -> void:
-	_add_water_plane(root, Vector3(42.0, -0.5, -42.0), Vector2(120.0, 150.0), Color(0.12, 0.28, 0.42, 0.85))
-	# Red-brick harbor warehouse silhouettes
+	if not bool(_active_geo.get("has_water", false)):
+		_add_water_plane(root, Vector3(42.0, -0.5, -42.0), Vector2(120.0, 150.0), Color(0.12, 0.28, 0.42, 0.85), "new_england_coast")
+	var brick_facade := _make_urban_facade_mat(Color(1.0, 0.72, 0.30), Color(0.32, 0.14, 0.11, 1.0), 7.0)
+	var steel_mat := _make_weathered_steel_mat(Color(0.14, 0.15, 0.18), 0.7, 0.5)
 	for bx in [-26.0, -8.0]:
-		_add_box(root, Vector3(bx, 6.0, -52.0), Vector3(14.0, 12.0, 10.0), Color(0.52, 0.22, 0.18), false)
+		_add_mesh_box(root, Vector3(bx, 6.0, -56.0), Vector3(14.0, 12.0, 10.0), brick_facade)
+		_add_mesh_box(root, Vector3(bx, 12.4, -56.0), Vector3(14.8, 0.8, 10.8), steel_mat)
 
 
 static func _build_capitol_plaza(root: Node3D) -> void:
-	# Monumental white marble obelisk & columns
-	_add_box(root, Vector3(0.0, 22.0, -64.0), Vector3(6.0, 44.0, 6.0), Color(0.90, 0.90, 0.92), false)
+	var stone_mat := _make_pbr_concrete_mat(Color(0.56, 0.56, 0.58), 0.84)
+	_build_detailed_tower(root, Vector3(0.0, 0.0, -76.0), 5.2, 38.0, 5.2, Color(1.0, 0.76, 0.24), Color(0.24, 0.25, 0.28, 1.0))
 	for cx in [-18.0, -9.0, 9.0, 18.0]:
-		_add_box(root, Vector3(cx, 5.5, -52.0), Vector3(2.0, 11.0, 2.0), Color(0.86, 0.86, 0.88), false)
+		_add_mesh_box(root, Vector3(cx, 5.0, -56.0), Vector3(2.2, 11.0, 2.2), stone_mat)
+		_add_emissive_box(root, Vector3(cx, 10.8, -56.0), Vector3(2.4, 0.35, 2.4), Color(1.0, 0.76, 0.24))
 
 
 static func _build_alaska_fjord(root: Node3D) -> void:
-	_add_water_plane(root, Vector3(0.0, -0.6, -54.0), Vector2(220.0, 150.0), Color(0.08, 0.34, 0.52, 0.88))
+	if not bool(_active_geo.get("has_water", false)):
+		_add_water_plane(root, Vector3(0.0, -0.6, -54.0), Vector2(220.0, 150.0), Color(0.08, 0.34, 0.52, 0.88), "alaska_fjord")
 	var glacier_peaks := [
 		{"pos": Vector3(-52.0, 26.0, -72.0), "r": 28.0, "h": 62.0},
 		{"pos": Vector3(0.0, 32.0, -82.0), "r": 32.0, "h": 76.0},
@@ -1720,7 +2384,8 @@ static func _build_alaska_fjord(root: Node3D) -> void:
 
 
 static func _build_hawaii_caldera(root: Node3D) -> void:
-	_add_water_plane(root, Vector3(0.0, -0.8, -48.0), Vector2(240.0, 180.0), Color(0.06, 0.52, 0.76, 0.86))
+	if not bool(_active_geo.get("has_water", false)):
+		_add_water_plane(root, Vector3(0.0, -0.8, -48.0), Vector2(240.0, 180.0), Color(0.06, 0.52, 0.76, 0.86), "hawaii_caldera")
 	_add_mountain_peak(root, Vector3(0.0, 20.0, -66.0), 36.0, 44.0, Color(0.22, 0.18, 0.16), Color(0.96, 0.36, 0.10))
 	_add_emissive_pillar(root, Vector3(0.0, 28.0, -66.0), Color(1.0, 0.38, 0.08))
 	for p in [Vector3(-18.0, 0.0, -14.0), Vector3(18.0, 0.0, -14.0), Vector3(-24.0, 0.0, -24.0), Vector3(24.0, 0.0, -24.0)]:
@@ -1728,31 +2393,37 @@ static func _build_hawaii_caldera(root: Node3D) -> void:
 
 
 static func _build_bayou_swamp(root: Node3D) -> void:
-	_add_water_plane(root, Vector3(0.0, -0.45, -36.0), Vector2(200.0, 140.0), Color(0.14, 0.32, 0.22, 0.82))
+	if not bool(_active_geo.get("has_water", false)):
+		_add_water_plane(root, Vector3(0.0, -0.45, -36.0), Vector2(200.0, 140.0), Color(0.14, 0.32, 0.22, 0.82), "bayou_swamp")
+	var timber_mat := _make_bark_mat(Color(0.32, 0.22, 0.13))
+	var steel_mat := _make_weathered_steel_mat(Color(0.16, 0.18, 0.20), 0.6, 0.5)
 	for sx in [-22.0, 22.0]:
-		_add_box(root, Vector3(sx, 2.2, -26.0), Vector3(9.0, 0.8, 7.0), Color(0.42, 0.28, 0.16), true)
-		_add_box(root, Vector3(sx - 3.5, 0.8, -26.0), Vector3(0.6, 2.8, 0.6), Color(0.32, 0.20, 0.10), false)
-		_add_box(root, Vector3(sx + 3.5, 0.8, -26.0), Vector3(0.6, 2.8, 0.6), Color(0.32, 0.20, 0.10), false)
-	for p in [Vector3(-14.0, 0.0, -18.0), Vector3(14.0, 0.0, -18.0)]:
-		_add_pine(root, p)
+		_add_box(root, Vector3(sx, 2.2, -26.0), Vector3(9.0, 0.8, 7.0), Color(0.36, 0.24, 0.14), true)
+		for lx in [-3.5, 3.5]:
+			for lz in [-2.6, 2.6]:
+				_add_mesh_box(root, Vector3(sx + lx, 0.6, -26.0 + lz), Vector3(0.55, 3.6, 0.55), timber_mat)
+		_add_mesh_box(root, Vector3(sx, 4.0, -28.0), Vector3(6.2, 2.8, 3.6), steel_mat)
+		_add_emissive_box(root, Vector3(sx + 3.2, 3.0, -23.0), Vector3(0.4, 0.5, 0.4), Color(1.0, 0.72, 0.22))
 
 
 static func _build_prairie_wind(root: Node3D) -> void:
-	_add_box(root, Vector3(0.0, -0.35, -36.0), Vector3(140.0, 0.4, 90.0), Color(0.76, 0.66, 0.34), true)
-	# Grain silos & wind turbine masts
-	for sx in [-30.0, 30.0]:
-		_add_box(root, Vector3(sx, 6.0, -48.0), Vector3(5.0, 12.0, 5.0), Color(0.82, 0.84, 0.86), false)
+	var steel_mat := _make_weathered_steel_mat(Color(0.34, 0.37, 0.41), 0.72, 0.42)
+	var concrete_mat := _make_pbr_concrete_mat(Color(0.32, 0.33, 0.34), 0.88)
+	for sx in [-32.0, 32.0]:
+		_add_mesh_box(root, Vector3(sx, 5.5, -54.0), Vector3(5.2, 12.0, 5.2), concrete_mat)
+		_add_mesh_box(root, Vector3(sx, 11.8, -54.0), Vector3(5.6, 0.8, 5.6), steel_mat)
 	for tx in [-16.0, 16.0]:
-		_add_box(root, Vector3(tx, 11.0, -56.0), Vector3(0.9, 22.0, 0.9), Color(0.92, 0.94, 0.96), false)
-		_add_box(root, Vector3(tx, 22.0, -55.0), Vector3(10.0, 0.7, 0.5), Color(0.96, 0.98, 1.0), false)
+		_add_mesh_box(root, Vector3(tx, 10.5, -62.0), Vector3(0.95, 22.0, 0.95), steel_mat)
+		for b_rot in [0.0, 120.0, 240.0]:
+			_add_mesh_box(root, Vector3(tx, 21.5, -61.0), Vector3(10.0, 0.55, 0.28), steel_mat, Vector3(0.0, 0.0, b_rot))
 
 
 static func _build_new_england_lighthouse(root: Node3D) -> void:
-	_add_water_plane(root, Vector3(44.0, -0.5, -44.0), Vector2(130.0, 150.0), Color(0.10, 0.28, 0.44, 0.86))
-	# Red & white striped lighthouse
-	_add_box(root, Vector3(24.0, 7.0, -48.0), Vector3(4.5, 14.0, 4.5), Color(0.92, 0.92, 0.94), false)
-	_add_box(root, Vector3(24.0, 11.0, -48.0), Vector3(4.7, 3.0, 4.7), Color(0.82, 0.16, 0.16), false)
-	_add_emissive_pillar(root, Vector3(24.0, 15.5, -48.0), Color(1.0, 0.92, 0.45))
+	if not bool(_active_geo.get("has_water", false)):
+		_add_water_plane(root, Vector3(44.0, -0.5, -44.0), Vector2(130.0, 150.0), Color(0.10, 0.28, 0.44, 0.86), "new_england_lighthouse")
+	_add_mesh_box(root, Vector3(24.0, 6.5, -52.0), Vector3(4.5, 14.0, 4.5), _make_pbr_concrete_mat(Color(0.54, 0.55, 0.58), 0.88))
+	_add_mesh_box(root, Vector3(24.0, 11.0, -52.0), Vector3(4.7, 3.0, 4.7), _make_weathered_steel_mat(Color(0.68, 0.16, 0.14), 0.3, 0.65))
+	_add_emissive_box(root, Vector3(24.0, 14.8, -52.0), Vector3(2.4, 2.0, 2.4), Color(1.0, 0.92, 0.45))
 
 
 static func _build_appalachian_ridge(root: Node3D) -> void:
@@ -1792,19 +2463,50 @@ static func _add_box(parent: Node3D, pos: Vector3, sz: Vector3, col: Color, with
 		parent.add_child(mi)
 
 
-static func _add_water_plane(parent: Node3D, pos: Vector3, sz: Vector2, col: Color) -> void:
+static func _add_water_plane(parent: Node3D, pos: Vector3, sz: Vector2, col: Color, family: String = "", hub_id: String = "") -> void:
+	var is_high := CombatJuice.is_high_quality()
 	var mi := MeshInstance3D.new()
+	mi.name = "ReflectiveWaterBasin"
+	mi.add_to_group("state_water_planes")
 	var pm := PlaneMesh.new()
 	pm.size = sz
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = col
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.roughness = 0.08
-	mat.metallic = 0.42
-	mat.metallic_specular = 0.85
-	pm.material = mat
+	pm.subdivide_width = 48 if is_high else 12
+	pm.subdivide_depth = 48 if is_high else 12
+
+	var wmat := ShaderMaterial.new()
+	wmat.shader = WATER_SHADER
+	var shallow_c := Color(col.r, col.g, col.b, 0.74)
+	var deep_c := Color(col.r * 0.35, col.g * 0.42, col.b * 0.45, 0.94)
+	var foam_c := Color(0.72, 0.84, 0.82, 0.55)
+	if family == "bayou_swamp":
+		shallow_c = Color(0.14, 0.36, 0.25, 0.78)
+		deep_c = Color(0.04, 0.14, 0.10, 0.95)
+		foam_c = Color(0.55, 0.65, 0.48, 0.50)
+	elif family in ["florida_bay", "hawaii_caldera", "california_coast"]:
+		shallow_c = Color(0.10, 0.54, 0.60, 0.72)
+		deep_c = Color(0.03, 0.22, 0.34, 0.93)
+		foam_c = Color(0.84, 0.92, 0.94, 0.62)
+	elif family in ["pacific_nw", "alaska_fjord", "great_lakes", "new_england_lighthouse", "new_england_coast", "atlantic_coast"]:
+		shallow_c = Color(0.10, 0.34, 0.42, 0.76)
+		deep_c = Color(0.03, 0.13, 0.22, 0.94)
+		foam_c = Color(0.76, 0.85, 0.90, 0.55)
+
+	var sky_reflect := Color(0.72, 0.84, 0.88, 1.0)
+	if not hub_id.is_empty():
+		var t := get_state_theme(hub_id)
+		var hor: Color = t.get("sky_horizon", sky_reflect)
+		sky_reflect = hor.lerp(Color(1.0, 0.86, 0.68), 0.25)
+
+	wmat.set_shader_parameter("shallow_color", shallow_c)
+	wmat.set_shader_parameter("deep_color", deep_c)
+	wmat.set_shader_parameter("sky_reflect_color", sky_reflect)
+	wmat.set_shader_parameter("foam_color", foam_c)
+	wmat.set_shader_parameter("reflections_enabled", 1.0 if is_high else 0.0)
+
 	mi.mesh = pm
+	mi.material_override = wmat
 	mi.position = pos
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(mi)
 
 
@@ -1815,9 +2517,7 @@ static func _add_mountain_peak(parent: Node3D, pos: Vector3, radius: float, heig
 	cyl.bottom_radius = radius
 	cyl.height = height
 	cyl.radial_segments = 7
-	var rmat := StandardMaterial3D.new()
-	rmat.albedo_color = rock_col
-	rmat.roughness = 0.95
+	var rmat := _make_pbr_concrete_mat(rock_col, 0.94)
 	cyl.material = rmat
 	rock.mesh = cyl
 	rock.position = pos
@@ -1839,57 +2539,33 @@ static func _add_mountain_peak(parent: Node3D, pos: Vector3, radius: float, heig
 
 
 static func _add_pine(parent: Node3D, pos: Vector3) -> void:
+	var pack := _create_multi_tier_pine_meshes()
+	var gy := sample_terrain_height(pos.x, pos.z) - _active_anchor_y
+	var tree := Node3D.new()
+	tree.position = Vector3(pos.x, gy, pos.z)
 	var trunk := MeshInstance3D.new()
-	var tm := CylinderMesh.new()
-	tm.top_radius = 0.22
-	tm.bottom_radius = 0.30
-	tm.height = 3.0
-	var tmat := StandardMaterial3D.new()
-	tmat.albedo_color = Color(0.32, 0.20, 0.12)
-	tm.material = tmat
-	trunk.mesh = tm
-	trunk.position = pos + Vector3(0.0, 1.5, 0.0)
-	parent.add_child(trunk)
-
+	trunk.mesh = pack["trunk"]
+	tree.add_child(trunk)
 	var crown := MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = 0.1
-	cm.bottom_radius = 2.0
-	cm.height = 5.5
-	cm.radial_segments = 6
-	var cmat := StandardMaterial3D.new()
-	cmat.albedo_color = Color(0.10, 0.34, 0.20)
-	cmat.roughness = 0.9
-	cm.material = cmat
-	crown.mesh = cm
-	crown.position = pos + Vector3(0.0, 4.8, 0.0)
-	parent.add_child(crown)
+	crown.mesh = pack["crown"]
+	crown.material_override = _make_foliage_wind_mat(Color(0.08, 0.22, 0.12), Color(0.17, 0.35, 0.19), 1.15, 0.028, Color(0.16, 0.30, 0.14))
+	tree.add_child(crown)
+	parent.add_child(tree)
 
 
 static func _add_palm(parent: Node3D, pos: Vector3) -> void:
+	var pack := _create_palm_meshes()
+	var gy := sample_terrain_height(pos.x, pos.z) - _active_anchor_y
+	var tree := Node3D.new()
+	tree.position = Vector3(pos.x, gy, pos.z)
 	var trunk := MeshInstance3D.new()
-	var tm := CylinderMesh.new()
-	tm.top_radius = 0.18
-	tm.bottom_radius = 0.30
-	tm.height = 7.0
-	var tmat := StandardMaterial3D.new()
-	tmat.albedo_color = Color(0.48, 0.36, 0.22)
-	tm.material = tmat
-	trunk.mesh = tm
-	trunk.position = pos + Vector3(0.0, 3.5, 0.0)
-	parent.add_child(trunk)
-
-	var fronds := MeshInstance3D.new()
-	var fm := SphereMesh.new()
-	fm.radius = 2.1
-	fm.height = 1.1
-	var fmat := StandardMaterial3D.new()
-	fmat.albedo_color = Color(0.18, 0.62, 0.28)
-	fmat.roughness = 0.85
-	fm.material = fmat
-	fronds.mesh = fm
-	fronds.position = pos + Vector3(0.0, 7.1, 0.0)
-	parent.add_child(fronds)
+	trunk.mesh = pack["trunk"]
+	tree.add_child(trunk)
+	var crown := MeshInstance3D.new()
+	crown.mesh = pack["crown"]
+	crown.material_override = _make_foliage_wind_mat(Color(0.14, 0.38, 0.15), Color(0.28, 0.56, 0.21), 1.55, 0.065, Color(0.28, 0.48, 0.16))
+	tree.add_child(crown)
+	parent.add_child(tree)
 
 
 static func _build_gateway_arch(root: Node3D, pos: Vector3) -> void:

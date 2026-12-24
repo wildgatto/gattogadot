@@ -279,11 +279,16 @@ func apply_graphics_preset() -> void:
 	if we and we.environment:
 		we.environment.glow_enabled = is_high
 		we.environment.ssao_enabled = is_high
-		we.environment.volumetric_fog_enabled = false
+		we.environment.volumetric_fog_enabled = is_high
 	var sun_node := get_tree().root.find_child("Sun", true, false) as DirectionalLight3D
 	if sun_node:
 		sun_node.shadow_enabled = true
-		sun_node.directional_shadow_max_distance = 180.0 if is_high else 95.0
+		sun_node.directional_shadow_max_distance = 220.0 if is_high else 95.0
+	for water_node in get_tree().get_nodes_in_group("state_water_planes"):
+		if water_node is MeshInstance3D:
+			var mi := water_node as MeshInstance3D
+			if mi.material_override is ShaderMaterial:
+				(mi.material_override as ShaderMaterial).set_shader_parameter("reflections_enabled", 1.0 if is_high else 0.0)
 
 
 func apply_display_mode() -> void:
