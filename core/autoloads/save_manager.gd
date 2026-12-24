@@ -22,6 +22,7 @@ var escalation_best_wave: int = 0
 var discovered_hubs: Array[String] = ["nyc_spire"]
 var completed_mission_hubs: Array[String] = []
 var completed_side_mission_hubs: Array[String] = []
+var completed_side_mission_ids: Array[String] = []
 var unlocked_act_perks: Array[String] = []
 var mission_credits: int = 0
 var owned_legendaries: Array[String] = []
@@ -77,7 +78,7 @@ func build_save_dict() -> Dictionary:
 		"workbench": {"salvaged_parts": salvaged_parts.duplicate(true)},
 		"escalation": {"best_wave": escalation_best_wave},
 		"world": {"discovered_hubs": discovered_hubs.duplicate()},
-		"missions": {"completed_hubs": completed_mission_hubs.duplicate(), "completed_side_hubs": completed_side_mission_hubs.duplicate(), "unlocked_act_perks": unlocked_act_perks.duplicate(), "credits": mission_credits},
+		"missions": {"completed_hubs": completed_mission_hubs.duplicate(), "completed_side_hubs": completed_side_mission_hubs.duplicate(), "completed_side_mission_ids": completed_side_mission_ids.duplicate(), "unlocked_act_perks": unlocked_act_perks.duplicate(), "credits": mission_credits},
 		"legendaries": {"owned": owned_legendaries.duplicate(), "equipped": equipped_legendary_id},
 		"resources": state_resources.duplicate(true),
 		"crafted_mods": crafted_weapon_mods.duplicate(true),

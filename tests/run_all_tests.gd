@@ -45,6 +45,7 @@ func _run_all() -> void:
 	_test_phase4e_singularity_audit()
 	_test_evil_ai_harvester_system()
 	_test_milestone9_terrain_landmarks_sidemissions()
+	_test_milestone10b_multi_landmark_states()
 	_test_milestone10_combat_juice_and_abilities()
 	_test_milestone11_legendaries_workbench_vehicles()
 	_test_milestone12_market_and_endgame()
@@ -1484,3 +1485,62 @@ func _test_milestone12_market_and_endgame() -> void:
 	sm.free()
 	sm2.free()
 	print("[OK] Milestone 12: Megacorp Market, Bounty Dropship, Federal Core & Chaos Tiers verified")
+
+
+func _test_milestone10b_multi_landmark_states() -> void:
+	# 1. Verify all 50 states have >= 3 unique landmark_ids (150 total) and preserve original landmark_id as entry 0
+	var gf := FileAccess.open("res://packs/base_campaign/data/state_geography.json", FileAccess.READ)
+	_assert(gf != null, "M10b: state_geography.json must exist")
+	var gparsed: Dictionary = JSON.parse_string(gf.get_as_text())
+	var states: Array = gparsed.get("states", [])
+	_assert(states.size() == 50, "M10b: Expected 50 states, got %d" % states.size())
+	var seen_lm: Dictionary = {}
+	var total_lm := 0
+	for s in states:
+		var sd := s as Dictionary
+		var lms: Array = sd.get("landmarks", [])
+		_assert(lms.size() >= 3, "M10b: State %s must have >= 3 landmarks, got %d" % [str(sd.get("state_code", "")), lms.size()])
+		if not lms.is_empty():
+			var first_id := str((lms[0] as Dictionary).get("landmark_id", ""))
+			_assert(first_id == str(sd.get("landmark_id", "")), "M10b: Original landmark_id must be preserved at index 0 for %s" % str(sd.get("state_code", "")))
+		for lm in lms:
+			var lid := str((lm as Dictionary).get("landmark_id", ""))
+			_assert(not lid.is_empty() and not seen_lm.has(lid), "M10b: Duplicate or empty landmark_id: %s" % lid)
+			seen_lm[lid] = true
+			total_lm += 1
+	_assert(total_lm == 150, "M10b: Expected 150 total landmarks, got %d" % total_lm)
+
+	# 2. Verify all 150 side missions have unique IDs, briefings, and scheme_prop_type
+	var sf := FileAccess.open("res://packs/base_campaign/data/side_missions.json", FileAccess.READ)
+	_assert(sf != null, "M10b: side_missions.json must exist")
+	var sparsed: Dictionary = JSON.parse_string(sf.get_as_text())
+	var sms: Array = sparsed.get("side_missions", [])
+	_assert(sms.size() == 150, "M10b: Expected 150 side missions, got %d" % sms.size())
+	var seen_ids: Dictionary = {}
+	var seen_briefings: Dictionary = {}
+	for sm in sms:
+		var smd := sm as Dictionary
+		var mid := str(smd.get("id", ""))
+		var br := str(smd.get("governor_briefing", ""))
+		var sp := str(smd.get("scheme_prop_type", ""))
+		_assert(not mid.is_empty() and not seen_ids.has(mid), "M10b: Duplicate or empty side mission id: %s" % mid)
+		_assert(not br.is_empty() and not seen_briefings.has(br), "M10b: Duplicate or empty briefing for %s" % mid)
+		_assert(not sp.is_empty(), "M10b: Empty scheme_prop_type for %s" % mid)
+		seen_ids[mid] = true
+		seen_briefings[br] = true
+
+	# 3. Verify multi-landmark tracking and State Full-Clear bonus in MissionManager
+	var mm := MissionManager.new()
+	mm.load_data()
+	var ca_list := mm.get_state_side_missions("la_neon_basin")
+	_assert(ca_list.size() == 3, "M10b: CA must expose 3 side missions, got %d" % ca_list.size())
+	var bonus_box := [0]
+	mm.state_full_clear.connect(func(_hid: String, bonus: int) -> void: bonus_box[0] = bonus)
+	for entry in ca_list:
+		var mid := str((entry as Dictionary).get("id", ""))
+		_assert(mm.complete_side_mission_by_id(mid), "M10b: Should complete side mission %s" % mid)
+	var prog := mm.get_state_landmark_progress("la_neon_basin")
+	_assert(bool(prog.get("full_clear", false)) and int(prog.get("saved", 0)) == 3, "M10b: CA should report 3/3 full_clear")
+	_assert(bonus_box[0] == MissionManager.STATE_FULL_CLEAR_BONUS_CREDITS, "M10b: State Full-Clear bonus signal must fire with bonus credits")
+	mm.free()
+	print("[OK] Milestone 10b: 150 multi-landmark states, side missions, and State Full-Clear bonus verified")

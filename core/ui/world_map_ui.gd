@@ -471,10 +471,16 @@ func _refresh_detail_card() -> void:
 	var dist_km := player_us_pos.distance_to(hp) * 0.25
 	var biome_id := str(h.get("biome", "corp_wasteland"))
 	var is_lib := _get_liberated_hubs().has(hid)
+	var sc_prefix := "side_%s_" % str(h.get("state_code", "")).to_lower()
+	var saved_lm := 0
+	if SaveManager != null and SaveManager.get("completed_side_mission_ids") is Array:
+		for mid in (SaveManager.get("completed_side_mission_ids") as Array):
+			if str(mid).begins_with(sc_prefix):
+				saved_lm += 1
 	_detail_title.text = "%s — %s" % [str(h.get("state_code", "")), str(h.get("name", hid)).to_upper()]
 	_detail_meta.text = (
 		"GOVERNOR: %s\n" % gov_name +
-		"STATUS: %s\n" % ("LIBERATED ✓" if is_lib else "CONTESTED") +
+		"STATUS: %s  |  Landmarks Saved: %d/3\n" % [("LIBERATED ✓" if is_lib else "CONTESTED"), saved_lm] +
 		"REGION: %s\n" % str(h.get("region", "")) +
 		"BIOME: %s\n" % USWorldMap.get_biome_label(biome_id) +
 		"CORP: %s\n" % str(h.get("corp", "")) +

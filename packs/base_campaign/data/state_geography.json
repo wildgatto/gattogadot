@@ -16,7 +16,36 @@
       "peak_color": "#9a958b",
       "landmark_id": "al_rocket_stand",
       "landmark_name": "Saturn Rocket Test Stand",
-      "landmark_type": "rocket_test_stand"
+      "landmark_type": "rocket_test_stand",
+      "landmarks": [
+        {
+          "landmark_id": "al_rocket_stand",
+          "landmark_name": "Saturn Rocket Test Stand",
+          "landmark_type": "rocket_test_stand",
+          "offset": [
+            0.0,
+            -48.0
+          ]
+        },
+        {
+          "landmark_id": "al_uss_battleship_bay",
+          "landmark_name": "Mobile Ironclad Bay Dock",
+          "landmark_type": "harbor_fort",
+          "offset": [
+            -205.0,
+            -165.0
+          ]
+        },
+        {
+          "landmark_id": "al_cheaha_fire_tower",
+          "landmark_name": "Cheaha Cloudwatch Tower",
+          "landmark_type": "radar_tower",
+          "offset": [
+            210.0,
+            185.0
+          ]
+        }
+      ]
     },
     {
       "state_code": "AK",
@@ -33,7 +62,36 @@
       "peak_color": "#f0f8ff",
       "landmark_id": "ak_glacier_pipeline",
       "landmark_name": "Glacier Fjord & Trans-Arctic Pipeline",
-      "landmark_type": "glacier_pipeline"
+      "landmark_type": "glacier_pipeline",
+      "landmarks": [
+        {
+          "landmark_id": "ak_glacier_pipeline",
+          "landmark_name": "Glacier Fjord & Trans-Arctic Pipeline",
+          "landmark_type": "glacier_pipeline",
+          "offset": [
+            0.0,
+            -48.0
+          ]
+        },
+        {
+          "landmark_id": "ak_denali_aurora_spire",
+          "landmark_name": "Denali Aurora Relay Spire",
+          "landmark_type": "glacier_overlook",
+          "offset": [
+            -205.0,
+            -165.0
+          ]
+        },
+        {
+          "landmark_id": "ak_mendenhall_ice_vault",
+          "landmark_name": "Mendenhall Ice Vault",
+          "landmark_type": "volcanic_caldera",
+          "offset": [
+            210.0,
+            185.0
+          ]
+        }
+      ]
     },
     {
       "state_code": "AZ",
@@ -50,7 +108,36 @@
       "peak_color": "#e8b474",
       "landmark_id": "az_canyon_span",
       "landmark_name": "Grand Red-Rock Canyon Span",
-      "landmark_type": "canyon_span"
+      "landmark_type": "canyon_span",
+      "landmarks": [
+        {
+          "landmark_id": "az_canyon_span",
+          "landmark_name": "Grand Red-Rock Canyon Span",
+          "landmark_type": "canyon_span",
+          "offset": [
+            0.0,
+            -48.0
+          ]
+        },
+        {
+          "landmark_id": "az_monument_buttes",
+          "landmark_name": "Monument Valley Buttes",
+          "landmark_type": "red_rock_arch",
+          "offset": [
+            -205.0,
+            -165.0
+          ]
+        },
+        {
+          "landmark_id": "az_sedona_vortex_spire",
+          "landmark_name": "Sedona Vortex Spire",
+          "landmark_type": "dish_array",
+          "offset": [
+            210.0,
+            185.0
+          ]
+        }
+      ]
     },
     {
       "state_code": "AR",
@@ -67,7 +154,36 @@
       "peak_color": "#b8beb5",
       "landmark_id": "ar_diamond_dome",
       "landmark_name": "Crater Diamond Dome",
-      "landmark_type": "diamond_dome"
+      "landmark_type": "diamond_dome",
+      "landmarks": [
+        {
+          "landmark_id": "ar_diamond_dome",
+          "landmark_name": "Crater Diamond Dome",
+          "landmark_type": "diamond_dome",
+          "offset": [
+            0.0,
+            -48.0
+          ]
+        },
+        {
+          "landmark_id": "ar_hot_springs_boiler",
+          "landmark_name": "Hot Springs Steam Boiler",
+          "landmark_type": "geyser_basin",
+          "offset": [
+            -205.0,
+            -165.0
+          ]
+        },
+        {
+          "landmark_id": "ar_ozark_crystal_cavern",
+          "landmark_name": "Ozark Crystal Cavern",
+          "landmark_type": "diamond_dome",
+          "offset": [
+            210.0,
+            185.0
+          ]
+        }
+      ]
     },
     {
       "state_code": "CA",
@@ -84,7 +200,36 @@
       "peak_color": "#dce6f0",
       "landmark_id": "ca_golden_bridge",
       "landmark_name": "Golden Suspension Bay Bridge",
-      "landmark_type": "suspension_bridge_red"
+      "landmark_type": "suspension_bridge_red",
+      "landmarks": [
+        {
+          "landmark_id": "ca_golden_bridge",
+          "landmark_name": "Golden Suspension Bay Bridge",
+          "landmark_type": "suspension_bridge_red",
+          "offset": [
+            0.0,
+            -48.0
+          ]
+        },
+        {
+          "landmark_id": "ca_hollywood_sign",
+          "landmark_name": "Hollywood Hilltop Sign",
+          "landmark_type": "neon_marquee",
+          "offset": [
+            -205.0,
+            -165.0
+          ]
+        },
+        {
+          "landmark_id": "ca_yosemite_half_dome",
+          "landmark_name": "Yosemite Granite Half Dome",
+          "landmark_type": "cliff_monument",
+          "offset": [
+            210.0,
+            185.0
+          ]
+        }
+      ]
     },
     {
       "state_code": "CO",
@@ -101,7 +246,36 @@
       "peak_color": "#f4f8ff",
       "landmark_id": "co_summit_observatory",
       "landmark_name": "Rockies Summit Observatory",
-      "landmark_type": "summit_observatory"
+      "landmark_type": "summit_observatory",
+      "landmarks": [
+        {
+          "landmark_id": "co_summit_observatory",
+          "landmark_name": "Rockies Summit Observatory",
+          "landmark_type": "summit_observatory",
+          "offset": [
+            0.0,
+            -48.0
+          ]
+        },
+        {
+          "landmark_id": "co_garden_red_spires",
+          "landmark_name": "Red Spires Amphitheater",
+          "landmark_type": "red_rock_arch",
+          "offset": [
+            -205.0,
+            -165.0
+          ]
+        },
+        {
+          "landmark_id": "co_royal_gorge_span",
+          "landmark_name": "Royal Gorge Suspension Span",
+          "landmark_type": "gorge_bridge",
+          "offset": [
+            210.0,
+            185.0
+          ]
+        }
+      ]
     },
     {
       "state_code": "CT",
@@ -118,7 +292,36 @@
       "peak_color": "#98a4a8",
       "landmark_id": "ct_submarine_drydock",
       "landmark_name": "Maritime Submarine Drydock",
-      "landmark_type": "submarine_drydock"
+      "landmark_type": "submarine_drydock",
+      "landmarks": [
+        {
+          "landmark_id": "ct_submarine_drydock",
+          "landmark_name": "Maritime Submarine Drydock",
+          "landmark_type": "submarine_drydock",
+          "offset": [
+            0.0,
+            -48.0
+          ]
+        },
+        {
+          "landmark_id": "ct_mystic_seaport_pier",
+          "landmark_name": "Mystic Tall-Ship Pier",
+          "landmark_type": "lighthouse",
+          "offset": [
+            -205.0,
+            -165.0
+          ]
+        },
+        {
+          "landmark_id": "ct_yale_archive_tower",
+          "landmark_name": "Old Campus Archive Tower",
+          "landmark_type": "colonial_spire",
+          "offset": [
+            210.0,
+            185.0
+          ]
+        }
+      ]
     },
     {
       "state_code": "DE",
@@ -135,7 +338,36 @@
       "peak_color": "#8fa096",
       "landmark_id": "de_spire_plaza",
       "landmark_name": "Corporate Spire Toll-Plaza",
-      "landmark_type": "toll_spire"
+      "landmark_type": "toll_spire",
+      "landmarks": [
+        {
+          "landmark_id": "de_spire_plaza",
+          "landmark_name": "Corporate Spire Toll-Plaza",
+          "landmark_type": "toll_spire",
+          "offset": [
+            0.0,
+            -48.0
+          ]
+        },
+        {
+          "landmark_id": "de_henlopen_dune_beacon",
+          "landmark_name": "Cape Dune Beacon",
+          "landmark_type": "lighthouse",
+          "offset": [
+            -205.0,
+            -165.0
+          ]
+        },
+        {
+          "landmark_id": "de_dover_speedway_oval",
+          "landmark_name": "Dover Concrete Oval",
+          "landmark_type": "speedway_oval",
+          "offset": [
+            210.0,
+            185.0
+          ]
+        }
+      ]
     },
     {
       "state_code": "FL",
@@ -152,7 +384,36 @@
       "peak_color": "#88b07a",
       "landmark_id": "fl_sunshine_causeway",
       "landmark_name": "Sunshine Bay Suspension Causeway",
-      "landmark_type": "causeway_bridge"
+      "landmark_type": "causeway_bridge",
+      "landmarks": [
+        {
+          "landmark_id": "fl_sunshine_causeway",
+          "landmark_name": "Sunshine Bay Suspension Causeway",
+          "landmark_type": "causeway_bridge",
+          "offset": [
+            0.0,
+            -48.0
+          ]
+        },
+        {
+          "landmark_id": "fl_cape_space_center",
+          "landmark_name": "Cape Orbital Launchpad",
+          "landmark_type": "rocket_test_stand",
+          "offset": [
+            -205.0,
+            -165.0
+          ]
+        },
+        {
+          "landmark_id": "fl_everglades_airboat_hub",
+          "landmark_name": "Everglades Airboat Hub",
+          "landmark_type": "riverboat_dock",
+          "offset": [
+            210.0,
+            185.0
+          ]
+        }
+      ]
     },
     {
       "state_code": "GA",
@@ -169,7 +430,36 @@
       "peak_color": "#b89672",
       "landmark_id": "ga_peach_dome",
       "landmark_name": "Golden Peach Dome",
-      "landmark_type": "peach_dome"
+      "landmark_type": "peach_dome",
+      "landmarks": [
+        {
+          "landmark_id": "ga_peach_dome",
+          "landmark_name": "Golden Peach Dome",
+          "landmark_type": "peach_dome",
+          "offset": [
+            0.0,
+            -48.0
+          ]
+        },
+        {
+          "landmark_id": "ga_stone_granite_face",
+          "landmark_name": "Stone Mountain Monolith",
+          "landmark_type": "cliff_monument",
+          "offset": [
+            -205.0,
+            -165.0
+          ]
+        },
+        {
+          "landmark_id": "ga_savannah_oak_square",
+          "landmark_name": "Savannah Mossy Square",
+          "landmark_type": "colonial_spire",
+          "offset": [
+            210.0,
+            185.0
+          ]
+        }
+      ]
     },
     {
       "state_code": "HI",
@@ -186,7 +476,36 @@
       "peak_color": "#e8541c",
       "landmark_id": "hi_volcanic_caldera",
       "landmark_name": "Active Volcanic Caldera",
-      "landmark_type": "volcanic_caldera"
+      "landmark_type": "volcanic_caldera",
+      "landmarks": [
+        {
+          "landmark_id": "hi_volcanic_caldera",
+          "landmark_name": "Active Volcanic Caldera",
+          "landmark_type": "volcanic_caldera",
+          "offset": [
+            0.0,
+            -48.0
+          ]
+        },
+        {
+          "landmark_id": "hi_waikiki_surf_pier",
+          "landmark_name": "Waikiki Wave Pier",
+          "landmark_type": "ferris_pier",
+          "offset": [
+            -205.0,
+            -165.0
+          ]
+        },
+        {
+          "landmark_id": "hi_mauna_star_dome",
+          "landmark_name": "Mauna Summit Star Dome",
+          "landmark_type": "summit_observatory",
+          "offset": [
+            210.0,
+            185.0
+          ]
+        }
+      ]
     },
     {
       "state_code": "ID",
@@ -203,7 +522,36 @@
       "peak_color": "#e8eff5",
       "landmark_id": "id_twin_falls_dam",
       "landmark_name": "Twin-Falls Canyon Dam",
-      "landmark_type": "canyon_dam"
+      "landmark_type": "canyon_dam",
+      "landmarks": [
+        {
+          "landmark_id": "id_twin_falls_dam",
+          "landmark_name": "Twin-Falls Canyon Dam",
+          "landmark_type": "canyon_dam",
+          "offset": [
+            0.0,
+            -48.0
+          ]
+        },
+        {
+          "landmark_id": "id_craters_lava_field",
+          "landmark_name": "Lunar Lava Field",
+          "landmark_type": "volcanic_caldera",
+          "offset": [
+            -205.0,
+            -165.0
+          ]
+        },
+        {
+          "landmark_id": "id_shoshone_hydro_chute",
+          "landmark_name": "Shoshone Canyon Chute",
+          "landmark_type": "canyon_dam",
+          "offset": [
+            210.0,
+            185.0
+          ]
+        }
+      ]
     },
     {
       "state_code": "IL",
@@ -220,7 +568,36 @@
       "peak_color": "#b8c8d6",
       "landmark_id": "il_cloud_mirror",
       "landmark_name": "Lakeside Cloud-Mirror Plaza",
-      "landmark_type": "cloud_mirror"
+      "landmark_type": "cloud_mirror",
+      "landmarks": [
+        {
+          "landmark_id": "il_cloud_mirror",
+          "landmark_name": "Lakeside Cloud-Mirror Plaza",
+          "landmark_type": "cloud_mirror",
+          "offset": [
+            0.0,
+            -48.0
+          ]
+        },
+        {
+          "landmark_id": "il_skydeck_glass_spire",
+          "landmark_name": "Lakefront Glass Spire",
+          "landmark_type": "toll_spire",
+          "offset": [
+            -205.0,
+            -165.0
+          ]
+        },
+        {
+          "landmark_id": "il_starved_rock_bluffs",
+          "landmark_name": "Starved Rock Bluffs",
+          "landmark_type": "gorge_bridge",
+          "offset": [
+            210.0,
+            185.0
+          ]
+        }
+      ]
     },
     {
       "state_code": "IN",
@@ -237,7 +614,36 @@
       "peak_color": "#c8cc92",
       "landmark_id": "in_cyber_speedway",
       "landmark_name": "Oval Cyber-Speedway Grandstand",
-      "landmark_type": "speedway_oval"
+      "landmark_type": "speedway_oval",
+      "landmarks": [
+        {
+          "landmark_id": "in_cyber_speedway",
+          "landmark_name": "Oval Cyber-Speedway Grandstand",
+          "landmark_type": "speedway_oval",
+          "offset": [
+            0.0,
+            -48.0
+          ]
+        },
+        {
+          "landmark_id": "in_dunes_lake_station",
+          "landmark_name": "Indiana Dunes Station",
+          "landmark_type": "ore_dock",
+          "offset": [
+            -205.0,
+            -165.0
+          ]
+        },
+        {
+          "landmark_id": "in_french_lick_dome",
+          "landmark_name": "Grand Mineral Dome",
+          "landmark_type": "diamond_dome",
+          "offset": [
+            210.0,
+            185.0
+          ]
+        }
+      ]
     },
     {
       "state_code": "IA",
@@ -254,7 +660,36 @@
       "peak_color": "#d8d488",
       "landmark_id": "ia_wind_array",
       "landmark_name": "Giant Golden Wind-Turbine Array",
-      "landmark_type": "wind_turbine_array"
+      "landmark_type": "wind_turbine_array",
+      "landmarks": [
+        {
+          "landmark_id": "ia_wind_array",
+          "landmark_name": "Giant Golden Wind-Turbine Array",
+          "landmark_type": "wind_turbine_array",
+          "offset": [
+            0.0,
+            -48.0
+          ]
+        },
+        {
+          "landmark_id": "ia_loess_ridge_tower",
+          "landmark_name": "Loess Hills Relay",
+          "landmark_type": "radar_tower",
+          "offset": [
+            -205.0,
+            -165.0
+          ]
+        },
+        {
+          "landmark_id": "ia_field_stadium_lights",
+          "landmark_name": "Prairie Diamond Lights",
+          "landmark_type": "music_amphitheater",
+          "offset": [
+            210.0,
+            185.0
+          ]
+        }
+      ]
     },
     {
       "state_code": "KS",
@@ -271,7 +706,36 @@
       "peak_color": "#dfd496",
       "landmark_id": "ks_storm_radar",
       "landmark_name": "Prairie Storm-Radar Tower",
-      "landmark_type": "radar_tower"
+      "landmark_type": "radar_tower",
+      "landmarks": [
+        {
+          "landmark_id": "ks_storm_radar",
+          "landmark_name": "Prairie Storm-Radar Tower",
+          "landmark_type": "radar_tower",
+          "offset": [
+            0.0,
+            -48.0
+          ]
+        },
+        {
+          "landmark_id": "ks_flint_hills_trestle",
+          "landmark_name": "Flint Hills Trestle",
+          "landmark_type": "rail_viaduct",
+          "offset": [
+            -205.0,
+            -165.0
+          ]
+        },
+        {
+          "landmark_id": "ks_cosmo_rocket_hall",
+          "landmark_name": "Prairie Rocket Hall",
+          "landmark_type": "rocket_test_stand",
+          "offset": [
+            210.0,
+            185.0
+          ]
+        }
+      ]
     },
     {
       "state_code": "KY",
@@ -288,7 +752,36 @@
       "peak_color": "#a6aa9e",
       "landmark_id": "ky_derby_grandstand",
       "landmark_name": "Twin-Spire Derby Grandstand",
-      "landmark_type": "derby_grandstand"
+      "landmark_type": "derby_grandstand",
+      "landmarks": [
+        {
+          "landmark_id": "ky_derby_grandstand",
+          "landmark_name": "Twin-Spire Derby Grandstand",
+          "landmark_type": "derby_grandstand",
+          "offset": [
+            0.0,
+            -48.0
+          ]
+        },
+        {
+          "landmark_id": "ky_mammoth_cave_shaft",
+          "landmark_name": "Mammoth Cavern Shaft",
+          "landmark_type": "diamond_dome",
+          "offset": [
+            -205.0,
+            -165.0
+          ]
+        },
+        {
+          "landmark_id": "ky_bourbon_copper_still",
+          "landmark_name": "Copper Still Distillery",
+          "landmark_type": "refinery_derrick",
+          "offset": [
+            210.0,
+            185.0
+          ]
+        }
+      ]
     },
     {
       "state_code": "LA",
@@ -305,7 +798,36 @@
       "peak_color": "#7a8f5e",
       "landmark_id": "la_bayou_dock",
       "landmark_name": "Bayou Stilt Riverboat Dock",
-      "landmark_type": "riverboat_dock"
+      "landmark_type": "riverboat_dock",
+      "landmarks": [
+        {
+          "landmark_id": "la_bayou_dock",
+          "landmark_name": "Bayou Stilt Riverboat Dock",
+          "landmark_type": "riverboat_dock",
+          "offset": [
+            0.0,
+            -48.0
+          ]
+        },
+        {
+          "landmark_id": "la_atchafalaya_bridge",
+          "landmark_name": "Atchafalaya Basin Span",
+          "landmark_type": "causeway_bridge",
+          "offset": [
+            -205.0,
+            -165.0
+          ]
+        },
+        {
+          "landmark_id": "la_french_quarter_arch",
+          "landmark_name": "Canal Street Neon Arch",
+          "landmark_type": "neon_marquee",
+          "offset": [
+            210.0,
+            185.0
+          ]
+        }
+      ]
     },
     {
       "state_code": "ME",
@@ -322,7 +844,36 @@
       "peak_color": "#d4dce2",
       "landmark_id": "me_headland_lighthouse",
       "landmark_name": "Red-and-White Rocky Headland Lighthouse",
-      "landmark_type": "lighthouse"
+      "landmark_type": "lighthouse",
+      "landmarks": [
+        {
+          "landmark_id": "me_headland_lighthouse",
+          "landmark_name": "Red-and-White Rocky Headland Lighthouse",
+          "landmark_type": "lighthouse",
+          "offset": [
+            0.0,
+            -48.0
+          ]
+        },
+        {
+          "landmark_id": "me_acadia_granite_peak",
+          "landmark_name": "Acadia Cadillac Peak",
+          "landmark_type": "glacier_overlook",
+          "offset": [
+            -205.0,
+            -165.0
+          ]
+        },
+        {
+          "landmark_id": "me_bar_harbor_pier",
+          "landmark_name": "Bar Harbor Tidal Pier",
+          "landmark_type": "harbor_fort",
+          "offset": [
+            210.0,
+            185.0
+          ]
+        }
+      ]
     },
     {
       "state_code": "MD",
@@ -339,7 +890,36 @@
       "peak_color": "#9aa8a4",
       "landmark_id": "md_harbor_fort",
       "landmark_name": "Chesapeake Harbor Fort & Bay Bridge",
-      "landmark_type": "harbor_fort"
+      "landmark_type": "harbor_fort",
+      "landmarks": [
+        {
+          "landmark_id": "md_harbor_fort",
+          "landmark_name": "Chesapeake Harbor Fort & Bay Bridge",
+          "landmark_type": "harbor_fort",
+          "offset": [
+            0.0,
+            -48.0
+          ]
+        },
+        {
+          "landmark_id": "md_chesapeake_bay_span",
+          "landmark_name": "Chesapeake Bay Twin Span",
+          "landmark_type": "twin_tower_bridge",
+          "offset": [
+            -205.0,
+            -165.0
+          ]
+        },
+        {
+          "landmark_id": "md_annapolis_dome_hall",
+          "landmark_name": "Annapolis Rotunda Dome",
+          "landmark_type": "colonial_spire",
+          "offset": [
+            210.0,
+            185.0
+          ]
+        }
+      ]
     },
     {
       "state_code": "MA",
@@ -356,7 +936,36 @@
       "peak_color": "#b2bcc4",
       "landmark_id": "ma_harbor_spire",
       "landmark_name": "Harbor Colonial-Cyber Spire",
-      "landmark_type": "colonial_spire"
+      "landmark_type": "colonial_spire",
+      "landmarks": [
+        {
+          "landmark_id": "ma_harbor_spire",
+          "landmark_name": "Harbor Colonial-Cyber Spire",
+          "landmark_type": "colonial_spire",
+          "offset": [
+            0.0,
+            -48.0
+          ]
+        },
+        {
+          "landmark_id": "ma_cape_cod_beacon",
+          "landmark_name": "Cape Cod Dune Beacon",
+          "landmark_type": "lighthouse",
+          "offset": [
+            -205.0,
+            -165.0
+          ]
+        },
+        {
+          "landmark_id": "ma_fenway_green_wall",
+          "landmark_name": "Green Wall Park",
+          "landmark_type": "music_amphitheater",
+          "offset": [
+            210.0,
+            185.0
+          ]
+        }
+      ]
     },
     {
       "state_code": "MI",
@@ -373,7 +982,36 @@
       "peak_color": "#c0d0dc",
       "landmark_id": "mi_mackinac_bridge",
       "landmark_name": "Mackinac Twin-Tower Suspension Bridge",
-      "landmark_type": "twin_tower_bridge"
+      "landmark_type": "twin_tower_bridge",
+      "landmarks": [
+        {
+          "landmark_id": "mi_mackinac_bridge",
+          "landmark_name": "Mackinac Twin-Tower Suspension Bridge",
+          "landmark_type": "twin_tower_bridge",
+          "offset": [
+            0.0,
+            -48.0
+          ]
+        },
+        {
+          "landmark_id": "mi_pictured_rocks_cliff",
+          "landmark_name": "Pictured Rocks Cliff",
+          "landmark_type": "cliff_monument",
+          "offset": [
+            -205.0,
+            -165.0
+          ]
+        },
+        {
+          "landmark_id": "mi_detroit_river_vault",
+          "landmark_name": "Riverfront Foundry Vault",
+          "landmark_type": "foundry_bridge",
+          "offset": [
+            210.0,
+            185.0
+          ]
+        }
+      ]
     },
     {
       "state_code": "MN",
@@ -390,7 +1028,36 @@
       "peak_color": "#dce8f2",
       "landmark_id": "mn_ore_dock",
       "landmark_name": "Mesabi Iron-Ore Loading Dock",
-      "landmark_type": "ore_dock"
+      "landmark_type": "ore_dock",
+      "landmarks": [
+        {
+          "landmark_id": "mn_ore_dock",
+          "landmark_name": "Mesabi Iron-Ore Loading Dock",
+          "landmark_type": "ore_dock",
+          "offset": [
+            0.0,
+            -48.0
+          ]
+        },
+        {
+          "landmark_id": "mn_boundary_waters_dock",
+          "landmark_name": "Boundary Waters Dock",
+          "landmark_type": "riverboat_dock",
+          "offset": [
+            -205.0,
+            -165.0
+          ]
+        },
+        {
+          "landmark_id": "mn_split_rock_beacon",
+          "landmark_name": "Split Rock Cliff Beacon",
+          "landmark_type": "lighthouse",
+          "offset": [
+            210.0,
+            185.0
+          ]
+        }
+      ]
     },
     {
       "state_code": "MS",
@@ -407,7 +1074,36 @@
       "peak_color": "#8ea06e",
       "landmark_id": "ms_paddle_terminal",
       "landmark_name": "River Delta Paddle-Wheel Terminal",
-      "landmark_type": "paddle_terminal"
+      "landmark_type": "paddle_terminal",
+      "landmarks": [
+        {
+          "landmark_id": "ms_paddle_terminal",
+          "landmark_name": "River Delta Paddle-Wheel Terminal",
+          "landmark_type": "paddle_terminal",
+          "offset": [
+            0.0,
+            -48.0
+          ]
+        },
+        {
+          "landmark_id": "ms_vicksburg_bluff_fort",
+          "landmark_name": "Vicksburg River Bluff",
+          "landmark_type": "harbor_fort",
+          "offset": [
+            -205.0,
+            -165.0
+          ]
+        },
+        {
+          "landmark_id": "ms_natchez_trace_span",
+          "landmark_name": "Natchez Trace Arches",
+          "landmark_type": "gorge_bridge",
+          "offset": [
+            210.0,
+            185.0
+          ]
+        }
+      ]
     },
     {
       "state_code": "MO",
@@ -424,7 +1120,36 @@
       "peak_color": "#b8c0bc",
       "landmark_id": "mo_gateway_arch",
       "landmark_name": "Silver Gateway Arch",
-      "landmark_type": "gateway_arch"
+      "landmark_type": "gateway_arch",
+      "landmarks": [
+        {
+          "landmark_id": "mo_gateway_arch",
+          "landmark_name": "Silver Gateway Arch",
+          "landmark_type": "gateway_arch",
+          "offset": [
+            0.0,
+            -48.0
+          ]
+        },
+        {
+          "landmark_id": "mo_ozarks_hydro_dam",
+          "landmark_name": "Ozarks Hydro Dam",
+          "landmark_type": "canyon_dam",
+          "offset": [
+            -205.0,
+            -165.0
+          ]
+        },
+        {
+          "landmark_id": "mo_twain_caverns",
+          "landmark_name": "Hannibal Limestone Caverns",
+          "landmark_type": "diamond_dome",
+          "offset": [
+            210.0,
+            185.0
+          ]
+        }
+      ]
     },
     {
       "state_code": "MT",
@@ -441,7 +1166,36 @@
       "peak_color": "#f2f7ff",
       "landmark_id": "mt_glacier_overlook",
       "landmark_name": "Big-Sky Glacier Pass Overlook",
-      "landmark_type": "glacier_overlook"
+      "landmark_type": "glacier_overlook",
+      "landmarks": [
+        {
+          "landmark_id": "mt_glacier_overlook",
+          "landmark_name": "Big-Sky Glacier Pass Overlook",
+          "landmark_type": "glacier_overlook",
+          "offset": [
+            0.0,
+            -48.0
+          ]
+        },
+        {
+          "landmark_id": "mt_yellowstone_north_arch",
+          "landmark_name": "Northern Park Stone Arch",
+          "landmark_type": "red_rock_arch",
+          "offset": [
+            -205.0,
+            -165.0
+          ]
+        },
+        {
+          "landmark_id": "mt_butte_copper_pit",
+          "landmark_name": "Butte Copper Pit",
+          "landmark_type": "refinery_derrick",
+          "offset": [
+            210.0,
+            185.0
+          ]
+        }
+      ]
     },
     {
       "state_code": "NE",
@@ -458,7 +1212,36 @@
       "peak_color": "#dad690",
       "landmark_id": "ne_rail_viaduct",
       "landmark_name": "Heartland Rail Viaduct",
-      "landmark_type": "rail_viaduct"
+      "landmark_type": "rail_viaduct",
+      "landmarks": [
+        {
+          "landmark_id": "ne_rail_viaduct",
+          "landmark_name": "Heartland Rail Viaduct",
+          "landmark_type": "rail_viaduct",
+          "offset": [
+            0.0,
+            -48.0
+          ]
+        },
+        {
+          "landmark_id": "ne_chimney_rock_spire",
+          "landmark_name": "Chimney Rock Spire",
+          "landmark_type": "cliff_monument",
+          "offset": [
+            -205.0,
+            -165.0
+          ]
+        },
+        {
+          "landmark_id": "ne_scotts_bluff_pass",
+          "landmark_name": "Scotts Bluff Ridge",
+          "landmark_type": "gorge_bridge",
+          "offset": [
+            210.0,
+            185.0
+          ]
+        }
+      ]
     },
     {
       "state_code": "NV",
@@ -475,7 +1258,36 @@
       "peak_color": "#c8a882",
       "landmark_id": "nv_neon_marquee",
       "landmark_name": "Neon Strip Mega-Marquee & Dam",
-      "landmark_type": "neon_marquee"
+      "landmark_type": "neon_marquee",
+      "landmarks": [
+        {
+          "landmark_id": "nv_neon_marquee",
+          "landmark_name": "Neon Strip Mega-Marquee & Dam",
+          "landmark_type": "neon_marquee",
+          "offset": [
+            0.0,
+            -48.0
+          ]
+        },
+        {
+          "landmark_id": "nv_hoover_mega_dam",
+          "landmark_name": "Hoover Gorge Mega-Dam",
+          "landmark_type": "canyon_dam",
+          "offset": [
+            -205.0,
+            -165.0
+          ]
+        },
+        {
+          "landmark_id": "nv_area_basin_dish",
+          "landmark_name": "Desert Basin Dish Array",
+          "landmark_type": "dish_array",
+          "offset": [
+            210.0,
+            185.0
+          ]
+        }
+      ]
     },
     {
       "state_code": "NH",
@@ -492,7 +1304,36 @@
       "peak_color": "#e4ecf2",
       "landmark_id": "nh_cog_rail",
       "landmark_name": "Granite Peak Cog-Rail Summit",
-      "landmark_type": "cog_rail_summit"
+      "landmark_type": "cog_rail_summit",
+      "landmarks": [
+        {
+          "landmark_id": "nh_cog_rail",
+          "landmark_name": "Granite Peak Cog-Rail Summit",
+          "landmark_type": "cog_rail_summit",
+          "offset": [
+            0.0,
+            -48.0
+          ]
+        },
+        {
+          "landmark_id": "nh_old_profile_cliff",
+          "landmark_name": "Granite Profile Ridge",
+          "landmark_type": "cliff_monument",
+          "offset": [
+            -205.0,
+            -165.0
+          ]
+        },
+        {
+          "landmark_id": "nh_portsmouth_drydock",
+          "landmark_name": "Portsmouth Naval Yard",
+          "landmark_type": "naval_drydock",
+          "offset": [
+            210.0,
+            185.0
+          ]
+        }
+      ]
     },
     {
       "state_code": "NJ",
@@ -509,7 +1350,36 @@
       "peak_color": "#9eaaa6",
       "landmark_id": "nj_ferris_pier",
       "landmark_name": "Boardwalk Ferris-Wheel Pier",
-      "landmark_type": "ferris_pier"
+      "landmark_type": "ferris_pier",
+      "landmarks": [
+        {
+          "landmark_id": "nj_ferris_pier",
+          "landmark_name": "Boardwalk Ferris-Wheel Pier",
+          "landmark_type": "ferris_pier",
+          "offset": [
+            0.0,
+            -48.0
+          ]
+        },
+        {
+          "landmark_id": "nj_atlantic_boardwalk",
+          "landmark_name": "Boardwalk Neon Pier",
+          "landmark_type": "neon_marquee",
+          "offset": [
+            -205.0,
+            -165.0
+          ]
+        },
+        {
+          "landmark_id": "nj_delaware_water_gap",
+          "landmark_name": "Water Gap Cliff Span",
+          "landmark_type": "gorge_bridge",
+          "offset": [
+            210.0,
+            185.0
+          ]
+        }
+      ]
     },
     {
       "state_code": "NM",
@@ -526,7 +1396,36 @@
       "peak_color": "#e8c088",
       "landmark_id": "nm_dish_array",
       "landmark_name": "Roswell Desert Dish Array",
-      "landmark_type": "dish_array"
+      "landmark_type": "dish_array",
+      "landmarks": [
+        {
+          "landmark_id": "nm_dish_array",
+          "landmark_name": "Roswell Desert Dish Array",
+          "landmark_type": "dish_array",
+          "offset": [
+            0.0,
+            -48.0
+          ]
+        },
+        {
+          "landmark_id": "nm_carlsbad_caverns",
+          "landmark_name": "Carlsbad Limestone Vault",
+          "landmark_type": "diamond_dome",
+          "offset": [
+            -205.0,
+            -165.0
+          ]
+        },
+        {
+          "landmark_id": "nm_white_sands_dunes",
+          "landmark_name": "White Sands Gypsum Dunes",
+          "landmark_type": "geyser_basin",
+          "offset": [
+            210.0,
+            185.0
+          ]
+        }
+      ]
     },
     {
       "state_code": "NY",
@@ -543,7 +1442,36 @@
       "peak_color": "#3a4a62",
       "landmark_id": "ny_breach_plaza",
       "landmark_name": "Breach Plaza",
-      "landmark_type": "nyc_hero"
+      "landmark_type": "nyc_hero",
+      "landmarks": [
+        {
+          "landmark_id": "ny_breach_plaza",
+          "landmark_name": "Breach Plaza",
+          "landmark_type": "nyc_hero",
+          "offset": [
+            0.0,
+            -48.0
+          ]
+        },
+        {
+          "landmark_id": "ny_niagara_hydro_falls",
+          "landmark_name": "Niagara Hydro Falls",
+          "landmark_type": "canyon_dam",
+          "offset": [
+            -205.0,
+            -165.0
+          ]
+        },
+        {
+          "landmark_id": "ny_statue_harbor_torch",
+          "landmark_name": "Harbor Liberty Torch",
+          "landmark_type": "colonial_spire",
+          "offset": [
+            210.0,
+            185.0
+          ]
+        }
+      ]
     },
     {
       "state_code": "NC",
@@ -560,7 +1488,36 @@
       "peak_color": "#9aa69e",
       "landmark_id": "nc_aero_hangar",
       "landmark_name": "Kitty-Hawk Aero Hangar",
-      "landmark_type": "aero_hangar"
+      "landmark_type": "aero_hangar",
+      "landmarks": [
+        {
+          "landmark_id": "nc_aero_hangar",
+          "landmark_name": "Kitty-Hawk Aero Hangar",
+          "landmark_type": "aero_hangar",
+          "offset": [
+            0.0,
+            -48.0
+          ]
+        },
+        {
+          "landmark_id": "nc_kitty_hawk_dunes",
+          "landmark_name": "Outer Banks Flight Dunes",
+          "landmark_type": "wind_turbine_array",
+          "offset": [
+            -205.0,
+            -165.0
+          ]
+        },
+        {
+          "landmark_id": "nc_hatteras_striped_tower",
+          "landmark_name": "Hatteras Striped Beacon",
+          "landmark_type": "lighthouse",
+          "offset": [
+            210.0,
+            185.0
+          ]
+        }
+      ]
     },
     {
       "state_code": "ND",
@@ -577,7 +1534,36 @@
       "peak_color": "#d8dce0",
       "landmark_id": "nd_badlands_derrick",
       "landmark_name": "Badlands Energy Derrick",
-      "landmark_type": "energy_derrick"
+      "landmark_type": "energy_derrick",
+      "landmarks": [
+        {
+          "landmark_id": "nd_badlands_derrick",
+          "landmark_name": "Badlands Energy Derrick",
+          "landmark_type": "energy_derrick",
+          "offset": [
+            0.0,
+            -48.0
+          ]
+        },
+        {
+          "landmark_id": "nd_medora_badlands_butte",
+          "landmark_name": "Badlands Painted Butte",
+          "landmark_type": "cliff_monument",
+          "offset": [
+            -205.0,
+            -165.0
+          ]
+        },
+        {
+          "landmark_id": "nd_garrison_dam_spill",
+          "landmark_name": "Garrison Reservoir Dam",
+          "landmark_type": "canyon_dam",
+          "offset": [
+            210.0,
+            185.0
+          ]
+        }
+      ]
     },
     {
       "state_code": "OH",
@@ -594,7 +1580,36 @@
       "peak_color": "#b2bcb8",
       "landmark_id": "oh_launch_pad",
       "landmark_name": "Orbital Rocket Launch Pad",
-      "landmark_type": "launch_pad"
+      "landmark_type": "launch_pad",
+      "landmarks": [
+        {
+          "landmark_id": "oh_launch_pad",
+          "landmark_name": "Orbital Rocket Launch Pad",
+          "landmark_type": "launch_pad",
+          "offset": [
+            0.0,
+            -48.0
+          ]
+        },
+        {
+          "landmark_id": "oh_rock_neon_pyramid",
+          "landmark_name": "Lakefront Glass Pyramid",
+          "landmark_type": "diamond_dome",
+          "offset": [
+            -205.0,
+            -165.0
+          ]
+        },
+        {
+          "landmark_id": "oh_cedar_coaster_pier",
+          "landmark_name": "Sandusky Coaster Pier",
+          "landmark_type": "ferris_pier",
+          "offset": [
+            210.0,
+            185.0
+          ]
+        }
+      ]
     },
     {
       "state_code": "OK",
@@ -611,7 +1626,36 @@
       "peak_color": "#dec488",
       "landmark_id": "ok_oil_windmill",
       "landmark_name": "Golden Oil-Field Windmill Plaza",
-      "landmark_type": "oil_windmill"
+      "landmark_type": "oil_windmill",
+      "landmarks": [
+        {
+          "landmark_id": "ok_oil_windmill",
+          "landmark_name": "Golden Oil-Field Windmill Plaza",
+          "landmark_type": "oil_windmill",
+          "offset": [
+            0.0,
+            -48.0
+          ]
+        },
+        {
+          "landmark_id": "ok_route_neon_arch",
+          "landmark_name": "Mother Road Neon Arch",
+          "landmark_type": "neon_marquee",
+          "offset": [
+            -205.0,
+            -165.0
+          ]
+        },
+        {
+          "landmark_id": "ok_wichita_boulder_ridge",
+          "landmark_name": "Wichita Boulder Ridge",
+          "landmark_type": "radar_tower",
+          "offset": [
+            210.0,
+            185.0
+          ]
+        }
+      ]
     },
     {
       "state_code": "OR",
@@ -628,7 +1672,36 @@
       "peak_color": "#eaf2f8",
       "landmark_id": "or_crater_overlook",
       "landmark_name": "Crater Lake Rim Overlook",
-      "landmark_type": "crater_overlook"
+      "landmark_type": "crater_overlook",
+      "landmarks": [
+        {
+          "landmark_id": "or_crater_overlook",
+          "landmark_name": "Crater Lake Rim Overlook",
+          "landmark_type": "crater_overlook",
+          "offset": [
+            0.0,
+            -48.0
+          ]
+        },
+        {
+          "landmark_id": "or_multnomah_falls_span",
+          "landmark_name": "Multnomah Falls Bridge",
+          "landmark_type": "gorge_bridge",
+          "offset": [
+            -205.0,
+            -165.0
+          ]
+        },
+        {
+          "landmark_id": "or_haystack_sea_spire",
+          "landmark_name": "Haystack Coastal Spire",
+          "landmark_type": "lighthouse",
+          "offset": [
+            210.0,
+            185.0
+          ]
+        }
+      ]
     },
     {
       "state_code": "PA",
@@ -645,7 +1718,36 @@
       "peak_color": "#9ea4a8",
       "landmark_id": "pa_foundry_bridge",
       "landmark_name": "Steel Blast-Furnace Foundry Bridge",
-      "landmark_type": "foundry_bridge"
+      "landmark_type": "foundry_bridge",
+      "landmarks": [
+        {
+          "landmark_id": "pa_foundry_bridge",
+          "landmark_name": "Steel Blast-Furnace Foundry Bridge",
+          "landmark_type": "foundry_bridge",
+          "offset": [
+            0.0,
+            -48.0
+          ]
+        },
+        {
+          "landmark_id": "pa_liberty_bell_hall",
+          "landmark_name": "Independence Bell Hall",
+          "landmark_type": "colonial_spire",
+          "offset": [
+            -205.0,
+            -165.0
+          ]
+        },
+        {
+          "landmark_id": "pa_gettysburg_ridge_tower",
+          "landmark_name": "Seminary Observation Tower",
+          "landmark_type": "radar_tower",
+          "offset": [
+            210.0,
+            185.0
+          ]
+        }
+      ]
     },
     {
       "state_code": "RI",
@@ -662,7 +1764,36 @@
       "peak_color": "#b4c0c8",
       "landmark_id": "ri_cliff_mansion",
       "landmark_name": "Ocean Cliff Mansion & Yacht Pier",
-      "landmark_type": "cliff_mansion"
+      "landmark_type": "cliff_mansion",
+      "landmarks": [
+        {
+          "landmark_id": "ri_cliff_mansion",
+          "landmark_name": "Ocean Cliff Mansion & Yacht Pier",
+          "landmark_type": "cliff_mansion",
+          "offset": [
+            0.0,
+            -48.0
+          ]
+        },
+        {
+          "landmark_id": "ri_block_island_bluffs",
+          "landmark_name": "Block Island Bluffs",
+          "landmark_type": "lighthouse",
+          "offset": [
+            -205.0,
+            -165.0
+          ]
+        },
+        {
+          "landmark_id": "ri_newport_bay_bridge",
+          "landmark_name": "Newport Suspension Span",
+          "landmark_type": "twin_tower_bridge",
+          "offset": [
+            210.0,
+            185.0
+          ]
+        }
+      ]
     },
     {
       "state_code": "SC",
@@ -679,7 +1810,36 @@
       "peak_color": "#8ea886",
       "landmark_id": "sc_harbor_battery",
       "landmark_name": "Palmetto Harbor Battery",
-      "landmark_type": "harbor_battery"
+      "landmark_type": "harbor_battery",
+      "landmarks": [
+        {
+          "landmark_id": "sc_harbor_battery",
+          "landmark_name": "Palmetto Harbor Battery",
+          "landmark_type": "harbor_battery",
+          "offset": [
+            0.0,
+            -48.0
+          ]
+        },
+        {
+          "landmark_id": "sc_sumter_harbor_fort",
+          "landmark_name": "Harbor Island Fort",
+          "landmark_type": "harbor_fort",
+          "offset": [
+            -205.0,
+            -165.0
+          ]
+        },
+        {
+          "landmark_id": "sc_myrtle_sky_wheel",
+          "landmark_name": "Grand Strand Sky Wheel",
+          "landmark_type": "ferris_pier",
+          "offset": [
+            210.0,
+            185.0
+          ]
+        }
+      ]
     },
     {
       "state_code": "SD",
@@ -696,7 +1856,36 @@
       "peak_color": "#ccc8c2",
       "landmark_id": "sd_cliff_monument",
       "landmark_name": "Carved Cliffside Monument",
-      "landmark_type": "cliff_monument"
+      "landmark_type": "cliff_monument",
+      "landmarks": [
+        {
+          "landmark_id": "sd_cliff_monument",
+          "landmark_name": "Carved Cliffside Monument",
+          "landmark_type": "cliff_monument",
+          "offset": [
+            0.0,
+            -48.0
+          ]
+        },
+        {
+          "landmark_id": "sd_badlands_wall_ridge",
+          "landmark_name": "Badlands Eroded Wall",
+          "landmark_type": "red_rock_arch",
+          "offset": [
+            -205.0,
+            -165.0
+          ]
+        },
+        {
+          "landmark_id": "sd_wind_cave_shaft",
+          "landmark_name": "Wind Cave Barometer",
+          "landmark_type": "geyser_basin",
+          "offset": [
+            210.0,
+            185.0
+          ]
+        }
+      ]
     },
     {
       "state_code": "TN",
@@ -713,7 +1902,36 @@
       "peak_color": "#9ea49a",
       "landmark_id": "tn_music_amphitheater",
       "landmark_name": "Neon Music-Hall Amphitheater",
-      "landmark_type": "music_amphitheater"
+      "landmark_type": "music_amphitheater",
+      "landmarks": [
+        {
+          "landmark_id": "tn_music_amphitheater",
+          "landmark_name": "Neon Music-Hall Amphitheater",
+          "landmark_type": "music_amphitheater",
+          "offset": [
+            0.0,
+            -48.0
+          ]
+        },
+        {
+          "landmark_id": "tn_smoky_clingmans_dome",
+          "landmark_name": "Smoky Cloudtop Dome",
+          "landmark_type": "summit_observatory",
+          "offset": [
+            -205.0,
+            -165.0
+          ]
+        },
+        {
+          "landmark_id": "tn_memphis_river_pyramid",
+          "landmark_name": "Riverfront Steel Pyramid",
+          "landmark_type": "diamond_dome",
+          "offset": [
+            210.0,
+            185.0
+          ]
+        }
+      ]
     },
     {
       "state_code": "TX",
@@ -730,7 +1948,36 @@
       "peak_color": "#c8a878",
       "landmark_id": "tx_refinery_derrick",
       "landmark_name": "Mega Petro-Star Refinery Derrick",
-      "landmark_type": "refinery_derrick"
+      "landmark_type": "refinery_derrick",
+      "landmarks": [
+        {
+          "landmark_id": "tx_refinery_derrick",
+          "landmark_name": "Mega Petro-Star Refinery Derrick",
+          "landmark_type": "refinery_derrick",
+          "offset": [
+            0.0,
+            -48.0
+          ]
+        },
+        {
+          "landmark_id": "tx_alamo_fortress",
+          "landmark_name": "Historic Mission Fortress",
+          "landmark_type": "harbor_fort",
+          "offset": [
+            -205.0,
+            -165.0
+          ]
+        },
+        {
+          "landmark_id": "tx_mission_control_dome",
+          "landmark_name": "Orbital Control Dome",
+          "landmark_type": "summit_observatory",
+          "offset": [
+            210.0,
+            185.0
+          ]
+        }
+      ]
     },
     {
       "state_code": "UT",
@@ -747,7 +1994,36 @@
       "peak_color": "#e8be8c",
       "landmark_id": "ut_stone_arch",
       "landmark_name": "Natural Red-Rock Stone Arch",
-      "landmark_type": "red_rock_arch"
+      "landmark_type": "red_rock_arch",
+      "landmarks": [
+        {
+          "landmark_id": "ut_stone_arch",
+          "landmark_name": "Natural Red-Rock Stone Arch",
+          "landmark_type": "red_rock_arch",
+          "offset": [
+            0.0,
+            -48.0
+          ]
+        },
+        {
+          "landmark_id": "ut_bryce_hoodoo_bowl",
+          "landmark_name": "Bryce Hoodoo Amphitheater",
+          "landmark_type": "red_rock_arch",
+          "offset": [
+            -205.0,
+            -165.0
+          ]
+        },
+        {
+          "landmark_id": "ut_bonneville_salt_flats",
+          "landmark_name": "Bonneville Salt Track",
+          "landmark_type": "speedway_oval",
+          "offset": [
+            210.0,
+            185.0
+          ]
+        }
+      ]
     },
     {
       "state_code": "VT",
@@ -764,7 +2040,36 @@
       "peak_color": "#dce4e8",
       "landmark_id": "vt_covered_bridge",
       "landmark_name": "Covered Bridge & Maple Bio-Tower",
-      "landmark_type": "covered_bridge"
+      "landmark_type": "covered_bridge",
+      "landmarks": [
+        {
+          "landmark_id": "vt_covered_bridge",
+          "landmark_name": "Covered Bridge & Maple Bio-Tower",
+          "landmark_type": "covered_bridge",
+          "offset": [
+            0.0,
+            -48.0
+          ]
+        },
+        {
+          "landmark_id": "vt_champlain_ferry_dock",
+          "landmark_name": "Champlain Lake Dock",
+          "landmark_type": "riverboat_dock",
+          "offset": [
+            -205.0,
+            -165.0
+          ]
+        },
+        {
+          "landmark_id": "vt_mansfield_ridge_mast",
+          "landmark_name": "Mansfield Ridge Mast",
+          "landmark_type": "radar_tower",
+          "offset": [
+            210.0,
+            185.0
+          ]
+        }
+      ]
     },
     {
       "state_code": "VA",
@@ -781,7 +2086,36 @@
       "peak_color": "#a2aca8",
       "landmark_id": "va_naval_drydock",
       "landmark_name": "Naval Shipyard Drydock",
-      "landmark_type": "naval_drydock"
+      "landmark_type": "naval_drydock",
+      "landmarks": [
+        {
+          "landmark_id": "va_naval_drydock",
+          "landmark_name": "Naval Shipyard Drydock",
+          "landmark_type": "naval_drydock",
+          "offset": [
+            0.0,
+            -48.0
+          ]
+        },
+        {
+          "landmark_id": "va_shenandoah_sky_pass",
+          "landmark_name": "Shenandoah Sky Pass",
+          "landmark_type": "gorge_bridge",
+          "offset": [
+            -205.0,
+            -165.0
+          ]
+        },
+        {
+          "landmark_id": "va_monticello_dome_hall",
+          "landmark_name": "Charlottesville Dome",
+          "landmark_type": "colonial_spire",
+          "offset": [
+            210.0,
+            185.0
+          ]
+        }
+      ]
     },
     {
       "state_code": "WA",
@@ -798,7 +2132,36 @@
       "peak_color": "#f0f6fc",
       "landmark_id": "wa_space_needle",
       "landmark_name": "Space-Needle Spire & Volcano Peak",
-      "landmark_type": "space_needle"
+      "landmark_type": "space_needle",
+      "landmarks": [
+        {
+          "landmark_id": "wa_space_needle",
+          "landmark_name": "Space-Needle Spire & Volcano Peak",
+          "landmark_type": "space_needle",
+          "offset": [
+            0.0,
+            -48.0
+          ]
+        },
+        {
+          "landmark_id": "wa_rainier_glacier_camp",
+          "landmark_name": "Rainier Glacier Camp",
+          "landmark_type": "glacier_overlook",
+          "offset": [
+            -205.0,
+            -165.0
+          ]
+        },
+        {
+          "landmark_id": "wa_grand_coulee_dam",
+          "landmark_name": "Grand Coulee Mega-Dam",
+          "landmark_type": "canyon_dam",
+          "offset": [
+            210.0,
+            185.0
+          ]
+        }
+      ]
     },
     {
       "state_code": "WV",
@@ -815,7 +2178,36 @@
       "peak_color": "#8e9694",
       "landmark_id": "wv_gorge_bridge",
       "landmark_name": "New-River Gorge Arch Bridge & Mine Headframe",
-      "landmark_type": "gorge_bridge"
+      "landmark_type": "gorge_bridge",
+      "landmarks": [
+        {
+          "landmark_id": "wv_gorge_bridge",
+          "landmark_name": "New-River Gorge Arch Bridge & Mine Headframe",
+          "landmark_type": "gorge_bridge",
+          "offset": [
+            0.0,
+            -48.0
+          ]
+        },
+        {
+          "landmark_id": "wv_seneca_rocks_spire",
+          "landmark_name": "Seneca Twin Spires",
+          "landmark_type": "cliff_monument",
+          "offset": [
+            -205.0,
+            -165.0
+          ]
+        },
+        {
+          "landmark_id": "wv_green_bank_dish",
+          "landmark_name": "Green Bank Quiet Dish",
+          "landmark_type": "dish_array",
+          "offset": [
+            210.0,
+            185.0
+          ]
+        }
+      ]
     },
     {
       "state_code": "WI",
@@ -832,7 +2224,36 @@
       "peak_color": "#d2dce0",
       "landmark_id": "wi_cheese_dome",
       "landmark_name": "Lakeside Cheese-Dome Stadium",
-      "landmark_type": "cheese_dome"
+      "landmark_type": "cheese_dome",
+      "landmarks": [
+        {
+          "landmark_id": "wi_cheese_dome",
+          "landmark_name": "Lakeside Cheese-Dome Stadium",
+          "landmark_type": "cheese_dome",
+          "offset": [
+            0.0,
+            -48.0
+          ]
+        },
+        {
+          "landmark_id": "wi_apostle_sea_caves",
+          "landmark_name": "Apostle Sea Caves",
+          "landmark_type": "glacier_overlook",
+          "offset": [
+            -205.0,
+            -165.0
+          ]
+        },
+        {
+          "landmark_id": "wi_dells_sandstone_gorge",
+          "landmark_name": "Dells Sandstone Gorge",
+          "landmark_type": "gorge_bridge",
+          "offset": [
+            210.0,
+            185.0
+          ]
+        }
+      ]
     },
     {
       "state_code": "WY",
@@ -849,7 +2270,36 @@
       "peak_color": "#eef4fa",
       "landmark_id": "wy_geyser_basin",
       "landmark_name": "Steaming Geyser Basin & Boardwalk",
-      "landmark_type": "geyser_basin"
+      "landmark_type": "geyser_basin",
+      "landmarks": [
+        {
+          "landmark_id": "wy_geyser_basin",
+          "landmark_name": "Steaming Geyser Basin & Boardwalk",
+          "landmark_type": "geyser_basin",
+          "offset": [
+            0.0,
+            -48.0
+          ]
+        },
+        {
+          "landmark_id": "wy_devils_tower_monolith",
+          "landmark_name": "Devils Basalt Monolith",
+          "landmark_type": "cliff_monument",
+          "offset": [
+            -205.0,
+            -165.0
+          ]
+        },
+        {
+          "landmark_id": "wy_grand_teton_spire",
+          "landmark_name": "Teton Alpine Spire",
+          "landmark_type": "summit_observatory",
+          "offset": [
+            210.0,
+            185.0
+          ]
+        }
+      ]
     }
   ]
 }

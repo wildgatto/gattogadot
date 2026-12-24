@@ -7,11 +7,13 @@ class_name StateMapBuilder
 const GovernorNPCScene: PackedScene = preload("res://core/npcs/governor_npc.tscn")
 const STATE_GEOGRAPHY_PATH: String = "res://packs/base_campaign/data/state_geography.json"
 
-const TERRAIN_SIZE: float = 400.0
+const TERRAIN_SIZE: float = 640.0
 const TERRAIN_GRID: int = 112
-const TERRAIN_GRID_LOW: int = 56
+const TERRAIN_GRID_LOW: int = 64
 const PLATEAU_INNER_RADIUS: float = 16.0
 const PLATEAU_OUTER_RADIUS: float = 34.0
+const LANDMARK_PLATEAU_INNER: float = 14.0
+const LANDMARK_PLATEAU_OUTER: float = 28.0
 
 
 static func get_effective_terrain_grid() -> int:
@@ -54,11 +56,15 @@ static func _enable_shadows_and_collision(node: Node) -> void:
 
 
 ## Attaches an interactive Area3D + glowing Landmark Console (E prompt) to every state landmark.
-static func attach_landmark_console(root: Node3D, hub_id: String, world_xz: Vector2) -> Area3D:
+static func attach_landmark_console(root: Node3D, hub_id: String, world_xz: Vector2, landmark_id: String = "", mission_id: String = "") -> Area3D:
 	var console_area := Area3D.new()
-	console_area.name = "LandmarkConsole_%s" % hub_id
+	console_area.name = "LandmarkConsole_%s" % (landmark_id if not landmark_id.is_empty() else hub_id)
 	console_area.add_to_group("landmark_consoles")
 	console_area.set_meta("hub_id", hub_id)
+	if not landmark_id.is_empty():
+		console_area.set_meta("landmark_id", landmark_id)
+	if not mission_id.is_empty():
+		console_area.set_meta("mission_id", mission_id)
 	console_area.set_meta("prompt", "[E] Scan Landmark & Side Mission")
 	var gy := sample_terrain_height(world_xz.x, world_xz.y, hub_id) - _active_anchor_y
 	console_area.position = Vector3(world_xz.x, gy, world_xz.y)
@@ -199,10 +205,26 @@ static func sample_terrain_height(x: float, z: float, hub_id: String = "") -> fl
 			raw_h = max_h * (0.25 + 0.55 * (wave_a * 0.5 + 0.5) + 0.2 * wave_b)
 
 	# Smoothly flatten Arrival Pad plateau around (0, 0)
+	var h := raw_h
 	if dist <= PLATEAU_INNER_RADIUS:
-		return _active_anchor_y
-	var blend := smoothstep(PLATEAU_INNER_RADIUS, PLATEAU_OUTER_RADIUS, dist)
-	return _active_anchor_y + lerpf(0.0, raw_h, blend)
+		h = 0.0
+	else:
+		var blend := smoothstep(PLATEAU_INNER_RADIUS, PLATEAU_OUTER_RADIUS, dist)
+		h = lerpf(0.0, raw_h, blend)
+	# Smoothly flatten micro-plateaus under each landmark's coordinates
+	var lms: Variant = geo.get("landmarks", [])
+	if lms is Array:
+		for lm in (lms as Array):
+			if lm is Dictionary:
+				var off: Variant = (lm as Dictionary).get("offset", [])
+				if off is Array and (off as Array).size() >= 2:
+					var ld := Vector2(x - float(off[0]), z - float(off[1])).length()
+					if ld <= LANDMARK_PLATEAU_INNER:
+						return _active_anchor_y + h * 0.15
+					elif ld < LANDMARK_PLATEAU_OUTER:
+						var lblend := smoothstep(LANDMARK_PLATEAU_INNER, LANDMARK_PLATEAU_OUTER, ld)
+						h = lerpf(h * 0.15, h, lblend)
+	return _active_anchor_y + h
 
 
 static func _build_heightmap_terrain(root: Node3D, hub_id: String, geo: Dictionary) -> MeshInstance3D:
@@ -393,19 +415,58 @@ static func build_hub_set_piece(parent: Node3D, hub_id: String, anchor_y: float 
 	var lm_y := sample_terrain_height(lm_xz.x, lm_xz.y, hub_id) - anchor_y
 	var lm_pos := Vector3(lm_xz.x, lm_y, lm_xz.y)
 
-	# Signature state-specific landmark accents (50 unique landmarks; MO uses st_louis_arch_gate)
-	if hub_id == "st_louis_arch_gate" or hub_id == "st_louis_gateway_node" or lm_type == "gateway_arch":
-		_build_gateway_arch(root, lm_pos)
-	elif lm_type == "red_rock_arch":
-		_build_red_rock_arch(root, lm_pos)
-	elif not lm_type.is_empty() and lm_type != "nyc_hero":
-		_build_signature_landmark(root, lm_type, lm_pos)
+	var state_code := str(geo.get("state_code", "")).to_lower()
+	var landmarks_list: Array = []
+	var raw_lms: Variant = geo.get("landmarks", [])
+	if raw_lms is Array and not (raw_lms as Array).is_empty():
+		landmarks_list = raw_lms as Array
+	elif not lm_id.is_empty():
+		landmarks_list = [{"landmark_id": lm_id, "landmark_name": lm_name, "landmark_type": lm_type, "offset": [0.0, -48.0]}]
 
 	var scheme_prop: Node3D = null
-	if not lm_name.is_empty() and lm_type != "nyc_hero":
-		_add_landmark_plaque(root, lm_pos + Vector3(0.0, 9.5, 6.0), lm_id, lm_name)
-		_spawn_side_mission_terminal(root, hub_id, lm_pos + Vector3(6.0, 0.0, 12.0), lm_name)
-		scheme_prop = build_scheme_prop(root, hub_id, lm_pos)
+	var landmark_positions: Array[Dictionary] = []
+	for idx in range(landmarks_list.size()):
+		var lm_entry: Dictionary = landmarks_list[idx] if landmarks_list[idx] is Dictionary else {}
+		var entry_id := str(lm_entry.get("landmark_id", lm_id))
+		var entry_name := str(lm_entry.get("landmark_name", lm_name))
+		var entry_type := str(lm_entry.get("landmark_type", lm_type))
+		var entry_off: Variant = lm_entry.get("offset", [0.0, -48.0])
+		var exz := Vector2(0.0, -48.0)
+		if entry_off is Array and (entry_off as Array).size() >= 2:
+			exz = Vector2(float(entry_off[0]), float(entry_off[1]))
+		var ey := sample_terrain_height(exz.x, exz.y, hub_id) - anchor_y
+		var epos := Vector3(exz.x, ey, exz.y)
+		var entry_mission_id := "side_%s_%s" % [state_code, entry_id] if not state_code.is_empty() else ""
+
+		if idx > 0:
+			var extra_glb := resolve_landmark_model(entry_id, hub_id, exz)
+			if extra_glb != null:
+				root.add_child(extra_glb)
+			else:
+				_build_signature_landmark(root, entry_type, epos)
+			attach_landmark_console(root, hub_id, exz + Vector2(4.0, 10.0), entry_id, entry_mission_id)
+		else:
+			lm_pos = epos
+			if hub_id == "st_louis_arch_gate" or hub_id == "st_louis_gateway_node" or entry_type == "gateway_arch":
+				_build_gateway_arch(root, epos)
+			elif entry_type == "red_rock_arch":
+				_build_red_rock_arch(root, epos)
+			elif not entry_type.is_empty() and entry_type != "nyc_hero":
+				_build_signature_landmark(root, entry_type, epos)
+
+		if not entry_name.is_empty() and entry_type != "nyc_hero":
+			_add_landmark_plaque(root, epos + Vector3(0.0, 9.5, 6.0), entry_id, entry_name)
+			_spawn_side_mission_terminal(root, hub_id, epos + Vector3(6.0, 0.0, 12.0), entry_name)
+			var ep := build_scheme_prop(root, hub_id, epos, "", entry_id, entry_mission_id)
+			if idx == 0:
+				scheme_prop = ep
+
+		landmark_positions.append({
+			"landmark_id": entry_id,
+			"landmark_name": entry_name,
+			"mission_id": entry_mission_id,
+			"position": epos + Vector3(0.0, anchor_y, 0.0),
+		})
 
 	var zones := {
 		"outpost": Vector3(0.0, sample_terrain_height(0.0, -28.0, hub_id), -28.0),
@@ -430,11 +491,12 @@ static func build_hub_set_piece(parent: Node3D, hub_id: String, anchor_y: float 
 		"geography": geo,
 		"landmark_id": lm_id,
 		"landmark_name": lm_name,
+		"landmarks": landmark_positions,
 		"scheme_prop": scheme_prop,
 	}
 
 
-static func _get_scheme_prop_type(hub_id: String) -> String:
+static func _get_scheme_prop_type(hub_id: String, landmark_id: String = "") -> String:
 	var sm_path := "res://packs/base_campaign/data/side_missions.json"
 	if not FileAccess.file_exists(sm_path):
 		return "energy_beam"
@@ -447,19 +509,26 @@ static func _get_scheme_prop_type(hub_id: String) -> String:
 	var rid := USWorldMap.resolve_hub_id(hub_id)
 	for entry in (parsed as Dictionary).get("side_missions", []):
 		if entry is Dictionary:
-			var ehid := str((entry as Dictionary).get("hub_id", ""))
-			if ehid == hub_id or ehid == rid:
-				return str((entry as Dictionary).get("scheme_prop_type", "energy_beam"))
+			var ed := entry as Dictionary
+			if not landmark_id.is_empty() and str(ed.get("landmark_id", "")) == landmark_id:
+				return str(ed.get("scheme_prop_type", "energy_beam"))
+			var ehid := str(ed.get("hub_id", ""))
+			if landmark_id.is_empty() and (ehid == hub_id or ehid == rid):
+				return str(ed.get("scheme_prop_type", "energy_beam"))
 	return "energy_beam"
 
 
-static func build_scheme_prop(parent: Node3D, hub_id: String, pos: Vector3, prop_type: String = "") -> Node3D:
-	var resolved_type := prop_type if not prop_type.is_empty() else _get_scheme_prop_type(hub_id)
+static func build_scheme_prop(parent: Node3D, hub_id: String, pos: Vector3, prop_type: String = "", landmark_id: String = "", mission_id: String = "") -> Node3D:
+	var resolved_type := prop_type if not prop_type.is_empty() else _get_scheme_prop_type(hub_id, landmark_id)
 	var prop := Node3D.new()
-	prop.name = "SchemeProp_%s" % hub_id
+	prop.name = "SchemeProp_%s" % (landmark_id if not landmark_id.is_empty() else hub_id)
 	prop.position = pos
 	prop.set_meta("scheme_prop_type", resolved_type)
 	prop.set_meta("hub_id", hub_id)
+	if not landmark_id.is_empty():
+		prop.set_meta("landmark_id", landmark_id)
+	if not mission_id.is_empty():
+		prop.set_meta("mission_id", mission_id)
 	prop.add_to_group("scheme_props")
 
 	var col := Color(0.72, 0.20, 1.0)
