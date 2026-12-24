@@ -14,12 +14,33 @@ var _hp: float = 30.0
 var _exploded: bool = false
 var _mesh: MeshInstance3D = null
 var _body_mat: StandardMaterial3D = null
+var _band_mat: StandardMaterial3D = null
 
 
 func _ready() -> void:
+	add_to_group("interactables")
 	add_to_group("explosive_barrels")
 	_hp = max_hp
 	_build_barrel_visuals()
+
+
+func get_interaction_prompt() -> String:
+	return "" if _exploded else "[E] IGNITE PLASMA BARREL"
+
+
+func interact(_actor: Node = null) -> String:
+	if _exploded:
+		return ""
+	if _band_mat != null:
+		_band_mat.emission_energy_multiplier = 5.5
+	if get_tree() != null:
+		get_tree().create_timer(0.32).timeout.connect(func() -> void:
+			if is_instance_valid(self):
+				detonate()
+		)
+	else:
+		detonate()
+	return "Plasma barrel ignited! Clear the blast zone!"
 
 
 func _build_barrel_visuals() -> void:
@@ -59,6 +80,7 @@ func _build_barrel_visuals() -> void:
 	band_mat.emission_enabled = true
 	band_mat.emission = Color(1.0, 0.48, 0.08)
 	band_mat.emission_energy_multiplier = 1.2
+	_band_mat = band_mat
 	band.material = band_mat
 	hazard_band.mesh = band
 	hazard_band.position = Vector3(0.0, 0.68, 0.0)
@@ -88,6 +110,8 @@ func detonate() -> void:
 	if _exploded:
 		return
 	_exploded = true
+	remove_from_group("interactables")
+	remove_from_group("explosive_barrels")
 	var blast_pos := global_position + Vector3(0.0, 0.65, 0.0)
 	detonated.emit(self, blast_pos)
 
@@ -149,6 +173,12 @@ func _apply_aoe_damage(blast_pos: Vector3) -> void:
 			var dmg := explosion_damage * falloff
 			if enemy.has_method("receive_hit"):
 				enemy.call("receive_hit", dmg, DamageTypes.Element.INCENDIARY, false, (enemy as Node3D).global_position + Vector3(0.0, 0.8, 0.0))
+			if enemy is CharacterBody3D:
+				var push_dir := (enemy as Node3D).global_position - blast_pos
+				push_dir.y = 0.0
+				if push_dir.length_squared() < 0.01:
+					push_dir = Vector3.FORWARD
+				(enemy as CharacterBody3D).velocity += push_dir.normalized() * (14.0 * falloff) + Vector3(0.0, 7.5 * falloff, 0.0)
 
 	for other in tree.get_nodes_in_group("explosive_barrels"):
 		if other == self or not is_instance_valid(other) or not (other is ExplosiveBarrel):
