@@ -9,7 +9,7 @@
 - [ ] T07 — Add 4 new BiomeProfile .tres files (neon_megacity_ruins, toxic_server_swamp, orbital_scrapyard, volcanic_foundry) in packs/base_campaign/biomes/ and register in manifest.json
 - [x] T08 — Create core/world/dungeon_generator.gd stitching modular sci-fi room prefabs via Marker3D connectors for MODULAR_DUNGEON maps in the Nexus Sector Uplink
 - [ ] T09 — Create interactable encore_terminal.tscn to respawn corp_juggernaut_boss.tscn on demand with escalating threat level and boosted Legendary drop odds
-- [ ] T10 — Add summon_vehicle (V) to project.godot and build core/vehicles/hover_bike.gd + .tscn summonable in open procedural sectors
+- [x] T10 — Add summon_vehicle (V) to project.godot and build core/vehicles/hover_bike.gd + .tscn summonable in open procedural sectors
 - [ ] T11 — Build core/narrative/campaign_runner.gd and packs/base_campaign/campaigns/compliance_override.json (3 chained missions + rogue-AI voiceover logs + Alignment Drift flags) displayed on HUD
 - [ ] T12 — Build core/progression/skill_tree.gd and overlay UI (K key) with XP/leveling and 3 branches (Subversion, Overclock, Ballistics) modifying real player stats
 - [ ] T13 — Build core/autoloads/save_manager.gd persisting level, skills, 4-slot weapons, alignment flags, and campaign progress to user://saves/profile.json

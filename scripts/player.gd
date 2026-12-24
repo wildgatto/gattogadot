@@ -27,6 +27,7 @@ signal player_stats_changed(hp: float, max_hp: float, shield: float, max_shield:
 
 const OUTLINE_SHADER: Shader = preload("res://core/shaders/ink_outline.gdshader")
 const WEAPON_VM_SCRIPT: Script = preload("res://core/combat/weapon_viewmodel.gd")
+const HOVER_BIKE_SCENE: PackedScene = preload("res://core/vehicles/hover_bike.tscn")
 const LOADOUT_SIZE := 4
 const HITSCAN_SPREAD_DEG := 1.2
 const CRIT_MULTIPLIER := 2.0
@@ -44,6 +45,7 @@ var _ordnance_cd_timer: float = 0.0
 var _repkit_cd_timer: float = 0.0
 var _outline_quad: MeshInstance3D = null
 var _weapon_vm: WeaponViewmodel = null
+var _spawned_bike: Node3D = null
 
 # Procedural 4-slot loadout (T03)
 var _loadout: Array[ProceduralWeaponData] = []
@@ -269,6 +271,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			SignalBus.ai_log_message.emit(result_msg)
 			_refresh_prompt()
 
+	if event.is_action_pressed("summon_vehicle") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		_summon_hover_bike()
+
 	if event.is_action_pressed("grapple") and _grapple_cd_timer <= 0.0:
 		_try_grapple()
 
@@ -341,6 +346,19 @@ func _physics_process(delta: float) -> void:
 
 	move_and_slide()
 	_check_interactable()
+
+
+func _summon_hover_bike() -> void:
+	var root := get_tree().current_scene
+	if root == null:
+		return
+	if _spawned_bike == null or not is_instance_valid(_spawned_bike):
+		_spawned_bike = HOVER_BIKE_SCENE.instantiate() as Node3D
+		root.add_child(_spawned_bike)
+	var forward := -transform.basis.z
+	_spawned_bike.global_position = global_position + forward * 3.5 + Vector3(0.0, 1.0, 0.0)
+	_spawned_bike.rotation = Vector3(0.0, rotation.y, 0.0)
+	SignalBus.ai_log_message.emit("[OVERRIDE] Hover-bike summoned. Press E to mount.")
 
 
 func _try_grapple() -> void:
