@@ -48,6 +48,7 @@ func _run_all() -> void:
 	_test_phase5c_workbench_escalation_schema()
 	_test_phase7a_us_geography()
 	_test_phase7b_us_terrain_streaming()
+	_test_phase7c_world_map_and_fast_travel()
 
 
 func _collect_json_files(dir_path: String, out: Array[String]) -> void:
@@ -794,3 +795,55 @@ func _test_phase7b_us_terrain_streaming() -> void:
 	sg.free()
 
 	print("[OK] Phase 7B: seamless chunk edges, water plane generation & biome transition signals verified")
+
+
+func _test_phase7c_world_map_and_fast_travel() -> void:
+	var map_scene: PackedScene = load("res://core/ui/world_map_ui.tscn")
+	var sg_script: GDScript = load("res://core/world/sector_generator.gd")
+	var sm_script: GDScript = load("res://core/autoloads/save_manager.gd")
+	_assert(map_scene != null, "WorldMapUI scene should load")
+	if map_scene == null:
+		return
+
+	var map_ui := map_scene.instantiate()
+	var sg: Node3D = sg_script.new()
+	sg.set("us_world_mode", true)
+	sg.set("enable_chunk_streaming", false)
+	var player := Node3D.new()
+	map_ui.call("bind_world", sg, player)
+	map_ui.call("_ready")
+
+	# Verify toggle (N)
+	_assert(not bool(map_ui.get("is_open")), "WorldMapUI should start closed")
+	map_ui.call("toggle_map")
+	_assert(bool(map_ui.get("is_open")), "WorldMapUI should open when toggled")
+	map_ui.call("toggle_map")
+	_assert(not bool(map_ui.get("is_open")), "WorldMapUI should close when toggled again")
+
+	# Verify 12 hub markers & highway links
+	_assert(int(map_ui.call("get_hub_button_count")) == 12, "WorldMapUI should create 12 hub markers")
+	_assert(int(map_ui.call("get_highway_edge_count")) >= 12, "WorldMapUI should have >= 12 highway edges")
+
+	# Fast Travel chain: NYC Spire -> Tampa Bay Node -> Denver Cryo-Peak -> Seattle Geothermal Foundry
+	for hid in ["nyc_spire", "tampa_bay_node", "denver_cryo_peak", "seattle_geothermal_foundry"]:
+		var ok: bool = bool(map_ui.call("fast_travel_to", hid))
+		_assert(ok, "Fast travel to %s should succeed" % hid)
+		_assert(str(map_ui.get("active_hub_id")) == hid, "active_hub_id should update to %s" % hid)
+
+	# Verify SaveManager persistence of discovered hubs
+	var sm: Node = sm_script.new()
+	sm.call("discover_hub", "tampa_bay_node")
+	sm.call("discover_hub", "denver_cryo_peak")
+	var snap: Dictionary = sm.call("build_save_dict")
+	_assert(snap.has("world"), "SaveManager snapshot should include world section")
+	var sm2: Node = sm_script.new()
+	sm2.call("apply_save_dict", snap)
+	var dh: Array = sm2.get("discovered_hubs")
+	_assert(dh.has("tampa_bay_node") and dh.has("denver_cryo_peak"), "SaveManager should restore discovered_hubs")
+
+	sm.free()
+	sm2.free()
+	player.free()
+	sg.free()
+	map_ui.free()
+	print("[OK] Phase 7C: WorldMapUI toggle, 12 hubs, highways, Fast Travel & SaveManager persistence verified")

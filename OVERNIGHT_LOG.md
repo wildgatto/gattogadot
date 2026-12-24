@@ -91,3 +91,8 @@
 - Updated `core/world/sector_generator.gd` with `us_world_mode`, `build_us_chunk()`, `check_us_region_transition()`, `teleport_to_us_hub()`, and `us_region_changed` signal.
 - Added `update_region_readout(hub_name, biome_label)` to `core/ui/combat_hud.gd`.
 - Gate: `252 passed, 0 failed`, import & `--quit-after 5` clean.
+
+## Milestone 7 — Phase 7C (Interactive US Tactical World Map, 1-Click Fast Travel & Interstate Highways)
+- Created `core/ui/world_map_ui.gd` & `core/ui/world_map_ui.tscn` (`WorldMapUI`): press-`N` toggleable full-screen US Tactical Map with contiguous US biome rendering, glowing interstate hover-highway lines, player GPS marker, 12 clickable Megacorp Hub icons, side detail card (region, biome, controlling corp, distance in km), and **FAST TRAVEL** button.
+- Updated `core/autoloads/save_manager.gd` to persist `discovered_hubs` in `user://saves/profile.json`.
+- Gate: `268 passed, 0 failed`, import & `--quit-after 5` clean.

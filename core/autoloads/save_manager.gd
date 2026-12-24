@@ -18,6 +18,7 @@ var _escalation_arena: Node = null
 var _bound: bool = false
 var salvaged_parts: Dictionary = {}
 var escalation_best_wave: int = 0
+var discovered_hubs: Array[String] = ["nyc_spire"]
 
 
 func _ready() -> void:
@@ -56,6 +57,7 @@ func build_save_dict() -> Dictionary:
 		"campaign": {},
 		"workbench": {"salvaged_parts": salvaged_parts.duplicate(true)},
 		"escalation": {"best_wave": escalation_best_wave},
+		"world": {"discovered_hubs": discovered_hubs.duplicate()},
 	}
 	if _workbench != null and _workbench.has_method("to_save_dict"):
 		data["workbench"] = {"salvaged_parts": _workbench.call("to_save_dict")}
@@ -129,6 +131,12 @@ func apply_save_dict(data: Dictionary) -> void:
 		escalation_best_wave = maxi(escalation_best_wave, int((esc_v as Dictionary).get("best_wave", 0)))
 		if _escalation_arena != null and _escalation_arena.has_method("from_save_dict"):
 			_escalation_arena.call("from_save_dict", {"best_wave": escalation_best_wave})
+	var world_v: Variant = data.get("world", {})
+	if world_v is Dictionary:
+		var dh_v: Variant = (world_v as Dictionary).get("discovered_hubs", [])
+		if dh_v is Array:
+			for h in (dh_v as Array):
+				discover_hub(str(h))
 	var st_v: Variant = data.get("skill_tree", {})
 	if _skill_tree != null and st_v is Dictionary:
 		var st: Dictionary = st_v
@@ -180,6 +188,13 @@ func apply_save_dict(data: Dictionary) -> void:
 			if _campaign_runner.has_method("get_hud_summary") and _campaign_runner.has_signal("mission_changed"):
 				var hud: Dictionary = _campaign_runner.call("get_hud_summary")
 				_campaign_runner.emit_signal("mission_changed", str(hud.get("title", "")), str(hud.get("objective", "")))
+
+
+func discover_hub(hub_id: String) -> void:
+	if hub_id.is_empty():
+		return
+	if not discovered_hubs.has(hub_id):
+		discovered_hubs.append(hub_id)
 
 
 func _on_sector_travel_requested(_map_id: String, _seed_value: int, _biome_id: String) -> void:

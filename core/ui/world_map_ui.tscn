@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/ui/world_map_ui.gd" id="1_world_map"]
+
+[node name="WorldMapUI" type="CanvasLayer"]
+script = ExtResource("1_world_map")
