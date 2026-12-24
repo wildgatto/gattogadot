@@ -54,7 +54,7 @@ static func _content_registry() -> Node:
 
 
 static func _load_table_file(path: String) -> Dictionary:
-	if not ResourceLoader.exists(path):
+	if not FileAccess.file_exists(path):
 		push_error("ProceduralWeaponGenerator: parts table missing at %s" % path)
 		return {}
 	var text := FileAccess.get_file_as_string(path)
@@ -149,6 +149,9 @@ static func _apply_part_deltas(weapon: ProceduralWeaponData) -> void:
 		weapon.reload_time += float(stats.get("reload_time", 0.0))
 		weapon.crit_chance += float(stats.get("crit_chance", 0.0))
 		weapon.effective_range += float(stats.get("effective_range", 0.0))
+	weapon.damage = maxf(weapon.damage, 1.0)
+	weapon.magazine_size = maxi(weapon.magazine_size, 1)
+	weapon.effective_range = maxf(weapon.effective_range, 5.0)
 	weapon.reload_time = maxf(weapon.reload_time, 0.1)
 	weapon.fire_rate = maxf(weapon.fire_rate, 0.5)
 	weapon.crit_chance = clampf(weapon.crit_chance, 0.0, 1.0)

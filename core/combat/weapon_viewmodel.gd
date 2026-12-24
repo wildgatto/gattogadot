@@ -31,6 +31,7 @@ var _tracer_mesh: MeshInstance3D = null
 var _tracer_mat: StandardMaterial3D = null
 var _tracer_timer: float = 0.0
 var _model_root: Node3D = null
+var _trim_mats: Array[StandardMaterial3D] = []
 var _reload_held: bool = false
 var _reload_dip: float = 0.0
 
@@ -39,6 +40,7 @@ func _ready() -> void:
 	position = _base_pos
 	_model_root = AssetResolver.instantiate_first_or_fallback(WEAPONS_DIR, _build_fallback_blaster)
 	add_child(_model_root)
+	_collect_emissive_mats(_model_root)
 
 	_muzzle_light = OmniLight3D.new()
 	_muzzle_light.position = Vector3(0.0, 0.04, -0.45)
@@ -72,7 +74,7 @@ func _build_fallback_blaster() -> Node3D:
 	return root
 
 
-## Recolors muzzle light and tracer to the equipped weapon's element.
+## Recolors muzzle light, tracer, and fallback blaster energy trim to the equipped weapon's element.
 func set_weapon(weapon: ProceduralWeaponData) -> void:
 	_reload_held = false
 	if weapon == null:
@@ -83,6 +85,23 @@ func set_weapon(weapon: ProceduralWeaponData) -> void:
 	if _tracer_mat:
 		_tracer_mat.albedo_color = element_color
 		_tracer_mat.emission = element_color
+	for mat in _trim_mats:
+		mat.albedo_color = element_color
+		mat.emission = element_color
+
+
+func _collect_emissive_mats(node: Node) -> void:
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		if mi.mesh:
+			for i in range(mi.mesh.get_surface_count()):
+				var mat := mi.get_active_material(i)
+				if mat is StandardMaterial3D and (mat as StandardMaterial3D).emission_enabled:
+					var dup := (mat as StandardMaterial3D).duplicate()
+					mi.set_surface_override_material(i, dup)
+					_trim_mats.append(dup)
+	for child in node.get_children():
+		_collect_emissive_mats(child)
 
 
 ## Dips the weapon rig downward while the player reloads.
@@ -103,7 +122,6 @@ func fire() -> void:
 		_muzzle_light.light_energy = 5.5
 	if _tracer_mesh:
 		_tracer_mesh.visible = true
-	SignalBus.ai_log_message.emit("[OVERRIDE] Discharge authorized. Billing OmniSynergy for ammo.")
 
 
 func _process(delta: float) -> void:

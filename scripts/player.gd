@@ -140,7 +140,8 @@ func _try_fire() -> void:
 	_fire_hitscan(weapon)
 	if _ammo_in_mag[_active_slot] == 0:
 		_start_reload()
-	_emit_loadout()
+	else:
+		_emit_loadout()
 
 
 func _fire_hitscan(weapon: ProceduralWeaponData) -> void:
@@ -249,14 +250,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			_outline_quad.visible = not _outline_quad.visible
 			SignalBus.ai_log_message.emit("[OVERRIDE] Ink outline pass: %s" % ("ON" if _outline_quad.visible else "OFF"))
 
-	if event.is_action_pressed("fire") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		_try_fire()
-
-	if event.is_action_pressed("reload"):
-		_start_reload()
-
-	if event.is_action_pressed("weapon_wheel"):
-		_cycle_slot(1)
+	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		if event.is_action_pressed("reload"):
+			_start_reload()
+		if event.is_action_pressed("weapon_wheel"):
+			_cycle_slot(1)
 
 	if event.is_action_pressed("ui_cancel"):
 		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
@@ -292,6 +290,8 @@ func _physics_process(delta: float) -> void:
 	_ordnance_cd_timer = maxf(0.0, _ordnance_cd_timer - delta)
 	_repkit_cd_timer = maxf(0.0, _repkit_cd_timer - delta)
 	_tick_combat(delta)
+	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_action_pressed("fire"):
+		_try_fire()
 	_emit_cooldowns()
 
 	if _is_grappling:

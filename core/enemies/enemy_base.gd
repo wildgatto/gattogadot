@@ -36,10 +36,16 @@ var _flash_timer: float = 0.0
 var _dead: bool = false
 
 var _body_mesh: MeshInstance3D = null
+var _flash_mat: StandardMaterial3D = null
 
 
 func _ready() -> void:
 	add_to_group("enemies")
+	_flash_mat = StandardMaterial3D.new()
+	_flash_mat.albedo_color = Color(1.0, 0.85, 0.7)
+	_flash_mat.emission_enabled = true
+	_flash_mat.emission = Color(1.0, 0.5, 0.2)
+	_flash_mat.emission_energy_multiplier = 2.0
 	_build_body()
 	_build_health()
 
@@ -102,8 +108,9 @@ func _physics_process(delta: float) -> void:
 		var to_target := _target.global_position - global_position
 		var flat_dist := Vector2(to_target.x, to_target.z).length()
 		if flat_dist <= detection_range:
-			var flat_dir := Vector3(to_target.x, 0.0, to_target.z).normalized()
-			look_at(Vector3(_target.global_position.x, global_position.y, _target.global_position.z), Vector3.UP)
+			var flat_dir := Vector3(to_target.x, 0.0, to_target.z).normalized() if flat_dist > 0.05 else Vector3.ZERO
+			if flat_dist > 0.05:
+				look_at(Vector3(_target.global_position.x, global_position.y, _target.global_position.z), Vector3.UP)
 			if flat_dist > preferred_range:
 				velocity.x = flat_dir.x * move_speed
 				velocity.z = flat_dir.z * move_speed
@@ -132,28 +139,34 @@ func receive_hit(amount: float, element: int, is_crit: bool, hit_pos: Vector3) -
 	if _dead:
 		return false
 	health.apply_damage(amount, element as DamageTypes.Element, null)
-	_damage_number(hit_pos, amount)
-	if _body_mesh:
-		var flash := StandardMaterial3D.new()
-		flash.albedo_color = Color(1.0, 0.85, 0.7)
-		flash.emission_enabled = true
-		flash.emission = Color(1.0, 0.5, 0.2)
-		flash.emission_energy_multiplier = 2.0
-		_body_mesh.material_override = flash
+	_damage_number(hit_pos, amount, element, is_crit)
+	if _body_mesh and _flash_mat:
+		_body_mesh.material_override = _flash_mat
 		_flash_timer = 0.08
 	return _dead
 
 
 func _fire_at_target() -> void:
-	if _target and _target.has_method("receive_damage"):
-		_target.receive_damage(attack_damage, WeaponData.Element.KINETIC)
+	if _target == null or not _target.has_method("receive_damage"):
+		return
+	var origin := global_position + Vector3(0.0, body_height * 0.65, 0.0)
+	var dest := _target.global_position + Vector3(0.0, 1.0, 0.0)
+	var query := PhysicsRayQueryParameters3D.create(origin, dest)
+	query.exclude = [get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if not hit.is_empty():
+		var col := hit.get("collider") as Node
+		if col != _target and (col == null or not col.is_in_group("player")):
+			return
+	_target.receive_damage(attack_damage, WeaponData.Element.KINETIC)
 
 
-func _damage_number(hit_pos: Vector3, amount: float) -> void:
+func _damage_number(hit_pos: Vector3, amount: float, element: int = 0, is_crit: bool = false) -> void:
 	var parent := get_tree().current_scene
 	if parent == null:
 		return
-	DamageNumber.spawn(parent, hit_pos, amount, WeaponData.Element.KINETIC, false)
+	var clamped_elem := clampi(element, 0, 4) as WeaponData.Element
+	DamageNumber.spawn(parent, hit_pos, amount, clamped_elem, is_crit)
 
 
 func _on_health_changed(_bio: float, max_bio_now: float, _shield: float, max_shield_now: float, _armor: float, max_armor_now: float) -> void:
