@@ -5,6 +5,8 @@ render_mode diffuse_toon, specular_toon;
 // vehicles, weapons, and relay towers.
 
 uniform vec4 albedo_color : source_color = vec4(0.8, 0.82, 0.88, 1.0);
+uniform sampler2D albedo_texture : source_color, hint_default_white;
+uniform sampler2D normal_texture : hint_normal;
 uniform vec4 shadow_tint : source_color = vec4(0.22, 0.2, 0.32, 1.0);
 uniform vec4 rim_color : source_color = vec4(0.35, 0.85, 1.0, 1.0);
 uniform float rim_strength : hint_range(0.0, 2.0) = 0.45;
@@ -18,7 +20,7 @@ uniform float metallic_amount : hint_range(0.0, 1.0) = 0.15;
 uniform float roughness_amount : hint_range(0.0, 1.0) = 0.55;
 
 void fragment() {
-	ALBEDO = albedo_color.rgb;
+	ALBEDO = albedo_color.rgb * texture(albedo_texture, UV).rgb;
 	METALLIC = metallic_amount;
 	ROUGHNESS = roughness_amount;
 

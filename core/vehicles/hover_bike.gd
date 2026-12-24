@@ -18,6 +18,16 @@ var _rider_camera: Camera3D = null
 
 func _ready() -> void:
 	add_to_group("vehicles")
+	if get_node_or_null("VisualRoot") == null:
+		var visual := AssetResolver.instantiate_first_or_fallback(
+			AssetResolver.DIR_HOVER_BIKE,
+			func() -> Node3D: return StylizedMeshFactory.build_hover_bike(StylizedMeshFactory.SUBVERTED_CYAN),
+			1.1,
+			StylizedMeshFactory.SUBVERTED_CYAN,
+			true
+		)
+		visual.name = "VisualRoot"
+		add_child(visual)
 
 
 func get_interaction_prompt() -> String:

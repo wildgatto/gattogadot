@@ -1,7 +1,23 @@
 extends RefCounted
 class_name AssetResolver
 
-## Resolves .glb/.gltf models from mod-pack asset folders, with stylized sci-fi fallbacks.
+## Resolves .glb/.gltf models from mod-pack asset folders, with stylized sci-fi fallbacks,
+## automatic cel-shading, bounds normalization, and animation binding.
+
+const CEL_SHADER: Shader = preload("res://core/visuals/cel_material.gdshader")
+
+const MODELS_ROOT := "res://packs/base_campaign/assets/models"
+const DIR_WEAPONS := "res://packs/base_campaign/assets/models/weapons"
+const DIR_CORP_DRONE := "res://packs/base_campaign/assets/models/enemies/corp_drone"
+const DIR_CORP_ENFORCER := "res://packs/base_campaign/assets/models/enemies/corp_enforcer"
+const DIR_MIRROR_BOSS := "res://packs/base_campaign/assets/models/enemies/mirror_boss"
+const DIR_HOVER_BIKE := "res://packs/base_campaign/assets/models/vehicles/hover_bike"
+const DIR_CONVOY_HAULER := "res://packs/base_campaign/assets/models/vehicles/convoy_hauler"
+const DIR_BUILDINGS := "res://packs/base_campaign/assets/models/props/buildings"
+const DIR_COVER := "res://packs/base_campaign/assets/models/props/cover"
+
+const AUTO_ANIM_PRIORITY: Array[String] = ["Idle", "Walk", "Run", "Attack", "Death"]
+
 
 static func list_models(folder_path: String) -> Array[String]:
 	var results: Array[String] = []
@@ -21,15 +37,129 @@ static func list_models(folder_path: String) -> Array[String]:
 	return results
 
 
-static func instantiate_first_or_fallback(folder_path: String, fallback_callable: Callable) -> Node3D:
+static func instantiate_first_or_fallback(
+	folder_path: String,
+	fallback_callable: Callable,
+	target_height: float = -1.0,
+	accent_color: Color = Color.TRANSPARENT,
+	auto_animate: bool = false
+) -> Node3D:
 	var models := list_models(folder_path)
 	if not models.is_empty():
 		var res := ResourceLoader.load(models[0])
 		if res is PackedScene:
 			var inst := (res as PackedScene).instantiate()
 			if inst is Node3D:
-				return inst as Node3D
+				var node := inst as Node3D
+				if target_height > 0.0:
+					normalize_bounds(node, target_height)
+				if accent_color.a > 0.01:
+					apply_cel_style(node, accent_color)
+				if auto_animate:
+					bind_animations(node)
+				return node
 	return fallback_callable.call() as Node3D
+
+
+## Recursively applies the project's cel_material.gdshader to MeshInstance3D nodes
+## while preserving albedo color/texture and adding faction or element emissive glow.
+static func apply_cel_style(root: Node3D, accent_color: Color = Color(0.15, 0.92, 1.0)) -> void:
+	if root == null:
+		return
+	_apply_cel_recursive(root, accent_color)
+
+
+static func _apply_cel_recursive(node: Node, accent_color: Color) -> void:
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		if mi.mesh != null:
+			for i in range(mi.mesh.get_surface_count()):
+				var existing := mi.get_active_material(i)
+				if existing is ShaderMaterial and (existing as ShaderMaterial).shader == CEL_SHADER:
+					continue
+				var cel := ShaderMaterial.new()
+				cel.shader = CEL_SHADER
+				var base_col := Color(0.75, 0.78, 0.84)
+				var emissive_energy := 0.15
+				if existing is StandardMaterial3D:
+					var std := existing as StandardMaterial3D
+					base_col = std.albedo_color
+					if std.emission_enabled:
+						emissive_energy = maxf(0.8, std.emission_energy_multiplier * 0.5)
+					if std.albedo_texture != null:
+						cel.set_shader_parameter("albedo_texture", std.albedo_texture)
+					if std.normal_texture != null:
+						cel.set_shader_parameter("normal_texture", std.normal_texture)
+				cel.set_shader_parameter("albedo_color", base_col)
+				cel.set_shader_parameter("rim_color", accent_color)
+				cel.set_shader_parameter("rim_strength", 0.55)
+				cel.set_shader_parameter("emission_color", accent_color)
+				cel.set_shader_parameter("emission_energy", emissive_energy)
+				mi.set_surface_override_material(i, cel)
+	for child in node.get_children():
+		_apply_cel_recursive(child, accent_color)
+
+
+## Uniformly scales root so its combined MeshInstance3D AABB height matches target_height.
+static func normalize_bounds(root: Node3D, target_height: float) -> void:
+	if root == null or target_height <= 0.0:
+		return
+	var bounds := _compute_aabb(root)
+	if bounds.size.y <= 0.001:
+		return
+	var factor := target_height / bounds.size.y
+	root.scale = root.scale * factor
+
+
+static func _compute_aabb(root: Node) -> AABB:
+	var has_bounds := false
+	var combined := AABB()
+	var stack: Array[Node] = [root]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		if cur is MeshInstance3D:
+			var mi := cur as MeshInstance3D
+			if mi.mesh != null:
+				var local_aabb := mi.mesh.get_aabb()
+				var pos := mi.position
+				var moved := AABB(local_aabb.position + pos, local_aabb.size)
+				if not has_bounds:
+					combined = moved
+					has_bounds = true
+				else:
+					combined = combined.merge(moved)
+		for child in cur.get_children():
+			stack.append(child)
+	return combined
+
+
+## Finds an AnimationPlayer inside root and auto-plays the first matching animation.
+static func bind_animations(root: Node3D) -> AnimationPlayer:
+	if root == null:
+		return null
+	var anim_player := _find_animation_player(root)
+	if anim_player == null:
+		return null
+	var available := anim_player.get_animation_list()
+	if available.is_empty():
+		return anim_player
+	for candidate in AUTO_ANIM_PRIORITY:
+		for anim_name in available:
+			if anim_name.to_lower().contains(candidate.to_lower()):
+				anim_player.play(anim_name)
+				return anim_player
+	anim_player.play(available[0])
+	return anim_player
+
+
+static func _find_animation_player(node: Node) -> AnimationPlayer:
+	if node is AnimationPlayer:
+		return node as AnimationPlayer
+	for child in node.get_children():
+		var found := _find_animation_player(child)
+		if found != null:
+			return found
+	return null
 
 
 static func build_stylized_box(size: Vector3, base_color: Color, neon_color: Color = Color.TRANSPARENT) -> Node3D:

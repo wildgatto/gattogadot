@@ -38,7 +38,13 @@ var _reload_dip: float = 0.0
 
 func _ready() -> void:
 	position = _base_pos
-	_model_root = AssetResolver.instantiate_first_or_fallback(WEAPONS_DIR, _build_fallback_blaster)
+	_model_root = AssetResolver.instantiate_first_or_fallback(
+		WEAPONS_DIR,
+		_build_fallback_blaster,
+		0.32,
+		element_color,
+		true
+	)
 	add_child(_model_root)
 	_collect_emissive_mats(_model_root)
 

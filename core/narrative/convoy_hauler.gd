@@ -26,6 +26,16 @@ var _pylon_hp: Array[float] = []
 
 func _ready() -> void:
 	reset_convoy()
+	if get_node_or_null("VisualRoot") == null:
+		var visual := AssetResolver.instantiate_first_or_fallback(
+			AssetResolver.DIR_CONVOY_HAULER,
+			func() -> Node3D: return StylizedMeshFactory.build_convoy_hauler(),
+			3.2,
+			StylizedMeshFactory.OMNI_AMBER,
+			true
+		)
+		visual.name = "VisualRoot"
+		add_child(visual)
 
 
 func reset_convoy() -> void:
