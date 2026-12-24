@@ -1345,7 +1345,7 @@ static func _build_tactical_drop_pad() -> StaticBody3D:
 		Color(0.20, 0.88, 1.0),
 		Color(1.0, 0.68, 0.18),
 	]
-	var corners := [
+	var corners: Array[Vector3] = [
 		Vector3(4.8, 0.0, 4.8),
 		Vector3(-4.8, 0.0, 4.8),
 		Vector3(-4.8, 0.0, -4.8),
@@ -1359,7 +1359,7 @@ static func _build_tactical_drop_pad() -> StaticBody3D:
 		pm.material = pylon_mat
 		pylon.mesh = pm
 		pylon.position = corners[i] + Vector3(0.0, 0.42, 0.0)
-		var out_dir := corners[i].normalized()
+		var out_dir: Vector3 = corners[i].normalized()
 		pylon.look_at_from_position(pylon.position, pylon.position + out_dir, Vector3.UP)
 		pylon.rotate_object_local(Vector3.RIGHT, deg_to_rad(14.0))
 		pad.add_child(pylon)
