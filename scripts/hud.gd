@@ -14,6 +14,7 @@ extends CanvasLayer
 @onready var seed_input: LineEdit = $NexusPanel/Margin/VBox/SeedRow/SeedInput
 @onready var random_seed_btn: Button = $NexusPanel/Margin/VBox/SeedRow/RandomSeedBtn
 @onready var travel_proc_btn: Button = $NexusPanel/Margin/VBox/TravelProcBtn
+@onready var travel_dungeon_btn: Button = $NexusPanel/Margin/VBox/TravelDungeonBtn
 @onready var close_btn: Button = $NexusPanel/Margin/VBox/CloseBtn
 
 var _map_ids: Array[String] = []
@@ -35,6 +36,7 @@ func _ready() -> void:
 	travel_map_btn.pressed.connect(_on_travel_map_pressed)
 	random_seed_btn.pressed.connect(_on_random_seed_pressed)
 	travel_proc_btn.pressed.connect(_on_travel_proc_pressed)
+	travel_dungeon_btn.pressed.connect(_on_travel_dungeon_pressed)
 	close_btn.pressed.connect(_close_nexus)
 
 
@@ -146,3 +148,10 @@ func _on_travel_proc_pressed() -> void:
 		seed_val = absi(raw_seed.hash())
 	_close_nexus()
 	SignalBus.sector_travel_requested.emit("procedural", seed_val, biome_id)
+
+
+func _on_travel_dungeon_pressed() -> void:
+	var raw_seed := seed_input.text.strip_edges()
+	var seed_val: int = randi() % 999999 + 1 if raw_seed.is_empty() else (raw_seed.to_int() if raw_seed.is_valid_int() else absi(raw_seed.hash()))
+	_close_nexus()
+	SignalBus.sector_travel_requested.emit("dungeon", seed_val, "vault")

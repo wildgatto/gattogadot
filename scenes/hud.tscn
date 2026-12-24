@@ -154,6 +154,10 @@ text = "Random"
 layout_mode = 2
 text = "Synthesize & Travel to Seeded Sector"
 
+[node name="TravelDungeonBtn" type="Button" parent="NexusPanel/Margin/VBox"]
+layout_mode = 2
+text = "Breach Modular Vault Dungeon"
+
 [node name="CloseBtn" type="Button" parent="NexusPanel/Margin/VBox"]
 layout_mode = 2
 text = "Close (Esc)"

@@ -7,7 +7,7 @@
 - [x] T05 — Create core/combat/loot_pickup.tscn with rarity beams and weapon compare prompt; make enemies drop loot and supply_crate.tscn pop 2-3 loot drops
 - [x] T06 — Upgrade core/world/sector_generator.gd to dynamic 3x3 infinite chunk streaming with zero orphan nodes and floating-origin rebasing beyond 1500m
 - [ ] T07 — Add 4 new BiomeProfile .tres files (neon_megacity_ruins, toxic_server_swamp, orbital_scrapyard, volcanic_foundry) in packs/base_campaign/biomes/ and register in manifest.json
-- [ ] T08 — Create core/world/dungeon_generator.gd stitching modular sci-fi room prefabs via Marker3D connectors for MODULAR_DUNGEON maps in the Nexus Sector Uplink
+- [x] T08 — Create core/world/dungeon_generator.gd stitching modular sci-fi room prefabs via Marker3D connectors for MODULAR_DUNGEON maps in the Nexus Sector Uplink
 - [ ] T09 — Create interactable encore_terminal.tscn to respawn corp_juggernaut_boss.tscn on demand with escalating threat level and boosted Legendary drop odds
 - [ ] T10 — Add summon_vehicle (V) to project.godot and build core/vehicles/hover_bike.gd + .tscn summonable in open procedural sectors
 - [ ] T11 — Build core/narrative/campaign_runner.gd and packs/base_campaign/campaigns/compliance_override.json (3 chained missions + rogue-AI voiceover logs + Alignment Drift flags) displayed on HUD

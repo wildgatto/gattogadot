@@ -28,6 +28,9 @@ func _on_sector_travel_requested(map_id: String, seed_value: int, biome_id: Stri
 	if map_id == "procedural":
 		_load_procedural_sector(seed_value, biome_id)
 		return
+	if map_id == "dungeon":
+		_load_dungeon_sector(seed_value)
+		return
 
 	var map_def: MapDefinition = ContentRegistry.get_map(map_id)
 	if map_def != null:
@@ -72,6 +75,19 @@ func _load_procedural_sector(seed_value: int, biome_id: String) -> void:
 	var biome_name: String = biome.display_name if biome else biome_id
 	SignalBus.sector_loaded.emit("Sector %s" % biome_name, "procedural", seed_value, biome_id)
 	SignalBus.ai_log_message.emit("[OVERRIDE] Synthesized %s (seed %d). Enjoy the unregulated scenery." % [biome_name, seed_value])
+
+
+func _load_dungeon_sector(seed_value: int) -> void:
+	_clear_world()
+	var gen := DungeonGenerator.new()
+	gen.name = "VaultDungeon_%d" % seed_value
+	world_container.add_child(gen)
+	var spawn_pos: Vector3 = gen.generate_dungeon(seed_value, 2)
+	player.global_position = spawn_pos
+	player.velocity = Vector3.ZERO
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	SignalBus.sector_loaded.emit("OmniSynergy Vault Dungeon", "dungeon", seed_value, "vault")
+	SignalBus.ai_log_message.emit("[OVERRIDE] Breached corporate vault dungeon (seed %d)." % seed_value)
 
 
 func _apply_biome_atmosphere(biome: BiomeProfile) -> void:
