@@ -4,6 +4,7 @@
 - **Visual Overhaul Complete**: Stylized ink-outlined sci-fi rendering pipeline (`ink_outline.gdshader`, `stylized_terrain.gdshader`), Poly Haven 2K HDRIs & PBR terrain textures, AGX/SDFGI/SSAO/Volumetric Fog/Glow, distant megastructure spire, `AssetResolver` with neon-trimmed sci-fi fallbacks, and first-person `WeaponViewmodel`.
 
 ## Recent Changes (Newest First)
+- 2026-12-24: Completed T13–T17 on `overnight/milestone2` (`SaveManager` persistence, `ModManagerUI` on `M`, modding SDK docs/schemas/example pack, procedural `AudioManager`, and `VFXFactory`). T18–T20 left for the dedicated QA & audit pass.
 - 2026-12-24: Completed T07, T09, T11, and T12 on `overnight/milestone2` (4 new `BiomeProfile`s, replayable Simulation Encore boss kiosk, declarative JSON `CampaignRunner` + 3-mission arc, and Rogue-AI Skill Tree UI on `K`). T13–T20 left for tonight's automated run.
 - 2026-12-23: Playtest polish pass:
   - Renamed the outline shader to `ink_outline.gdshader` and removed all franchise references across the repo.
