@@ -1,0 +1,30 @@
+{
+  "id": "base_campaign",
+  "name": "OmniSynergy Breach — Base Campaign",
+  "version": "0.1.0",
+  "author": "GattoGadot Core",
+  "default_map_id": "base:test_yard",
+  "biomes": [
+    {
+      "id": "base:corp_wasteland",
+      "resource_path": "res://packs/base_campaign/biomes/corp_wasteland.tres"
+    },
+    {
+      "id": "base:cryo_server_tundra",
+      "resource_path": "res://packs/base_campaign/biomes/cryo_server_tundra.tres"
+    }
+  ],
+  "maps": [
+    {
+      "id": "base:test_yard",
+      "display_name": "OmniSynergy Test Yard",
+      "description": "Primary corporate containment yard with grapple pylons and Nexus Uplink terminal.",
+      "tier": 2,
+      "scene_path": "res://packs/base_campaign/maps/test_yard.tscn",
+      "biome_id": "base:corp_wasteland",
+      "spawn_x": 0.0,
+      "spawn_y": 1.2,
+      "spawn_z": 5.0
+    }
+  ]
+}

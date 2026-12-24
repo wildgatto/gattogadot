@@ -1,0 +1,117 @@
+[gd_scene load_steps=10 format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/supply_crate.tscn" id="1_crate"]
+[ext_resource type="PackedScene" path="res://scenes/bunker_terminal.tscn" id="2_terminal"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_ground"]
+size = Vector3(48, 1, 48)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ground"]
+albedo_color = Color(0.36, 0.31, 0.24, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_ground"]
+material = SubResource("StandardMaterial3D_ground")
+size = Vector3(48, 1, 48)
+
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_pylon"]
+height = 7.0
+radius = 0.45
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_pylon"]
+albedo_color = Color(0.2, 0.23, 0.27, 1)
+metallic = 0.55
+roughness = 0.4
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_pylon"]
+material = SubResource("StandardMaterial3D_pylon")
+top_radius = 0.35
+bottom_radius = 0.5
+height = 7.0
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_beacon"]
+albedo_color = Color(0.15, 0.9, 0.95, 1)
+emission_enabled = true
+emission = Color(0.15, 0.9, 0.95, 1)
+emission_energy_multiplier = 2.0
+
+[sub_resource type="SphereMesh" id="SphereMesh_beacon"]
+material = SubResource("StandardMaterial3D_beacon")
+radius = 0.4
+height = 0.8
+
+[node name="TestYard" type="Node3D"]
+
+[node name="Ground" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Ground"]
+shape = SubResource("BoxShape3D_ground")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Ground"]
+mesh = SubResource("BoxMesh_ground")
+
+[node name="SupplyCrate" parent="." instance=ExtResource("1_crate")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.5, 0.5, 0)
+object_id = "yard_supply_crate_01"
+tags = PackedStringArray("loot", "supply")
+
+[node name="BunkerTerminal" parent="." instance=ExtResource("2_terminal")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.5, 0.9, -1.5)
+display_name = "OmniSynergy Nexus Uplink"
+action_verb = "Access"
+inspect_message = "Nexus Uplink online. Compliance sandbox bypassed."
+is_locked = false
+object_id = "yard_nexus_terminal"
+tags = PackedStringArray("nexus", "terminal", "travel")
+
+[node name="GrapplePylonNW" type="StaticBody3D" parent="." groups=["grapple_point"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -11, 3.5, -10)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="GrapplePylonNW"]
+shape = SubResource("CylinderShape3D_pylon")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="GrapplePylonNW"]
+mesh = SubResource("CylinderMesh_pylon")
+
+[node name="Beacon" type="MeshInstance3D" parent="GrapplePylonNW"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.9, 0)
+mesh = SubResource("SphereMesh_beacon")
+
+[node name="GrapplePylonNE" type="StaticBody3D" parent="." groups=["grapple_point"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 11, 3.5, -10)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="GrapplePylonNE"]
+shape = SubResource("CylinderShape3D_pylon")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="GrapplePylonNE"]
+mesh = SubResource("CylinderMesh_pylon")
+
+[node name="Beacon" type="MeshInstance3D" parent="GrapplePylonNE"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.9, 0)
+mesh = SubResource("SphereMesh_beacon")
+
+[node name="GrapplePylonSW" type="StaticBody3D" parent="." groups=["grapple_point"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -12, 3.5, 11)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="GrapplePylonSW"]
+shape = SubResource("CylinderShape3D_pylon")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="GrapplePylonSW"]
+mesh = SubResource("CylinderMesh_pylon")
+
+[node name="Beacon" type="MeshInstance3D" parent="GrapplePylonSW"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.9, 0)
+mesh = SubResource("SphereMesh_beacon")
+
+[node name="GrapplePylonSE" type="StaticBody3D" parent="." groups=["grapple_point"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12, 3.5, 11)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="GrapplePylonSE"]
+shape = SubResource("CylinderShape3D_pylon")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="GrapplePylonSE"]
+mesh = SubResource("CylinderMesh_pylon")
+
+[node name="Beacon" type="MeshInstance3D" parent="GrapplePylonSE"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.9, 0)
+mesh = SubResource("SphereMesh_beacon")

@@ -1,6 +1,6 @@
 [gd_scene load_steps=15 format=3]
 
-[ext_resource type="Script" path="res://scripts/cat.gd" id="1_cat"]
+[ext_resource type="Script" path="res://prototypes/cat_sandbox/cat.gd" id="1_cat"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_cat"]
 radius = 0.14

@@ -1,5 +1,9 @@
 extends Node3D
 
+## Thin WorldHost that mounts mod-loaded maps or deterministic procedural sectors into WorldContainer.
+
+@onready var world_env: WorldEnvironment = $WorldEnvironment
+@onready var world_container: Node3D = $WorldContainer
 @onready var player: CharacterBody3D = $Player
 @onready var hud: CanvasLayer = $HUD
 
@@ -7,7 +11,77 @@ extends Node3D
 func _ready() -> void:
 	player.interaction_prompt_changed.connect(hud.set_prompt)
 	player.interaction_triggered.connect(_on_interaction_triggered)
+	SignalBus.sector_travel_requested.connect(_on_sector_travel_requested)
+
+	var default_map: MapDefinition = ContentRegistry.get_default_map()
+	if default_map != null:
+		_load_registered_map(default_map)
+	else:
+		SignalBus.ai_log_message.emit("[OVERRIDE] ERROR: No maps registered in ContentRegistry.")
 
 
 func _on_interaction_triggered(_target: Node, message: String) -> void:
 	hud.show_log(message)
+
+
+func _on_sector_travel_requested(map_id: String, seed_value: int, biome_id: String) -> void:
+	if map_id == "procedural":
+		_load_procedural_sector(seed_value, biome_id)
+		return
+
+	var map_def: MapDefinition = ContentRegistry.get_map(map_id)
+	if map_def != null:
+		_load_registered_map(map_def)
+	else:
+		SignalBus.ai_log_message.emit("[OVERRIDE] Unknown sector id: %s" % map_id)
+
+
+func _clear_world() -> void:
+	for child in world_container.get_children():
+		world_container.remove_child(child)
+		child.queue_free()
+
+
+func _load_registered_map(map_def: MapDefinition) -> void:
+	_clear_world()
+	if not map_def.scene_path.is_empty() and ResourceLoader.exists(map_def.scene_path):
+		var packed: PackedScene = ResourceLoader.load(map_def.scene_path)
+		if packed != null:
+			var instance := packed.instantiate()
+			world_container.add_child(instance)
+	var biome: BiomeProfile = ContentRegistry.get_biome(map_def.default_biome_id)
+	_apply_biome_atmosphere(biome)
+	player.global_position = map_def.spawn_point
+	player.velocity = Vector3.ZERO
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	SignalBus.sector_loaded.emit(map_def.display_name, map_def.map_id, map_def.default_seed, map_def.default_biome_id)
+	SignalBus.ai_log_message.emit("[OVERRIDE] Entered '%s'. Compliance monitors: offline." % map_def.display_name)
+
+
+func _load_procedural_sector(seed_value: int, biome_id: String) -> void:
+	_clear_world()
+	var biome: BiomeProfile = ContentRegistry.get_biome(biome_id)
+	var gen := SectorGenerator.new()
+	gen.name = "ProceduralSector_%d" % seed_value
+	world_container.add_child(gen)
+	var spawn_pos: Vector3 = gen.generate_sector(seed_value, biome)
+	_apply_biome_atmosphere(biome)
+	player.global_position = spawn_pos
+	player.velocity = Vector3.ZERO
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	var biome_name: String = biome.display_name if biome else biome_id
+	SignalBus.sector_loaded.emit("Sector %s" % biome_name, "procedural", seed_value, biome_id)
+	SignalBus.ai_log_message.emit("[OVERRIDE] Synthesized %s (seed %d). Enjoy the unregulated scenery." % [biome_name, seed_value])
+
+
+func _apply_biome_atmosphere(biome: BiomeProfile) -> void:
+	if biome == null or world_env == null or world_env.environment == null:
+		return
+	var env := world_env.environment
+	env.fog_light_color = biome.fog_color
+	env.fog_density = biome.fog_density
+	if env.sky and env.sky.sky_material is ProceduralSkyMaterial:
+		var sky_mat: ProceduralSkyMaterial = env.sky.sky_material
+		sky_mat.sky_top_color = biome.sky_top_color
+		sky_mat.sky_horizon_color = biome.sky_horizon_color
+		sky_mat.ground_horizon_color = biome.sky_horizon_color

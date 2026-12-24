@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="BiomeProfile" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/world/biome_profile.gd" id="1_biome"]
+
+[resource]
+script = ExtResource("1_biome")
+biome_id = "base:corp_wasteland"
+display_name = "Corporate Wasteland"
+ground_color = Color(0.36, 0.31, 0.24, 1)
+prop_color = Color(0.42, 0.35, 0.28, 1)
+accent_color = Color(0.95, 0.55, 0.12, 1)
+sky_top_color = Color(0.48, 0.42, 0.31, 1)
+sky_horizon_color = Color(0.76, 0.65, 0.48, 1)
+fog_color = Color(0.72, 0.62, 0.46, 1)
+fog_density = 0.012
+terrain_amplitude = 4.5
+noise_frequency = 0.024
+prop_count = 90
+grapple_tower_count = 6
+supply_crate_count = 4

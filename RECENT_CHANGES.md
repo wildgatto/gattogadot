@@ -1,4 +1,5 @@
 # Recent Git Commits
+- 2026-12-23 | dc944a6 | added looter shooter
 - 2026-12-01 | c86fab8 | refactor: migrate handoff workflow to skill structure
 - 2026-12-01 | 5f804c5 | refactor: add explicit Array[Vector3] typing to tree and fern anchor positions in woodland props
 - 2026-12-01 | 4bb43f9 | Auto-sync from Google Drive (2026-12-01T17:16:57-05:00)

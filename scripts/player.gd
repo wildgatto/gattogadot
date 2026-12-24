@@ -4,14 +4,20 @@ signal interaction_prompt_changed(prompt_text: String)
 signal interaction_triggered(target: Node, message: String)
 signal player_stats_changed(hp: float, max_hp: float, shield: float, max_shield: float)
 
-@export var walk_speed: float = 6.0
-@export var sprint_speed: float = 9.8
+@export var walk_speed: float = 6.2
+@export var sprint_speed: float = 10.2
 @export var mouse_sensitivity: float = 0.0025
-@export var jump_velocity: float = 5.4
-@export var dash_speed: float = 18.0
+@export var jump_velocity: float = 6.0
+@export var max_jumps: int = 2
+@export var glide_max_fall_speed: float = 2.6
+@export var dash_speed: float = 19.0
 @export var dash_duration: float = 0.16
 @export var dash_cooldown: float = 1.25
-@export var max_jumps: int = 2
+@export var grapple_range: float = 34.0
+@export var grapple_speed: float = 24.0
+@export var grapple_cooldown: float = 2.5
+@export var ordnance_cooldown: float = 8.0
+@export var repkit_cooldown: float = 12.0
 @export var weapon_controller: WeaponController
 @export var health_component: HealthComponent
 
@@ -25,6 +31,12 @@ var _dash_timer: float = 0.0
 var _dash_cd_timer: float = 0.0
 var _dash_dir: Vector3 = Vector3.ZERO
 
+var _is_grappling: bool = false
+var _grapple_target: Vector3 = Vector3.ZERO
+var _grapple_cd_timer: float = 0.0
+var _ordnance_cd_timer: float = 0.0
+var _repkit_cd_timer: float = 0.0
+
 
 func _ready() -> void:
 	add_to_group("player")
@@ -33,13 +45,14 @@ func _ready() -> void:
 		health_component.health_changed.connect(_on_vitals_changed)
 		health_component.shield_changed.connect(_on_vitals_changed)
 		_on_vitals_changed(0.0, 0.0)
+	_emit_cooldowns()
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		rotate_y(-event.relative.x * mouse_sensitivity)
 		head.rotate_x(-event.relative.y * mouse_sensitivity)
-		head.rotation.x = clamp(head.rotation.x, deg_to_rad(-80.0), deg_to_rad(80.0))
+		head.rotation.x = clampf(head.rotation.x, deg_to_rad(-80.0), deg_to_rad(80.0))
 
 	if event.is_action_pressed("ui_cancel"):
 		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
@@ -51,16 +64,49 @@ func _unhandled_input(event: InputEvent) -> void:
 		if _current_interactable.has_method("interact"):
 			var result_msg: String = _current_interactable.interact(self)
 			interaction_triggered.emit(_current_interactable, result_msg)
+			SignalBus.ai_log_message.emit(result_msg)
 			_refresh_prompt()
+
+	if event.is_action_pressed("grapple") and _grapple_cd_timer <= 0.0:
+		_try_grapple()
+
+	if event.is_action_pressed("ordnance") and _ordnance_cd_timer <= 0.0:
+		_ordnance_cd_timer = ordnance_cooldown
+		SignalBus.ai_log_message.emit("[OVERRIDE] Ordnance stub triggered. Pretend something exploded expensively.")
+
+	if event.is_action_pressed("repkit") and _repkit_cd_timer <= 0.0:
+		_repkit_cd_timer = repkit_cooldown
+		if health_component:
+			health_component.current_health = minf(health_component.max_health, health_component.current_health + health_component.max_health * 0.4)
+			_on_vitals_changed(0.0, 0.0)
+		SignalBus.ai_log_message.emit("[OVERRIDE] Repkit injected. Chassis integrity reluctantly restored.")
 
 
 func _physics_process(delta: float) -> void:
 	_dash_cd_timer = maxf(0.0, _dash_cd_timer - delta)
+	_grapple_cd_timer = maxf(0.0, _grapple_cd_timer - delta)
+	_ordnance_cd_timer = maxf(0.0, _ordnance_cd_timer - delta)
+	_repkit_cd_timer = maxf(0.0, _repkit_cd_timer - delta)
+	_emit_cooldowns()
+
+	if _is_grappling:
+		var to_target := _grapple_target - global_position
+		if to_target.length() < 2.5 or Input.is_action_just_pressed("ui_accept"):
+			_is_grappling = false
+			velocity.y = maxf(velocity.y, jump_velocity * 0.85)
+		else:
+			velocity = to_target.normalized() * grapple_speed
+		move_and_slide()
+		_check_interactable()
+		return
 
 	if is_on_floor():
 		_jumps_left = max_jumps
 	else:
 		velocity += get_gravity() * delta
+		# Glide-pack: hold Jump while falling to slow descent
+		if Input.is_action_pressed("ui_accept") and velocity.y < -glide_max_fall_speed:
+			velocity.y = move_toward(velocity.y, -glide_max_fall_speed, 22.0 * delta)
 
 	if Input.is_action_just_pressed("ui_accept") and _jumps_left > 0:
 		velocity.y = jump_velocity
@@ -73,6 +119,7 @@ func _physics_process(delta: float) -> void:
 		_dash_dir = direction if direction != Vector3.ZERO else -transform.basis.z
 		_dash_timer = dash_duration
 		_dash_cd_timer = dash_cooldown
+		SignalBus.ai_log_message.emit("[OVERRIDE] Vector dash engaged. Warranty voided.")
 
 	if _dash_timer > 0.0:
 		_dash_timer -= delta
@@ -91,6 +138,31 @@ func _physics_process(delta: float) -> void:
 	_check_interactable()
 
 
+func _try_grapple() -> void:
+	var origin := camera.global_position
+	var forward := -camera.global_transform.basis.z
+	var query := PhysicsRayQueryParameters3D.create(origin, origin + forward * grapple_range)
+	query.exclude = [get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if hit.is_empty():
+		return
+	var collider: Object = hit.get("collider")
+	if collider is Node and (collider as Node).is_in_group("grapple_point"):
+		_is_grappling = true
+		_grapple_target = hit.get("position")
+		_grapple_cd_timer = grapple_cooldown
+		SignalBus.ai_log_message.emit("[OVERRIDE] Grapple latched onto OmniSynergy pylon. Whee.")
+
+
+func _emit_cooldowns() -> void:
+	SignalBus.player_ability_cooldowns_changed.emit(
+		_dash_cd_timer, dash_cooldown,
+		_grapple_cd_timer, grapple_cooldown,
+		_ordnance_cd_timer, ordnance_cooldown,
+		_repkit_cd_timer, repkit_cooldown
+	)
+
+
 func pickup_weapon(weapon: WeaponData) -> void:
 	if weapon_controller:
 		weapon_controller.add_weapon(weapon)
@@ -104,6 +176,12 @@ func receive_damage(amount: float, element: WeaponData.Element = WeaponData.Elem
 func _on_vitals_changed(_c: float, _m: float) -> void:
 	if health_component:
 		player_stats_changed.emit(
+			health_component.current_health,
+			health_component.max_health,
+			health_component.current_shield,
+			health_component.max_shield
+		)
+		SignalBus.player_vitals_changed.emit(
 			health_component.current_health,
 			health_component.max_health,
 			health_component.current_shield,

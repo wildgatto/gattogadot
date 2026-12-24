@@ -1,7 +1,7 @@
 [gd_scene load_steps=28 format=3]
 
-[ext_resource type="Script" path="res://scripts/cat_path_scene.gd" id="1_scene"]
-[ext_resource type="PackedScene" path="res://scenes/cat.tscn" id="2_cat"]
+[ext_resource type="Script" path="res://prototypes/cat_sandbox/cat_path_scene.gd" id="1_scene"]
+[ext_resource type="PackedScene" path="res://prototypes/cat_sandbox/cat.tscn" id="2_cat"]
 [ext_resource type="Script" path="res://scripts/woodland_props.gd" id="3_props"]
 [ext_resource type="Shader" path="res://shaders/woodland_ground.gdshader" id="4_ground_shader"]
 

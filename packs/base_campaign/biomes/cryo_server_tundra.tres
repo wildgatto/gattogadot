@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="BiomeProfile" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/world/biome_profile.gd" id="1_biome"]
+
+[resource]
+script = ExtResource("1_biome")
+biome_id = "base:cryo_server_tundra"
+display_name = "Cryo Server Tundra"
+ground_color = Color(0.72, 0.8, 0.88, 1)
+prop_color = Color(0.22, 0.32, 0.44, 1)
+accent_color = Color(0.15, 0.85, 1.0, 1)
+sky_top_color = Color(0.18, 0.3, 0.48, 1)
+sky_horizon_color = Color(0.68, 0.82, 0.94, 1)
+fog_color = Color(0.62, 0.76, 0.9, 1)
+fog_density = 0.014
+terrain_amplitude = 6.5
+noise_frequency = 0.03
+prop_count = 110
+grapple_tower_count = 7
+supply_crate_count = 5
