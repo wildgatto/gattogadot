@@ -46,6 +46,7 @@ func _run_all() -> void:
 	_test_evil_ai_harvester_system()
 	_test_milestone9_terrain_landmarks_sidemissions()
 	_test_milestone10_combat_juice_and_abilities()
+	_test_milestone11_legendaries_workbench_vehicles()
 	_test_phase5a_visuals()
 	_test_phase5b_hud_and_feedback()
 	_test_phase5c_workbench_escalation_schema()
@@ -1356,3 +1357,54 @@ func _test_milestone10_combat_juice_and_abilities() -> void:
 	root.remove_child(arena)
 	arena.free()
 	print("[OK] Milestone 10: ProceduralSFX, quality toggle, PlayerAbilities, EMP, Hijack & Landmark Console verified")
+
+
+func _test_milestone11_legendaries_workbench_vehicles() -> void:
+	# 1. Verify all 50 state Legendaries load with valid perk IDs
+	var leg_script := load("res://core/loot/legendary_database.gd")
+	_assert(leg_script != null, "M11: legendary_database.gd must load")
+	var all_legs: Array = leg_script.call("get_all")
+	_assert(all_legs.size() == 50, "M11: Expected 50 state Legendaries, got %d" % all_legs.size())
+	var state_codes: Dictionary = {}
+	for entry in all_legs:
+		var d: Dictionary = entry
+		var sc := str(d.get("state_code", ""))
+		var perk := str(d.get("perk_id", ""))
+		_assert(not sc.is_empty() and not state_codes.has(sc), "M11: Duplicate or empty state_code %s" % sc)
+		state_codes[sc] = true
+		_assert(bool(leg_script.call("is_valid_perk", perk)), "M11: Invalid perk_id %s on %s" % [perk, sc])
+	_assert(str(leg_script.call("get_by_state", "MO").get("perk_id", "")) == "gravity_vortex", "M11: MO legendary must be gravity_vortex")
+	_assert(str(leg_script.call("get_by_state", "FL").get("perk_id", "")) == "chain_lightning", "M11: FL legendary must be chain_lightning")
+	_assert(str(leg_script.call("get_by_state", "HI").get("perk_id", "")) == "magma_mortar", "M11: HI legendary must be magma_mortar")
+	_assert(str(leg_script.call("get_by_state", "AK").get("perk_id", "")) == "cryo_beam", "M11: AK legendary must be cryo_beam")
+
+	# 2. Workbench mod crafting deducts resources and mutates weapon stats
+	var sm_script := load("res://core/autoloads/save_manager.gd")
+	var sm: Node = sm_script.new()
+	var wb_ui_script := load("res://core/ui/workbench_ui.gd")
+	var wb_ui: Node = wb_ui_script.new()
+	var mo_weapon: ProceduralWeaponData = leg_script.call("to_weapon_data", leg_script.call("get_by_state", "MO"))
+	var prev_alloy: int = int(sm.call("get_resource_count", "alloy"))
+	var prev_dmg: float = mo_weapon.damage
+	var crafted := bool(wb_ui.call("craft_mod", mo_weapon, "barrel", sm))
+	_assert(crafted, "M11: Barrel mod crafting should succeed with starter alloy")
+	_assert(int(sm.call("get_resource_count", "alloy")) == prev_alloy - 5, "M11: Crafting barrel must deduct 5 alloy")
+	_assert(mo_weapon.parts.has("barrel") and str((mo_weapon.parts["barrel"] as Dictionary).get("name", "")).contains("Crafted"), "M11: Crafted barrel part must be installed on weapon")
+	_assert(mo_weapon.damage != prev_dmg, "M11: Crafting barrel must recalculate/mutate weapon stats")
+	wb_ui.free()
+
+	# 3. Hover-Bike upgrade tiers persist across save/load
+	sm.set("mission_credits", 2000)
+	sm.call("add_resource", "flux", 10)
+	sm.call("add_resource", "alloy", 10)
+	_assert(bool(sm.call("upgrade_hover_bike_module", "turbo_boost", 250, "flux", 5)), "M11: Turbo boost upgrade should succeed")
+	_assert(bool(sm.call("upgrade_hover_bike_module", "jump_thrusters", 250, "alloy", 6)), "M11: Jump thrusters upgrade should succeed")
+	var saved: Dictionary = sm.call("build_save_dict")
+	var sm2: Node = sm_script.new()
+	sm2.call("apply_save_dict", saved)
+	_assert(int(sm2.call("get_hover_bike_tier", "turbo_boost")) == 1, "M11: turbo_boost tier must persist across save/load")
+	_assert(int(sm2.call("get_hover_bike_tier", "jump_thrusters")) == 1, "M11: jump_thrusters tier must persist across save/load")
+	sm.free()
+	sm2.free()
+
+	print("[OK] Milestone 11: 50 state Legendaries, Workbench mod crafting & Hover-Bike upgrade persistence verified")

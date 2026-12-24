@@ -1,0 +1,905 @@
+{
+	"schema_version": 1,
+	"weapons": [
+		{
+			"id": "leg_al",
+			"state_code": "AL",
+			"state_name": "Alabama",
+			"display_name": "Huntsville Thrust Cannon",
+			"perk_id": "homing_micro_missiles",
+			"element": "INCENDIARY",
+			"archetype": "rifle",
+			"damage": 68,
+			"fire_rate": 4.2,
+			"magazine_size": 24,
+			"crit_chance": 0.14,
+			"effective_range": 48.0,
+			"drop_sources": [
+				"landmark_side_mission",
+				"tier_8_apex_boss"
+			]
+		},
+		{
+			"id": "leg_ak",
+			"state_code": "AK",
+			"state_name": "Alaska",
+			"display_name": "Aurora Cryo-Lance",
+			"perk_id": "cryo_beam",
+			"element": "CRYO",
+			"archetype": "beam",
+			"damage": 74,
+			"fire_rate": 3.8,
+			"magazine_size": 30,
+			"crit_chance": 0.16,
+			"effective_range": 48.0,
+			"drop_sources": [
+				"landmark_side_mission",
+				"tier_8_apex_boss"
+			]
+		},
+		{
+			"id": "leg_az",
+			"state_code": "AZ",
+			"state_name": "Arizona",
+			"display_name": "Saguaro Sun-Prism",
+			"perk_id": "ricochet_prism",
+			"element": "INCENDIARY",
+			"archetype": "pistol",
+			"damage": 58,
+			"fire_rate": 5.1,
+			"magazine_size": 16,
+			"crit_chance": 0.18,
+			"effective_range": 28.0,
+			"drop_sources": [
+				"landmark_side_mission",
+				"tier_8_apex_boss"
+			]
+		},
+		{
+			"id": "leg_ar",
+			"state_code": "AR",
+			"state_name": "Arkansas",
+			"display_name": "Ozark Fault-Spitter",
+			"perk_id": "corrosive_cloud",
+			"element": "CORROSIVE",
+			"archetype": "smg",
+			"damage": 42,
+			"fire_rate": 9.5,
+			"magazine_size": 36,
+			"crit_chance": 0.2,
+			"effective_range": 28.0,
+			"drop_sources": [
+				"landmark_side_mission",
+				"tier_8_apex_boss"
+			]
+		},
+		{
+			"id": "leg_ca",
+			"state_code": "CA",
+			"state_name": "California",
+			"display_name": "Sequoia Rail-Breaker",
+			"perk_id": "overcharge_rail",
+			"element": "SHOCK",
+			"archetype": "railgun",
+			"damage": 118,
+			"fire_rate": 1.9,
+			"magazine_size": 10,
+			"crit_chance": 0.22,
+			"effective_range": 48.0,
+			"drop_sources": [
+				"landmark_side_mission",
+				"tier_8_apex_boss"
+			]
+		},
+		{
+			"id": "leg_co",
+			"state_code": "CO",
+			"state_name": "Colorado",
+			"display_name": "Front Range Micro-Pod",
+			"perk_id": "homing_micro_missiles",
+			"element": "KINETIC",
+			"archetype": "launcher",
+			"damage": 82,
+			"fire_rate": 2.6,
+			"magazine_size": 12,
+			"crit_chance": 0.24,
+			"effective_range": 28.0,
+			"drop_sources": [
+				"landmark_side_mission",
+				"tier_8_apex_boss"
+			]
+		},
+		{
+			"id": "leg_ct",
+			"state_code": "CT",
+			"state_name": "Connecticut",
+			"display_name": "Nutmeg Arc-Repeater",
+			"perk_id": "chain_lightning",
+			"element": "SHOCK",
+			"archetype": "rifle",
+			"damage": 54,
+			"fire_rate": 5.8,
+			"magazine_size": 28,
+			"crit_chance": 0.26,
+			"effective_range": 48.0,
+			"drop_sources": [
+				"landmark_side_mission",
+				"tier_8_apex_boss"
+			]
+		},
+		{
+			"id": "leg_de",
+			"state_code": "DE",
+			"state_name": "Delaware",
+			"display_name": "Bayshore Acid-Injector",
+			"perk_id": "corrosive_cloud",
+			"element": "CORROSIVE",
+			"archetype": "pistol",
+			"damage": 52,
+			"fire_rate": 5.4,
+			"magazine_size": 18,
+			"crit_chance": 0.14,
+			"effective_range": 28.0,
+			"drop_sources": [
+				"landmark_side_mission",
+				"tier_8_apex_boss"
+			]
+		},
+		{
+			"id": "leg_fl",
+			"state_code": "FL",
+			"state_name": "Florida",
+			"display_name": "Gator-Shock Shotgun",
+			"perk_id": "chain_lightning",
+			"element": "SHOCK",
+			"archetype": "shotgun",
+			"damage": 96,
+			"fire_rate": 2.1,
+			"magazine_size": 8,
+			"crit_chance": 0.16,
+			"effective_range": 28.0,
+			"drop_sources": [
+				"landmark_side_mission",
+				"tier_8_apex_boss"
+			]
+		},
+		{
+			"id": "leg_ga",
+			"state_code": "GA",
+			"state_name": "Georgia",
+			"display_name": "Peachtree Prism-Carbine",
+			"perk_id": "ricochet_prism",
+			"element": "RADIATION",
+			"archetype": "rifle",
+			"damage": 61,
+			"fire_rate": 5.2,
+			"magazine_size": 26,
+			"crit_chance": 0.18,
+			"effective_range": 48.0,
+			"drop_sources": [
+				"landmark_side_mission",
+				"tier_8_apex_boss"
+			]
+		},
+		{
+			"id": "leg_hi",
+			"state_code": "HI",
+			"state_name": "Hawaii",
+			"display_name": "Kilauea Magma Mortar",
+			"perk_id": "magma_mortar",
+			"element": "INCENDIARY",
+			"archetype": "launcher",
+			"damage": 132,
+			"fire_rate": 1.4,
+			"magazine_size": 6,
+			"crit_chance": 0.2,
+			"effective_range": 28.0,
+			"drop_sources": [
+				"landmark_side_mission",
+				"tier_8_apex_boss"
+			]
+		},
+		{
+			"id": "leg_id",
+			"state_code": "ID",
+			"state_name": "Idaho",
+			"display_name": "Craters Void-Spool",
+			"perk_id": "gravity_vortex",
+			"element": "RADIATION",
+			"archetype": "launcher",
+			"damage": 88,
+			"fire_rate": 1.8,
+			"magazine_size": 8,
+			"crit_chance": 0.22,
+			"effective_range": 28.0,
+			"drop_sources": [
+				"landmark_side_mission",
+				"tier_8_apex_boss"
+			]
+		},
+		{
+			"id": "leg_il",
+			"state_code": "IL",
+			"state_name": "Illinois",
+			"display_name": "Prairie Rail-Spires",
+			"perk_id": "overcharge_rail",
+			"element": "SHOCK",
+			"archetype": "railgun",
+			"damage": 112,
+			"fire_rate": 2.0,
+			"magazine_size": 10,
+			"crit_chance": 0.24,
+			"effective_range": 48.0,
+			"drop_sources": [
+				"landmark_side_mission",
+				"tier_8_apex_boss"
+			]
+		},
+		{
+			"id": "leg_in",
+			"state_code": "IN",
+			"state_name": "Indiana",
+			"display_name": "Speedway Swarm-Pod",
+			"perk_id": "homing_micro_missiles",
+			"element": "KINETIC",
+			"archetype": "smg",
+			"damage": 45,
+			"fire_rate": 8.8,
+			"magazine_size": 34,
+			"crit_chance": 0.26,
+			"effective_range": 28.0,
+			"drop_sources": [
+				"landmark_side_mission",
+				"tier_8_apex_boss"
+			]
+		},
+		{
+			"id": "leg_ia",
+			"state_code": "IA",
+			"state_name": "Iowa",
+			"display_name": "Driftless Frost-Beam",
+			"perk_id": "cryo_beam",
+			"element": "CRYO",
+			"archetype": "beam",
+			"damage": 69,
+			"fire_rate": 4.1,
+			"magazine_size": 28,
+			"crit_chance": 0.14,
+			"effective_range": 48.0,
+			"drop_sources": [
+				"landmark_side_mission",
+				"tier_8_apex_boss"
+			]
+		},
+		{
+			"id": "leg_ks",
+			"state_code": "KS",
+			"state_name": "Kansas",
+			"display_name": "Cyclone Singularity Coil",
+			"perk_id": "gravity_vortex",
+			"element": "SHOCK",
+			"archetype": "launcher",
+			"damage": 91,
+			"fire_rate": 1.7,
+			"magazine_size": 7,
+			"crit_chance": 0.16,
+			"effective_range": 28.0,
+			"drop_sources": [
+				"landmark_side_mission",
+				"tier_8_apex_boss"
+			]
+		},
+		{
+			"id": "leg_ky",
+			"state_code": "KY",
+			"state_name": "Kentucky",
+			"display_name": "Mammoth Spore-Scatter",
+			"perk_id": "corrosive_cloud",
+			"element": "CORROSIVE",
+			"archetype": "shotgun",
+			"damage": 84,
+			"fire_rate": 2.3,
+			"magazine_size": 10,
+			"crit_chance": 0.18,
+			"effective_range": 28.0,
+			"drop_sources": [
+				"landmark_side_mission",
+				"tier_8_apex_boss"
+			]
+		},
+		{
+			"id": "leg_la",
+			"state_code": "LA",
+			"state_name": "Louisiana",
+			"display_name": "Bayou Volt-Blaster",
+			"perk_id": "chain_lightning",
+			"element": "SHOCK",
+			"archetype": "shotgun",
+			"damage": 92,
+			"fire_rate": 2.2,
+			"magazine_size": 9,
+			"crit_chance": 0.2,
+			"effective_range": 28.0,
+			"drop_sources": [
+				"landmark_side_mission",
+				"tier_8_apex_boss"
+			]
+		},
+		{
+			"id": "leg_me",
+			"state_code": "ME",
+			"state_name": "Maine",
+			"display_name": "Acadia Rime-Emitter",
+			"perk_id": "cryo_beam",
+			"element": "CRYO",
+			"archetype": "beam",
+			"damage": 72,
+			"fire_rate": 3.9,
+			"magazine_size": 30,
+			"crit_chance": 0.22,
+			"effective_range": 48.0,
+			"drop_sources": [
+				"landmark_side_mission",
+				"tier_8_apex_boss"
+			]
+		},
+		{
+			"id": "leg_md",
+			"state_code": "MD",
+			"state_name": "Maryland",
+			"display_name": "Chesapeake Prism-SMG",
+			"perk_id": "ricochet_prism",
+			"element": "SHOCK",
+			"archetype": "smg",
+			"damage": 44,
+			"fire_rate": 9.2,
+			"magazine_size": 38,
+			"crit_chance": 0.24,
+			"effective_range": 28.0,
+			"drop_sources": [
+				"landmark_side_mission",
+				"tier_8_apex_boss"
+			]
+		},
+		{
+			"id": "leg_ma",
+			"state_code": "MA",
+			"state_name": "Massachusetts",
+			"display_name": "Harbor Overcharge-Lance",
+			"perk_id": "overcharge_rail",
+			"element": "SHOCK",
+			"archetype": "railgun",
+			"damage": 116,
+			"fire_rate": 1.95,
+			"magazine_size": 10,
+			"crit_chance": 0.26,
+			"effective_range": 48.0,
+			"drop_sources": [
+				"landmark_side_mission",
+				"tier_8_apex_boss"
+			]
+		},
+		{
+			"id": "leg_mi",
+			"state_code": "MI",
+			"state_name": "Michigan",
+			"display_name": "Superior Glacier-Ray",
+			"perk_id": "cryo_beam",
+			"element": "CRYO",
+			"archetype": "beam",
+			"damage": 76,
+			"fire_rate": 3.7,
+			"magazine_size": 32,
+			"crit_chance": 0.14,
+			"effective_range": 48.0,
+			"drop_sources": [
+				"landmark_side_mission",
+				"tier_8_apex_boss"
+			]
+		},
+		{
+			"id": "leg_mn",
+			"state_code": "MN",
+			"state_name": "Minnesota",
+			"display_name": "Northstar Frost-Vortex",
+			"perk_id": "gravity_vortex",
+			"element": "CRYO",
+			"archetype": "launcher",
+			"damage": 89,
+			"fire_rate": 1.75,
+			"magazine_size": 8,
+			"crit_chance": 0.16,
+			"effective_range": 28.0,
+			"drop_sources": [
+				"landmark_side_mission",
+				"tier_8_apex_boss"
+			]
+		},
+		{
+			"id": "leg_ms",
+			"state_code": "MS",
+			"state_name": "Mississippi",
+			"display_name": "Delta Venom-Rifle",
+			"perk_id": "corrosive_cloud",
+			"element": "CORROSIVE",
+			"archetype": "rifle",
+			"damage": 59,
+			"fire_rate": 4.9,
+			"magazine_size": 28,
+			"crit_chance": 0.18,
+			"effective_range": 48.0,
+			"drop_sources": [
+				"landmark_side_mission",
+				"tier_8_apex_boss"
+			]
+		},
+		{
+			"id": "leg_mo",
+			"state_code": "MO",
+			"state_name": "Missouri",
+			"display_name": "Gateway Wormhole Launcher",
+			"perk_id": "gravity_vortex",
+			"element": "RADIATION",
+			"archetype": "launcher",
+			"damage": 124,
+			"fire_rate": 1.35,
+			"magazine_size": 6,
+			"crit_chance": 0.2,
+			"effective_range": 28.0,
+			"drop_sources": [
+				"landmark_side_mission",
+				"tier_8_apex_boss"
+			]
+		},
+		{
+			"id": "leg_mt",
+			"state_code": "MT",
+			"state_name": "Montana",
+			"display_name": "Glacier Rail-Rifle",
+			"perk_id": "overcharge_rail",
+			"element": "CRYO",
+			"archetype": "railgun",
+			"damage": 114,
+			"fire_rate": 1.85,
+			"magazine_size": 9,
+			"crit_chance": 0.22,
+			"effective_range": 48.0,
+			"drop_sources": [
+				"landmark_side_mission",
+				"tier_8_apex_boss"
+			]
+		},
+		{
+			"id": "leg_ne",
+			"state_code": "NE",
+			"state_name": "Nebraska",
+			"display_name": "Sandhills Arc-Carbine",
+			"perk_id": "chain_lightning",
+			"element": "SHOCK",
+			"archetype": "rifle",
+			"damage": 56,
+			"fire_rate": 5.5,
+			"magazine_size": 26,
+			"crit_chance": 0.24,
+			"effective_range": 48.0,
+			"drop_sources": [
+				"landmark_side_mission",
+				"tier_8_apex_boss"
+			]
+		},
+		{
+			"id": "leg_nv",
+			"state_code": "NV",
+			"state_name": "Nevada",
+			"display_name": "Mojave Thermal-Mortar",
+			"perk_id": "magma_mortar",
+			"element": "INCENDIARY",
+			"archetype": "launcher",
+			"damage": 128,
+			"fire_rate": 1.5,
+			"magazine_size": 6,
+			"crit_chance": 0.26,
+			"effective_range": 28.0,
+			"drop_sources": [
+				"landmark_side_mission",
+				"tier_8_apex_boss"
+			]
+		},
+		{
+			"id": "leg_nh",
+			"state_code": "NH",
+			"state_name": "New Hampshire",
+			"display_name": "Granite Prism-Revolver",
+			"perk_id": "ricochet_prism",
+			"element": "KINETIC",
+			"archetype": "pistol",
+			"damage": 64,
+			"fire_rate": 4.4,
+			"magazine_size": 12,
+			"crit_chance": 0.14,
+			"effective_range": 28.0,
+			"drop_sources": [
+				"landmark_side_mission",
+				"tier_8_apex_boss"
+			]
+		},
+		{
+			"id": "leg_nj",
+			"state_code": "NJ",
+			"state_name": "New Jersey",
+			"display_name": "Pine Barrens Acid-Pod",
+			"perk_id": "corrosive_cloud",
+			"element": "CORROSIVE",
+			"archetype": "smg",
+			"damage": 46,
+			"fire_rate": 8.6,
+			"magazine_size": 34,
+			"crit_chance": 0.16,
+			"effective_range": 28.0,
+			"drop_sources": [
+				"landmark_side_mission",
+				"tier_8_apex_boss"
+			]
+		},
+		{
+			"id": "leg_nm",
+			"state_code": "NM",
+			"state_name": "New Mexico",
+			"display_name": "Mesa Solar-Mortar",
+			"perk_id": "magma_mortar",
+			"element": "RADIATION",
+			"archetype": "launcher",
+			"damage": 126,
+			"fire_rate": 1.45,
+			"magazine_size": 6,
+			"crit_chance": 0.18,
+			"effective_range": 28.0,
+			"drop_sources": [
+				"landmark_side_mission",
+				"tier_8_apex_boss"
+			]
+		},
+		{
+			"id": "leg_ny",
+			"state_code": "NY",
+			"state_name": "New York",
+			"display_name": "Empire Rail-Arbiter",
+			"perk_id": "overcharge_rail",
+			"element": "SHOCK",
+			"archetype": "railgun",
+			"damage": 122,
+			"fire_rate": 1.8,
+			"magazine_size": 10,
+			"crit_chance": 0.2,
+			"effective_range": 48.0,
+			"drop_sources": [
+				"landmark_side_mission",
+				"tier_8_apex_boss"
+			]
+		},
+		{
+			"id": "leg_nc",
+			"state_code": "NC",
+			"state_name": "North Carolina",
+			"display_name": "Outer Banks Volt-SMG",
+			"perk_id": "chain_lightning",
+			"element": "SHOCK",
+			"archetype": "smg",
+			"damage": 43,
+			"fire_rate": 9.6,
+			"magazine_size": 36,
+			"crit_chance": 0.22,
+			"effective_range": 28.0,
+			"drop_sources": [
+				"landmark_side_mission",
+				"tier_8_apex_boss"
+			]
+		},
+		{
+			"id": "leg_nd",
+			"state_code": "ND",
+			"state_name": "North Dakota",
+			"display_name": "Badlands Cryo-Repeater",
+			"perk_id": "cryo_beam",
+			"element": "CRYO",
+			"archetype": "beam",
+			"damage": 71,
+			"fire_rate": 4.0,
+			"magazine_size": 28,
+			"crit_chance": 0.24,
+			"effective_range": 48.0,
+			"drop_sources": [
+				"landmark_side_mission",
+				"tier_8_apex_boss"
+			]
+		},
+		{
+			"id": "leg_oh",
+			"state_code": "OH",
+			"state_name": "Ohio",
+			"display_name": "Buckeye Micro-Barrage",
+			"perk_id": "homing_micro_missiles",
+			"element": "INCENDIARY",
+			"archetype": "rifle",
+			"damage": 66,
+			"fire_rate": 4.3,
+			"magazine_size": 22,
+			"crit_chance": 0.26,
+			"effective_range": 48.0,
+			"drop_sources": [
+				"landmark_side_mission",
+				"tier_8_apex_boss"
+			]
+		},
+		{
+			"id": "leg_ok",
+			"state_code": "OK",
+			"state_name": "Oklahoma",
+			"display_name": "Red River Vortex-Core",
+			"perk_id": "gravity_vortex",
+			"element": "RADIATION",
+			"archetype": "launcher",
+			"damage": 94,
+			"fire_rate": 1.65,
+			"magazine_size": 7,
+			"crit_chance": 0.14,
+			"effective_range": 28.0,
+			"drop_sources": [
+				"landmark_side_mission",
+				"tier_8_apex_boss"
+			]
+		},
+		{
+			"id": "leg_or",
+			"state_code": "OR",
+			"state_name": "Oregon",
+			"display_name": "Cascade Moss-Corroder",
+			"perk_id": "corrosive_cloud",
+			"element": "CORROSIVE",
+			"archetype": "rifle",
+			"damage": 60,
+			"fire_rate": 5.0,
+			"magazine_size": 26,
+			"crit_chance": 0.16,
+			"effective_range": 48.0,
+			"drop_sources": [
+				"landmark_side_mission",
+				"tier_8_apex_boss"
+			]
+		},
+		{
+			"id": "leg_pa",
+			"state_code": "PA",
+			"state_name": "Pennsylvania",
+			"display_name": "Keystone Forge-Mortar",
+			"perk_id": "magma_mortar",
+			"element": "INCENDIARY",
+			"archetype": "launcher",
+			"damage": 120,
+			"fire_rate": 1.55,
+			"magazine_size": 7,
+			"crit_chance": 0.18,
+			"effective_range": 28.0,
+			"drop_sources": [
+				"landmark_side_mission",
+				"tier_8_apex_boss"
+			]
+		},
+		{
+			"id": "leg_ri",
+			"state_code": "RI",
+			"state_name": "Rhode Island",
+			"display_name": "Narragansett Prism-Lance",
+			"perk_id": "ricochet_prism",
+			"element": "SHOCK",
+			"archetype": "pistol",
+			"damage": 62,
+			"fire_rate": 4.6,
+			"magazine_size": 14,
+			"crit_chance": 0.2,
+			"effective_range": 28.0,
+			"drop_sources": [
+				"landmark_side_mission",
+				"tier_8_apex_boss"
+			]
+		},
+		{
+			"id": "leg_sc",
+			"state_code": "SC",
+			"state_name": "South Carolina",
+			"display_name": "Palmetto Storm-Shotgun",
+			"perk_id": "chain_lightning",
+			"element": "SHOCK",
+			"archetype": "shotgun",
+			"damage": 90,
+			"fire_rate": 2.25,
+			"magazine_size": 8,
+			"crit_chance": 0.22,
+			"effective_range": 28.0,
+			"drop_sources": [
+				"landmark_side_mission",
+				"tier_8_apex_boss"
+			]
+		},
+		{
+			"id": "leg_sd",
+			"state_code": "SD",
+			"state_name": "South Dakota",
+			"display_name": "Black Hills Rail-Spear",
+			"perk_id": "overcharge_rail",
+			"element": "KINETIC",
+			"archetype": "railgun",
+			"damage": 115,
+			"fire_rate": 1.9,
+			"magazine_size": 9,
+			"crit_chance": 0.24,
+			"effective_range": 48.0,
+			"drop_sources": [
+				"landmark_side_mission",
+				"tier_8_apex_boss"
+			]
+		},
+		{
+			"id": "leg_tn",
+			"state_code": "TN",
+			"state_name": "Tennessee",
+			"display_name": "Smoky Ridge Swarm-Carbine",
+			"perk_id": "homing_micro_missiles",
+			"element": "KINETIC",
+			"archetype": "rifle",
+			"damage": 63,
+			"fire_rate": 4.7,
+			"magazine_size": 24,
+			"crit_chance": 0.26,
+			"effective_range": 48.0,
+			"drop_sources": [
+				"landmark_side_mission",
+				"tier_8_apex_boss"
+			]
+		},
+		{
+			"id": "leg_tx",
+			"state_code": "TX",
+			"state_name": "Texas",
+			"display_name": "Lone Star Caldera-Mortar",
+			"perk_id": "magma_mortar",
+			"element": "INCENDIARY",
+			"archetype": "launcher",
+			"damage": 136,
+			"fire_rate": 1.35,
+			"magazine_size": 6,
+			"crit_chance": 0.14,
+			"effective_range": 28.0,
+			"drop_sources": [
+				"landmark_side_mission",
+				"tier_8_apex_boss"
+			]
+		},
+		{
+			"id": "leg_ut",
+			"state_code": "UT",
+			"state_name": "Utah",
+			"display_name": "Canyonland Mirror-Prism",
+			"perk_id": "ricochet_prism",
+			"element": "INCENDIARY",
+			"archetype": "rifle",
+			"damage": 65,
+			"fire_rate": 4.8,
+			"magazine_size": 24,
+			"crit_chance": 0.16,
+			"effective_range": 48.0,
+			"drop_sources": [
+				"landmark_side_mission",
+				"tier_8_apex_boss"
+			]
+		},
+		{
+			"id": "leg_vt",
+			"state_code": "VT",
+			"state_name": "Vermont",
+			"display_name": "Green Mountain Cryo-Coil",
+			"perk_id": "cryo_beam",
+			"element": "CRYO",
+			"archetype": "beam",
+			"damage": 70,
+			"fire_rate": 4.0,
+			"magazine_size": 28,
+			"crit_chance": 0.18,
+			"effective_range": 48.0,
+			"drop_sources": [
+				"landmark_side_mission",
+				"tier_8_apex_boss"
+			]
+		},
+		{
+			"id": "leg_va",
+			"state_code": "VA",
+			"state_name": "Virginia",
+			"display_name": "Shenandoah Seeker-Pod",
+			"perk_id": "homing_micro_missiles",
+			"element": "SHOCK",
+			"archetype": "smg",
+			"damage": 47,
+			"fire_rate": 8.4,
+			"magazine_size": 32,
+			"crit_chance": 0.2,
+			"effective_range": 28.0,
+			"drop_sources": [
+				"landmark_side_mission",
+				"tier_8_apex_boss"
+			]
+		},
+		{
+			"id": "leg_wa",
+			"state_code": "WA",
+			"state_name": "Washington",
+			"display_name": "Rainier Acid-Vortex",
+			"perk_id": "corrosive_cloud",
+			"element": "CORROSIVE",
+			"archetype": "shotgun",
+			"damage": 86,
+			"fire_rate": 2.2,
+			"magazine_size": 10,
+			"crit_chance": 0.22,
+			"effective_range": 28.0,
+			"drop_sources": [
+				"landmark_side_mission",
+				"tier_8_apex_boss"
+			]
+		},
+		{
+			"id": "leg_wv",
+			"state_code": "WV",
+			"state_name": "West Virginia",
+			"display_name": "Appalachia Magma-Thumper",
+			"perk_id": "magma_mortar",
+			"element": "INCENDIARY",
+			"archetype": "launcher",
+			"damage": 125,
+			"fire_rate": 1.5,
+			"magazine_size": 6,
+			"crit_chance": 0.24,
+			"effective_range": 28.0,
+			"drop_sources": [
+				"landmark_side_mission",
+				"tier_8_apex_boss"
+			]
+		},
+		{
+			"id": "leg_wi",
+			"state_code": "WI",
+			"state_name": "Wisconsin",
+			"display_name": "Badgerchain Arc-Shotgun",
+			"perk_id": "chain_lightning",
+			"element": "SHOCK",
+			"archetype": "shotgun",
+			"damage": 93,
+			"fire_rate": 2.15,
+			"magazine_size": 8,
+			"crit_chance": 0.26,
+			"effective_range": 28.0,
+			"drop_sources": [
+				"landmark_side_mission",
+				"tier_8_apex_boss"
+			]
+		},
+		{
+			"id": "leg_wy",
+			"state_code": "WY",
+			"state_name": "Wyoming",
+			"display_name": "Yellowstone Geyser-Vortex",
+			"perk_id": "gravity_vortex",
+			"element": "INCENDIARY",
+			"archetype": "launcher",
+			"damage": 130,
+			"fire_rate": 1.3,
+			"magazine_size": 6,
+			"crit_chance": 0.14,
+			"effective_range": 28.0,
+			"drop_sources": [
+				"landmark_side_mission",
+				"tier_8_apex_boss"
+			]
+		}
+	]
+}

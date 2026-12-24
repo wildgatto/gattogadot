@@ -24,6 +24,16 @@ var completed_mission_hubs: Array[String] = []
 var completed_side_mission_hubs: Array[String] = []
 var unlocked_act_perks: Array[String] = []
 var mission_credits: int = 0
+var owned_legendaries: Array[String] = []
+var equipped_legendary_id: String = ""
+var state_resources: Dictionary = {"alloy": 25, "flux": 20, "cryo_core": 10, "plasma_cell": 15}
+var crafted_weapon_mods: Dictionary = {}
+var hover_bike_upgrades: Dictionary = {
+	"turbo_boost": 0,
+	"jump_thrusters": 0,
+	"ramming_shield": 0,
+	"plasma_turret": 0,
+}
 
 
 func _ready() -> void:
@@ -64,6 +74,10 @@ func build_save_dict() -> Dictionary:
 		"escalation": {"best_wave": escalation_best_wave},
 		"world": {"discovered_hubs": discovered_hubs.duplicate()},
 		"missions": {"completed_hubs": completed_mission_hubs.duplicate(), "completed_side_hubs": completed_side_mission_hubs.duplicate(), "unlocked_act_perks": unlocked_act_perks.duplicate(), "credits": mission_credits},
+		"legendaries": {"owned": owned_legendaries.duplicate(), "equipped": equipped_legendary_id},
+		"resources": state_resources.duplicate(true),
+		"crafted_mods": crafted_weapon_mods.duplicate(true),
+		"hover_bike_upgrades": hover_bike_upgrades.duplicate(true),
 	}
 	if _mission_manager != null and _mission_manager.has_method("to_save_dict"):
 		data["missions"] = _mission_manager.call("to_save_dict")
@@ -172,6 +186,28 @@ func apply_save_dict(data: Dictionary) -> void:
 		mission_credits = maxi(0, int(md.get("credits", mission_credits)))
 		if _mission_manager != null and _mission_manager.has_method("from_save_dict"):
 			_mission_manager.call("from_save_dict", {"completed_hubs": completed_mission_hubs, "completed_side_hubs": completed_side_mission_hubs, "unlocked_act_perks": unlocked_act_perks, "credits": mission_credits})
+	var leg_v: Variant = data.get("legendaries", {})
+	if leg_v is Dictionary:
+		var ld: Dictionary = leg_v
+		var owned_v: Variant = ld.get("owned", [])
+		if owned_v is Array:
+			owned_legendaries.clear()
+			for entry in (owned_v as Array):
+				var sid := str(entry)
+				if not sid.is_empty() and not owned_legendaries.has(sid):
+					owned_legendaries.append(sid)
+		equipped_legendary_id = str(ld.get("equipped", ""))
+	var res_v: Variant = data.get("resources", {})
+	if res_v is Dictionary:
+		for rk in (res_v as Dictionary):
+			state_resources[str(rk)] = maxi(0, int((res_v as Dictionary)[rk]))
+	var cm_v: Variant = data.get("crafted_mods", {})
+	if cm_v is Dictionary:
+		crafted_weapon_mods = (cm_v as Dictionary).duplicate(true)
+	var hb_v: Variant = data.get("hover_bike_upgrades", {})
+	if hb_v is Dictionary:
+		for uk in ["turbo_boost", "jump_thrusters", "ramming_shield", "plasma_turret"]:
+			hover_bike_upgrades[uk] = clampi(int((hb_v as Dictionary).get(uk, 0)), 0, 5)
 	var st_v: Variant = data.get("skill_tree", {})
 	if _skill_tree != null and st_v is Dictionary:
 		var st: Dictionary = st_v
@@ -230,6 +266,54 @@ func discover_hub(hub_id: String) -> void:
 		return
 	if not discovered_hubs.has(hub_id):
 		discovered_hubs.append(hub_id)
+
+
+func unlock_legendary(weapon_id: String) -> void:
+	if weapon_id.is_empty():
+		return
+	if not owned_legendaries.has(weapon_id):
+		owned_legendaries.append(weapon_id)
+
+
+func get_resource_count(resource_id: String) -> int:
+	return maxi(0, int(state_resources.get(resource_id, 0)))
+
+
+func add_resource(resource_id: String, amount: int) -> void:
+	if amount <= 0:
+		return
+	state_resources[resource_id] = get_resource_count(resource_id) + amount
+
+
+func spend_resource(resource_id: String, amount: int) -> bool:
+	var cur := get_resource_count(resource_id)
+	if cur < amount:
+		return false
+	state_resources[resource_id] = cur - amount
+	return true
+
+
+func get_hover_bike_tier(module_id: String) -> int:
+	return clampi(int(hover_bike_upgrades.get(module_id, 0)), 0, 5)
+
+
+func set_hover_bike_tier(module_id: String, tier: int) -> void:
+	if hover_bike_upgrades.has(module_id):
+		hover_bike_upgrades[module_id] = clampi(tier, 0, 5)
+
+
+func upgrade_hover_bike_module(module_id: String, credit_cost: int, resource_id: String, resource_cost: int) -> bool:
+	if not hover_bike_upgrades.has(module_id):
+		return false
+	var cur_tier := get_hover_bike_tier(module_id)
+	if cur_tier >= 5:
+		return false
+	if mission_credits < credit_cost or get_resource_count(resource_id) < resource_cost:
+		return false
+	mission_credits -= credit_cost
+	state_resources[resource_id] = get_resource_count(resource_id) - resource_cost
+	hover_bike_upgrades[module_id] = cur_tier + 1
+	return true
 
 
 func _on_sector_travel_requested(_map_id: String, _seed_value: int, _biome_id: String) -> void:

@@ -45,6 +45,10 @@ var _hitmarker_label: Label = null
 var _damage_arc_label: Label = null
 var _ability_bar: HBoxContainer = null
 var _ability_labels: Dictionary = {}
+var _vehicle_bar: HBoxContainer = null
+var _vehicle_boost_lbl: Label = null
+var _vehicle_jump_lbl: Label = null
+var _vehicle_shield_lbl: Label = null
 
 @onready var _boss_backdrop: PanelContainer = get_node_or_null("%BossBackdrop") as PanelContainer
 @onready var _boss_name_label: Label = get_node_or_null("%BossNameLabel") as Label
@@ -169,6 +173,38 @@ func _build_milestone10_overlays() -> void:
 		lbl.add_theme_stylebox_override("normal", _make_panel_style(Color(0.18, 0.90, 1.0, 0.8)))
 		_ability_bar.add_child(lbl)
 		_ability_labels[d[0]] = lbl
+
+	_vehicle_bar = HBoxContainer.new()
+	_vehicle_bar.name = "VehicleHUD"
+	_vehicle_bar.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_vehicle_bar.offset_left = -180.0
+	_vehicle_bar.offset_right = 180.0
+	_vehicle_bar.offset_top = -104.0
+	_vehicle_bar.offset_bottom = -68.0
+	_vehicle_bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	_vehicle_bar.add_theme_constant_override("separation", 10)
+	_vehicle_bar.visible = false
+	add_child(_vehicle_bar)
+
+	_vehicle_boost_lbl = Label.new()
+	_vehicle_boost_lbl.add_theme_stylebox_override("normal", _make_panel_style(Color(0.18, 0.92, 1.0, 0.85)))
+	_vehicle_bar.add_child(_vehicle_boost_lbl)
+	_vehicle_jump_lbl = Label.new()
+	_vehicle_jump_lbl.add_theme_stylebox_override("normal", _make_panel_style(Color(1.0, 0.78, 0.18, 0.85)))
+	_vehicle_bar.add_child(_vehicle_jump_lbl)
+	_vehicle_shield_lbl = Label.new()
+	_vehicle_shield_lbl.add_theme_stylebox_override("normal", _make_panel_style(Color(0.45, 1.0, 0.55, 0.85)))
+	_vehicle_bar.add_child(_vehicle_shield_lbl)
+
+
+func update_vehicle_hud(mounted: bool, boost_pct: float, jump_pct: float, shield_pct: float) -> void:
+	if _vehicle_bar == null:
+		return
+	_vehicle_bar.visible = mounted
+	if mounted:
+		_vehicle_boost_lbl.text = "BOOST %d%%" % int(round(clampf(boost_pct, 0.0, 100.0)))
+		_vehicle_jump_lbl.text = "JUMP %d%%" % int(round(clampf(jump_pct, 0.0, 100.0)))
+		_vehicle_shield_lbl.text = "SHD %d%%" % int(round(clampf(shield_pct, 0.0, 100.0)))
 
 
 func show_hitmarker(is_crit: bool = false) -> void:
