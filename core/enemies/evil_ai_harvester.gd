@@ -382,7 +382,8 @@ func _update_status_label() -> void:
 	label.modulate = resource_color
 
 
-func _on_health_changed(bio: float, max_bio_now: float, shield: float, max_shield_now: float, _armor: float, _max_armor_now: float) -> void:
+func _on_health_changed(bio: float, max_bio_now: float, shield: float, max_shield_now: float, armor: float, max_armor_now: float) -> void:
+	super._on_health_changed(bio, max_bio_now, shield, max_shield_now, armor, max_armor_now)
 	_update_status_label()
 	if is_boss:
 		boss_vitals_changed.emit(display_name, bio, max_bio_now, shield, max_shield_now, resource_color)

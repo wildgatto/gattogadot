@@ -53,6 +53,13 @@ var _crosshair_label: Label = null
 var _prompt_label: Label = null
 var _keybind_strip: Label = null
 var _help_overlay: PanelContainer = null
+var _target_backdrop: PanelContainer = null
+var _target_name_label: Label = null
+var _target_faction_label: Label = null
+var _target_shield_bar: ProgressBar = null
+var _target_hp_bar: ProgressBar = null
+var _target_hp_text: Label = null
+var _target_hide_timer: float = 0.0
 
 @onready var _boss_backdrop: PanelContainer = get_node_or_null("%BossBackdrop") as PanelContainer
 @onready var _boss_name_label: Label = get_node_or_null("%BossNameLabel") as Label
@@ -125,6 +132,10 @@ func _process(delta: float) -> void:
 			_damage_arc_label.visible = _damage_arc_timer > 0.0
 			_damage_arc_label.rotation = _damage_arc_angle
 			_damage_arc_label.modulate = Color(1.0, 0.22, 0.18, clampf(_damage_arc_timer / 0.55, 0.0, 1.0))
+	if _target_hide_timer > 0.0:
+		_target_hide_timer = maxf(_target_hide_timer - delta, 0.0)
+		if _target_hide_timer <= 0.0 and _target_backdrop != null:
+			_target_backdrop.visible = false
 
 
 func _build_milestone10_overlays() -> void:
@@ -270,6 +281,57 @@ func _build_milestone10_overlays() -> void:
 	help_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	help_lbl.add_theme_font_size_override("font_size", 14)
 	_help_overlay.add_child(help_lbl)
+
+	# Top-Center Target Gauge (shows hovered/damaged hostile NPC)
+	_target_backdrop = PanelContainer.new()
+	_target_backdrop.name = "TargetGauge"
+	_target_backdrop.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_target_backdrop.offset_left = -210.0
+	_target_backdrop.offset_right = 210.0
+	_target_backdrop.offset_top = 18.0
+	_target_backdrop.offset_bottom = 94.0
+	_target_backdrop.add_theme_stylebox_override("panel", _make_panel_style(Color(1.0, 0.34, 0.24, 0.85)))
+	_target_backdrop.visible = false
+	_target_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_target_backdrop)
+
+	var tvbox := VBoxContainer.new()
+	tvbox.add_theme_constant_override("separation", 4)
+	_target_backdrop.add_child(tvbox)
+
+	var thbox := HBoxContainer.new()
+	tvbox.add_child(thbox)
+
+	_target_name_label = Label.new()
+	_target_name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_target_name_label.add_theme_font_size_override("font_size", 15)
+	_target_name_label.modulate = Color(1.0, 0.96, 0.94, 1.0)
+	thbox.add_child(_target_name_label)
+
+	_target_faction_label = Label.new()
+	_target_faction_label.add_theme_font_size_override("font_size", 12)
+	_target_faction_label.modulate = Color(1.0, 0.45, 0.35, 0.95)
+	thbox.add_child(_target_faction_label)
+
+	_target_shield_bar = ProgressBar.new()
+	_target_shield_bar.custom_minimum_size = Vector2(0, 7)
+	_target_shield_bar.show_percentage = false
+	_target_shield_bar.add_theme_stylebox_override("background", _make_bar_style(Color(0.05, 0.14, 0.22, 0.9)))
+	_target_shield_bar.add_theme_stylebox_override("fill", _make_bar_style(Color(0.14, 0.90, 1.0, 0.98)))
+	tvbox.add_child(_target_shield_bar)
+
+	_target_hp_bar = ProgressBar.new()
+	_target_hp_bar.custom_minimum_size = Vector2(0, 11)
+	_target_hp_bar.show_percentage = false
+	_target_hp_bar.add_theme_stylebox_override("background", _make_bar_style(Color(0.16, 0.05, 0.06, 0.9)))
+	_target_hp_bar.add_theme_stylebox_override("fill", _make_bar_style(Color(0.95, 0.24, 0.20, 0.98)))
+	tvbox.add_child(_target_hp_bar)
+
+	_target_hp_text = Label.new()
+	_target_hp_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_target_hp_text.add_theme_font_size_override("font_size", 11)
+	_target_hp_text.modulate = Color(0.92, 0.94, 0.98, 0.9)
+	tvbox.add_child(_target_hp_text)
 
 
 func update_vehicle_hud(mounted: bool, boost_pct: float, jump_pct: float, shield_pct: float) -> void:
@@ -436,3 +498,55 @@ func show_boss_bar(boss_name: String, hp: float, max_hp: float, shield: float = 
 func hide_boss_bar() -> void:
 	if _boss_backdrop != null:
 		_boss_backdrop.visible = false
+
+
+func show_target_gauge(target_node: Node, duration: float = 2.5) -> void:
+	if _target_backdrop == null or target_node == null or not is_instance_valid(target_node):
+		return
+	var h := target_node.get("health") as Node
+	if h == null:
+		return
+	var max_hp := float(h.get("max_bio")) if h.get("max_bio") != null else float(h.get("max_health"))
+	var hp := float(h.get("current_bio")) if h.get("current_bio") != null else float(h.get("current_health"))
+	var max_shd := float(h.get("max_shield")) if h.get("max_shield") != null else 0.0
+	var shd := float(h.get("current_shield")) if h.get("current_shield") != null else 0.0
+
+	var t_name := ""
+	if target_node.has_method("get_display_name"):
+		t_name = str(target_node.call("get_display_name"))
+	elif target_node.get("display_name") != null and not str(target_node.get("display_name")).is_empty():
+		t_name = str(target_node.get("display_name"))
+	elif target_node.get("enemy_id") != null:
+		t_name = str(target_node.get("enemy_id")).replace("_", " ").capitalize()
+	else:
+		t_name = target_node.name
+
+	var faction := str(target_node.get("faction")) if target_node.get("faction") != null else "HOSTILE"
+	_target_backdrop.visible = true
+	_target_hide_timer = duration
+	if _target_name_label != null:
+		_target_name_label.text = t_name.to_upper()
+	if _target_faction_label != null:
+		_target_faction_label.text = "[%s]" % faction.to_upper()
+		_target_faction_label.modulate = Color(0.18, 0.92, 1.0) if faction == "ALLY" else Color(1.0, 0.36, 0.26)
+	if _target_shield_bar != null:
+		_target_shield_bar.visible = max_shd > 0.0
+		_target_shield_bar.max_value = maxf(max_shd, 1.0)
+		_target_shield_bar.value = clampf(shd, 0.0, _target_shield_bar.max_value)
+	if _target_hp_bar != null:
+		_target_hp_bar.max_value = maxf(max_hp, 1.0)
+		_target_hp_bar.value = clampf(hp, 0.0, _target_hp_bar.max_value)
+		var ratio := clampf(hp / maxf(max_hp, 1.0), 0.0, 1.0)
+		var fill_col := Color(1.0, 0.16, 0.14) if ratio < 0.35 else (Color(1.0, 0.62, 0.14) if ratio < 0.7 else Color(0.95, 0.24, 0.20))
+		_target_hp_bar.add_theme_stylebox_override("fill", _make_bar_style(fill_col))
+	if _target_hp_text != null:
+		if max_shd > 0.0:
+			_target_hp_text.text = "SHD %d/%d  |  HP %d/%d" % [int(ceil(shd)), int(ceil(max_shd)), int(ceil(hp)), int(ceil(max_hp))]
+		else:
+			_target_hp_text.text = "HP %d / %d" % [int(ceil(hp)), int(ceil(max_hp))]
+
+
+func hide_target_gauge() -> void:
+	_target_hide_timer = 0.0
+	if _target_backdrop != null:
+		_target_backdrop.visible = false

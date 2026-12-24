@@ -208,8 +208,11 @@ func _apply_hitscan_damage(target: Node, weapon: ProceduralWeaponData, is_crit: 
 		if node.has_method("receive_hit"):
 			node.call("receive_hit", amount, weapon.element, is_crit, hit_pos)
 			var hud_node := get_tree().get_first_node_in_group("combat_hud")
-			if hud_node != null and hud_node.has_method("show_hitmarker"):
-				hud_node.call("show_hitmarker", is_crit)
+			if hud_node != null:
+				if hud_node.has_method("show_hitmarker"):
+					hud_node.call("show_hitmarker", is_crit)
+				if hud_node.has_method("show_target_gauge"):
+					hud_node.call("show_target_gauge", node)
 			return
 		node = node.get_parent()
 

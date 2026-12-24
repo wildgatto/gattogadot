@@ -48,6 +48,7 @@ var _strafe_dir: float = 1.0
 var _strafe_switch_timer: float = 2.5
 var _telegraph_timer: float = 0.0
 var _muzzle_light: OmniLight3D = null
+var _health_bar_3d: EnemyHealthBar3D = null
 var _taunt_label: Label3D = null
 var _taunt_timer: float = 0.0
 var _taunt_fade_timer: float = 0.0
@@ -139,7 +140,14 @@ func _build_body() -> void:
 	label.name = "StatusLabel"
 	label.position = Vector3(0.0, body_height + 0.6, 0.0)
 	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.visible = false
 	add_child(label)
+
+	_health_bar_3d = EnemyHealthBar3D.new()
+	_health_bar_3d.name = "EnemyHealthBar3D"
+	_health_bar_3d.position = Vector3(0.0, body_height + 0.58, 0.0)
+	add_child(_health_bar_3d)
+	_health_bar_3d.configure(get_display_name(), body_color)
 
 	_taunt_label = Label3D.new()
 	_taunt_label.name = "TauntLabel"
@@ -162,6 +170,16 @@ func _build_health() -> void:
 	health.health_changed.connect(_on_health_changed)
 	health.died.connect(_on_died)
 	add_child(health)
+	if _health_bar_3d != null:
+		_health_bar_3d.configure(get_display_name(), body_color)
+		_health_bar_3d.update_vitals(health.current_bio, health.max_bio, health.current_shield, health.max_shield)
+
+
+func get_display_name() -> String:
+	var dn: Variant = get("display_name")
+	if dn != null and not str(dn).is_empty():
+		return str(dn)
+	return enemy_id.replace("_", " ").capitalize()
 
 
 func _physics_process(delta: float) -> void:
@@ -411,6 +429,8 @@ func _damage_number(hit_pos: Vector3, amount: float, element: int = 0, is_crit: 
 
 
 func _on_health_changed(_bio: float, max_bio_now: float, _shield: float, max_shield_now: float, _armor: float, max_armor_now: float) -> void:
+	if _health_bar_3d != null:
+		_health_bar_3d.update_vitals(health.current_bio, max_bio_now, health.current_shield, max_shield_now)
 	var label := get_node_or_null("StatusLabel") as Label3D
 	if label == null:
 		return
@@ -425,7 +445,8 @@ func _on_died(_owner: Node, _killer: Node) -> void:
 	if _dead:
 		return
 	_dead = true
-	_spawn_death_burst()
+	var boss_flag := bool(get("is_boss")) if get("is_boss") != null else false
+	ShatterExplosionFX.spawn(self, global_position + Vector3(0.0, body_height * 0.5, 0.0), body_color, boss_flag, body_radius)
 	_spawn_loot_drop()
 	var sm := get_node_or_null("/root/SaveManager")
 	if sm != null:
@@ -486,5 +507,12 @@ func _spawn_loot_drop() -> void:
 	if pickup == null:
 		return
 	pickup.weapon = ProceduralWeaponGenerator.generate()
-	pickup.global_position = global_position + Vector3(0.0, 0.05, 0.0)
+	var start_pos := global_position + Vector3(0.0, body_height * 0.55, 0.0)
+	var land_pos := global_position + Vector3(randf_range(-1.4, 1.4), 0.05, randf_range(-1.4, 1.4))
+	pickup.global_position = start_pos
 	parent.call_deferred("add_child", pickup)
+	var tw := parent.create_tween()
+	tw.tween_property(pickup, "global_position:x", land_pos.x, 0.45)
+	tw.parallel().tween_property(pickup, "global_position:z", land_pos.z, 0.45)
+	tw.parallel().tween_property(pickup, "global_position:y", start_pos.y + 1.2, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(pickup, "global_position:y", land_pos.y, 0.23).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)

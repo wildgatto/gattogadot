@@ -25,6 +25,7 @@ var _hover_speed_ratio: float = 0.0
 
 
 func _ready() -> void:
+	add_to_group("procedural_sfx")
 	initialize()
 
 
@@ -115,6 +116,14 @@ func play_ability_cast(ability_id: String = "emp") -> void:
 			_play_tone(740.0, 1480.0, 0.22, 0.26, 0.04, 0.0)
 		_:
 			_play_tone(440.0, 880.0, 0.20, 0.26, 0.10, 0.1)
+
+
+func play_explosion(is_boss: bool = false) -> void:
+	if is_boss:
+		_play_tone(150.0, 32.0, 0.34, 0.44, 0.72, 0.35)
+		_play_tone(420.0, 58.0, 0.22, 0.26, 0.55, 0.15)
+	else:
+		_play_tone(210.0, 42.0, 0.28, 0.38, 0.68, 0.25)
 
 
 func set_hover_bike_hum(active: bool, speed_ratio: float = 0.0) -> void:
