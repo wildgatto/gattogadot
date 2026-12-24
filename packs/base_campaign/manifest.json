@@ -26,5 +26,12 @@
       "spawn_y": 1.2,
       "spawn_z": 5.0
     }
+  ],
+  "loot_tables": [
+    {
+      "id": "base:weapon_parts",
+      "resource_path": "res://packs/base_campaign/loot/weapon_parts.json",
+      "description": "5-slot procedural weapon parts table (receiver/barrel/magazine/grip/optic) plus corp manufacturer quirks."
+    }
   ]
 }

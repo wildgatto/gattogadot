@@ -1,0 +1,86 @@
+{
+  "id": "base:weapon_parts",
+  "version": 1,
+  "description": "OmniSynergy Breach procedural weapon parts table: 5 generation slots and 3 corp manufacturer quirks.",
+  "rarity_names": ["Common", "Uncommon", "Rare", "Epic", "Legendary"],
+  "slots": [
+    {
+      "id": "receiver",
+      "display_name": "Receiver",
+      "parts": [
+        {"id": "receiver_scrapframe", "name": "Scrapframe Receiver", "manufacturer": "OmniSynergy Compliance Division", "rarity": 0, "stats": {"damage": 0.0, "fire_rate": 0.0, "magazine_size": 0, "reload_time": 0.0, "crit_chance": 0.0, "effective_range": 0.0}},
+        {"id": "receiver_kessler_std", "name": "Kessler Std-Bolt Receiver", "manufacturer": "Kessler Dynamics", "rarity": 1, "stats": {"damage": 4.0, "fire_rate": 0.5, "magazine_size": 4, "reload_time": -0.1, "crit_chance": 0.0, "effective_range": 2.0}},
+        {"id": "receiver_helix_neuro", "name": "Helix Neurolinked Receiver", "manufacturer": "Helix Cybernetics", "rarity": 2, "stats": {"damage": 6.0, "fire_rate": 1.0, "magazine_size": 2, "reload_time": -0.2, "crit_chance": 0.02, "effective_range": 4.0}},
+        {"id": "receiver_omni_exec", "name": "OmniSynergy Executive Frame", "manufacturer": "OmniSynergy Compliance Division", "rarity": 3, "stats": {"damage": 12.0, "fire_rate": 1.5, "magazine_size": 6, "reload_time": -0.3, "crit_chance": 0.03, "effective_range": 6.0}},
+        {"id": "receiver_voidsovereign", "name": "Sovereign-Null Prototype Frame", "manufacturer": "Kessler Dynamics", "rarity": 4, "stats": {"damage": 20.0, "fire_rate": 2.5, "magazine_size": 10, "reload_time": -0.5, "crit_chance": 0.05, "effective_range": 10.0}}
+      ]
+    },
+    {
+      "id": "barrel",
+      "display_name": "Barrel",
+      "parts": [
+        {"id": "barrel_rusty_tube", "name": "Rusty Tube Barrel", "manufacturer": "OmniSynergy Compliance Division", "rarity": 0, "stats": {"damage": 0.0, "fire_rate": 0.0, "magazine_size": 0, "reload_time": 0.0, "crit_chance": 0.0, "effective_range": 0.0}},
+        {"id": "barrel_kessler_polished", "name": "Kessler Polished Bore", "manufacturer": "Kessler Dynamics", "rarity": 1, "stats": {"damage": 3.0, "fire_rate": 0.0, "magazine_size": 0, "reload_time": 0.0, "crit_chance": 0.0, "effective_range": 6.0}},
+        {"id": "barrel_helix_plasma", "name": "Helix Plasma Coil Array", "manufacturer": "Helix Cybernetics", "rarity": 2, "stats": {"damage": 7.0, "fire_rate": -0.5, "magazine_size": -2, "reload_time": 0.1, "crit_chance": 0.0, "effective_range": 8.0}},
+        {"id": "barrel_omni_debt", "name": "OmniSynergy Amortized Accelerator", "manufacturer": "OmniSynergy Compliance Division", "rarity": 3, "stats": {"damage": 10.0, "fire_rate": 1.0, "magazine_size": 0, "reload_time": 0.0, "crit_chance": 0.02, "effective_range": 12.0}},
+        {"id": "barrel_event_horizon", "name": "Event-Horizon Laminator", "manufacturer": "Kessler Dynamics", "rarity": 4, "stats": {"damage": 16.0, "fire_rate": 1.5, "magazine_size": 4, "reload_time": -0.2, "crit_chance": 0.04, "effective_range": 20.0}}
+      ]
+    },
+    {
+      "id": "magazine",
+      "display_name": "Magazine",
+      "parts": [
+        {"id": "magazine_cell_scrap", "name": "Salvaged Cell Magazine", "manufacturer": "OmniSynergy Compliance Division", "rarity": 0, "stats": {"damage": 0.0, "fire_rate": 0.0, "magazine_size": 0, "reload_time": 0.0, "crit_chance": 0.0, "effective_range": 0.0}},
+        {"id": "magazine_kessler_drum", "name": "Kessler Extended Drum", "manufacturer": "Kessler Dynamics", "rarity": 1, "stats": {"damage": 0.0, "fire_rate": 0.0, "magazine_size": 12, "reload_time": 0.3, "crit_chance": 0.0, "effective_range": 0.0}},
+        {"id": "magazine_helix_siphon", "name": "Helix Siphon Feed", "manufacturer": "Helix Cybernetics", "rarity": 2, "stats": {"damage": 0.0, "fire_rate": 0.5, "magazine_size": 8, "reload_time": -0.4, "crit_chance": 0.0, "effective_range": 0.0}},
+        {"id": "magazine_omni_invoice", "name": "OmniSynergy Invoice Clip", "manufacturer": "OmniSynergy Compliance Division", "rarity": 3, "stats": {"damage": 2.0, "fire_rate": 1.0, "magazine_size": 16, "reload_time": -0.2, "crit_chance": 0.0, "effective_range": 0.0}},
+        {"id": "magazine_null_reactor", "name": "Sovereign-Null Micro-Reactor", "manufacturer": "Kessler Dynamics", "rarity": 4, "stats": {"damage": 4.0, "fire_rate": 2.0, "magazine_size": 24, "reload_time": -0.6, "crit_chance": 0.01, "effective_range": 0.0}}
+      ]
+    },
+    {
+      "id": "grip",
+      "display_name": "Grip",
+      "parts": [
+        {"id": "grip_wire_tape", "name": "Wire-Tape Grip", "manufacturer": "OmniSynergy Compliance Division", "rarity": 0, "stats": {"damage": 0.0, "fire_rate": 0.0, "magazine_size": 0, "reload_time": 0.0, "crit_chance": 0.0, "effective_range": 0.0}},
+        {"id": "grip_kessler_gyro", "name": "Kessler Gyrostabilizer Grip", "manufacturer": "Kessler Dynamics", "rarity": 1, "stats": {"damage": 0.0, "fire_rate": 0.5, "magazine_size": 0, "reload_time": -0.2, "crit_chance": 0.01, "effective_range": 2.0}},
+        {"id": "grip_helix_synapse", "name": "Helix Synapse-Lock Grip", "manufacturer": "Helix Cybernetics", "rarity": 2, "stats": {"damage": 2.0, "fire_rate": 1.0, "magazine_size": 0, "reload_time": -0.3, "crit_chance": 0.02, "effective_range": 2.0}},
+        {"id": "grip_omni_severance", "name": "OmniSynergy Severance Grip", "manufacturer": "OmniSynergy Compliance Division", "rarity": 3, "stats": {"damage": 5.0, "fire_rate": 1.5, "magazine_size": 2, "reload_time": -0.4, "crit_chance": 0.03, "effective_range": 4.0}},
+        {"id": "grip_ghost_lattice", "name": "Ghost-Lattice Neural Grip", "manufacturer": "Helix Cybernetics", "rarity": 4, "stats": {"damage": 8.0, "fire_rate": 2.0, "magazine_size": 4, "reload_time": -0.5, "crit_chance": 0.05, "effective_range": 6.0}}
+      ]
+    },
+    {
+      "id": "optic",
+      "display_name": "Optic",
+      "parts": [
+        {"id": "optic_cracked_lens", "name": "Cracked Lens Scope", "manufacturer": "OmniSynergy Compliance Division", "rarity": 0, "stats": {"damage": 0.0, "fire_rate": 0.0, "magazine_size": 0, "reload_time": 0.0, "crit_chance": 0.0, "effective_range": 2.0}},
+        {"id": "optic_kessler_rangefinder", "name": "Kessler Ballistic Rangefinder", "manufacturer": "Kessler Dynamics", "rarity": 1, "stats": {"damage": 0.0, "fire_rate": 0.0, "magazine_size": 0, "reload_time": 0.0, "crit_chance": 0.02, "effective_range": 8.0}},
+        {"id": "optic_helix_threatlens", "name": "Helix Threatlens Overlay", "manufacturer": "Helix Cybernetics", "rarity": 2, "stats": {"damage": 1.0, "fire_rate": 0.0, "magazine_size": 0, "reload_time": 0.0, "crit_chance": 0.04, "effective_range": 10.0}},
+        {"id": "optic_omni_audit", "name": "OmniSynergy Compliance Audit-Scope", "manufacturer": "OmniSynergy Compliance Division", "rarity": 3, "stats": {"damage": 3.0, "fire_rate": 0.0, "magazine_size": 0, "reload_time": 0.0, "crit_chance": 0.05, "effective_range": 16.0}},
+        {"id": "optic_singularity_reticule", "name": "Singularity Reticle", "manufacturer": "Kessler Dynamics", "rarity": 4, "stats": {"damage": 6.0, "fire_rate": 0.5, "magazine_size": 0, "reload_time": 0.0, "crit_chance": 0.08, "effective_range": 24.0}}
+      ]
+    }
+  ],
+  "corp_quirks": [
+    {
+      "id": "quirk_compliance_ledger",
+      "name": "Compliance Ledger",
+      "manufacturer": "OmniSynergy Compliance Division",
+      "description": "Every discharge is logged as corporate debt: heavier hitting shots billed at a slower fire rate.",
+      "effects": {"damage_mult": 1.25, "fire_rate_mult": 0.85}
+    },
+    {
+      "id": "quirk_overclock_sleeve",
+      "name": "Overclock Sleeve",
+      "manufacturer": "Kessler Dynamics",
+      "description": "Unlicensed overclock firmware vents heat as extra rounds per second, at the cost of raw impact.",
+      "effects": {"damage_mult": 0.9, "fire_rate_mult": 1.3}
+    },
+    {
+      "id": "quirk_neuro_siphon",
+      "name": "Neuro-Siphon Bleed",
+      "manufacturer": "Helix Cybernetics",
+      "description": "Kills siphon synthetic neurons into the mag, fattening magazines and sharpening critical recall.",
+      "effects": {"magazine_size_mult": 1.2, "crit_chance_add": 0.05}
+    }
+  ]
+}

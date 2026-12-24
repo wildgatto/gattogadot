@@ -108,3 +108,21 @@ func _load_manifest_file(manifest_path: String, _pack_root: String) -> void:
 	# Optional default map override
 	if manifest.has("default_map_id") and not str(manifest.get("default_map_id", "")).is_empty():
 		ContentRegistry.default_map_id = str(manifest.get("default_map_id"))
+
+	# Load Loot Tables (Milestone 2, T02 — e.g. base:weapon_parts)
+	var loot_entries: Array = manifest.get("loot_tables", [])
+	for entry in loot_entries:
+		if entry is Dictionary:
+			var table_id: String = str(entry.get("id", ""))
+			var table_path: String = str(entry.get("resource_path", ""))
+			if table_id.is_empty() or table_path.is_empty():
+				continue
+			if not FileAccess.file_exists(table_path):
+				push_warning("ModLoader: loot table path missing for '%s': %s" % [table_id, table_path])
+				continue
+			var table_json := JSON.new()
+			if table_json.parse(FileAccess.get_file_as_string(table_path)) != OK:
+				push_error("ModLoader: JSON parse error in loot table %s: %s" % [table_path, table_json.get_error_message()])
+				continue
+			if table_json.data is Dictionary:
+				ContentRegistry.register_loot_table(table_id, table_json.data)

@@ -22,6 +22,7 @@ var _killer: Node = null
 
 ## Simple status effects (DoT / Slow)
 var _dot_timer: float = 0.0
+var _dot_tick_timer: float = 0.0
 var _dot_damage: float = 0.0
 var _dot_element: DamageTypes.Element = DamageTypes.Element.KINETIC
 
@@ -35,9 +36,13 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if _dot_timer > 0.0:
 		_dot_timer -= delta
-		if _dot_timer <= 0.0:
-			apply_damage(_dot_damage, _dot_element, _owner) # self-damage for DoT is tricky, let's just use a simple timer
-			_dot_timer = 0.0
+		_dot_tick_timer -= delta
+		if _dot_tick_timer <= 0.0:
+			apply_damage(_dot_damage, _dot_element, _owner)
+			_dot_tick_timer = 1.0 
+			if _dot_timer <= 0.0:
+				_dot_timer = 0.0
+				_dot_tick_timer = 0.0
 
 func apply_damage(amount: float, element: DamageTypes.Element, source: Node) -> void:
 	if current_bio <= 0.0 and current_shield <= 0.0 and current_armor <= 0.0:
@@ -55,7 +60,7 @@ func apply_damage(amount: float, element: DamageTypes.Element, source: Node) -> 
 			_emit_vitals()
 			return
 		else:
-			amount -= (current_shield / shield_mult) # This is a simplification
+			amount -= (current_shield / shield_mult)
 			current_shield = 0.0
 			_emit_shield_changed()
 
@@ -74,7 +79,8 @@ func apply_damage(amount: float, element: DamageTypes.Element, source: Node) -> 
 			_emit_armor_changed()
 
 	# 3. Bio last
-	current_bio -= amount
+	var bio_mult = DamageTypes.get_multiplier(element, "BIO")
+	current_bio -= (amount * bio_mult)
 	current_bio = maxf(0.0, current_bio)
 	_emit_vitals()
 
@@ -101,6 +107,8 @@ func _emit_armor_changed() -> void:
 
 ## Applies a Damage-over-Time effect
 func apply_dot(amount: float, element: DamageTypes.Element, duration: float) -> void:
-	_dot_damage = amount
+	var ticks = maxf(1.0, floor(duration))
+	_dot_damage = amount / ticks
 	_dot_element = element
 	_dot_timer = duration
+	_dot_tick_timer = 1.0

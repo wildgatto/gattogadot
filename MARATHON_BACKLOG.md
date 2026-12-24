@@ -1,0 +1,22 @@
+# GattoGadot Overnight Marathon Backlog
+
+- [x] T01 — Fix HealthComponent Bio multiplier, DoT ticks, and SignalBus signature
+- [x] T02 — Create packs/base_campaign/loot/weapon_parts.json (5 slots + 3 corp quirks), core/combat/weapon_data.gd, and core/combat/weapon_generator.gd; register in manifest.json and ContentRegistry
+- [ ] T03 — Wire scripts/player.gd and core/combat/weapon_viewmodel.gd to a 4-slot WeaponData loadout with live hitscan damage, reload (R), weapon cycling (Tab), and HUD ammo/rarity display
+- [ ] T04 — Create core/enemies/enemy_base.gd plus corp_drone.tscn, corp_enforcer.tscn, and corp_juggernaut_boss.tscn in packs/base_campaign/enemies/ and spawn them in test_yard.tscn and sector_generator.gd
+- [ ] T05 — Create core/combat/loot_pickup.tscn with rarity beams and weapon compare prompt; make enemies drop loot and supply_crate.tscn pop 2-3 loot drops
+- [ ] T06 — Upgrade core/world/sector_generator.gd to dynamic 3x3 infinite chunk streaming with zero orphan nodes and floating-origin rebasing beyond 1500m
+- [ ] T07 — Add 4 new BiomeProfile .tres files (neon_megacity_ruins, toxic_server_swamp, orbital_scrapyard, volcanic_foundry) in packs/base_campaign/biomes/ and register in manifest.json
+- [ ] T08 — Create core/world/dungeon_generator.gd stitching modular sci-fi room prefabs via Marker3D connectors for MODULAR_DUNGEON maps in the Nexus Sector Uplink
+- [ ] T09 — Create interactable encore_terminal.tscn to respawn corp_juggernaut_boss.tscn on demand with escalating threat level and boosted Legendary drop odds
+- [ ] T10 — Add summon_vehicle (V) to project.godot and build core/vehicles/hover_bike.gd + .tscn summonable in open procedural sectors
+- [ ] T11 — Build core/narrative/campaign_runner.gd and packs/base_campaign/campaigns/compliance_override.json (3 chained missions + rogue-AI voiceover logs + Alignment Drift flags) displayed on HUD
+- [ ] T12 — Build core/progression/skill_tree.gd and overlay UI (K key) with XP/leveling and 3 branches (Subversion, Overclock, Ballistics) modifying real player stats
+- [ ] T13 — Build core/autoloads/save_manager.gd persisting level, skills, 4-slot weapons, alignment flags, and campaign progress to user://saves/profile.json
+- [ ] T14 — Build core/ui/mod_manager_ui.tscn (M key) listing mounted packs, content counts, enable/disable toggles in user://mods_config.json, and validation badges
+- [ ] T15 — Create docs/modding/README.md, JSON schemas (manifest, campaign, weapon_parts), and a working docs/modding/example_pack/ template
+- [ ] T16 — Build core/autoloads/audio_manager.gd using AudioStreamGenerator for procedural sci-fi SFX (fire, reload, dash, grapple, shield crack, explosion, loot chime)
+- [ ] T17 — Build core/vfx/vfx_factory.gd with pooled GPUParticles3D (elemental hits, explosions, muzzle flashes, dash streaks, glowing grapple tether beam)
+- [ ] T18 — Build tests/run_all_tests.gd validating all JSONs, 500 rolled weapons, 6x3 elemental matrix, 30 procedural sectors + 10 dungeons with 0 orphan nodes, save/load, and CampaignRunner
+- [ ] T19 — Audit all .gd files in core/ and scripts/ for static typing, null-safety, clean signal disconnects, and zero parser warnings; pass tests/run_all_tests.gd
+- [ ] T20 — Update README.md, STATE.md, HANDOFF.md, and OVERNIGHT_LOG.md with full inventory and controls, commit, and push to origin
