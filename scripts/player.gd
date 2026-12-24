@@ -375,8 +375,10 @@ func pickup_weapon(weapon: WeaponData) -> void:
 
 func receive_damage(amount: float, element: WeaponData.Element = WeaponData.Element.KINETIC) -> void:
 	if health_component:
-		# WeaponData.Element and DamageTypes.Element share ordering for KINETIC..CRYO.
-		health_component.apply_damage(amount, int(element) as DamageTypes.Element, self)
+		# The player's $HealthComponent is the legacy scripts/health_component.gd
+		# (4-arg apply_damage, WeaponData.Element enum); RADIATION has no legacy
+		# counterpart, so clamp to the representable range.
+		health_component.apply_damage(amount, clampi(int(element), 0, 4) as WeaponData.Element, false, Vector3.ZERO)
 
 
 func _on_vitals_changed(_c: float, _m: float) -> void:
