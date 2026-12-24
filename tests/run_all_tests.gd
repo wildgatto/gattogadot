@@ -45,6 +45,7 @@ func _run_all() -> void:
 	_test_phase4e_singularity_audit()
 	_test_phase5a_visuals()
 	_test_phase5b_hud_and_feedback()
+	_test_phase5c_workbench_escalation_schema()
 
 
 func _collect_json_files(dir_path: String, out: Array[String]) -> void:
@@ -627,3 +628,67 @@ func _test_phase5b_hud_and_feedback() -> void:
 	vm.free()
 
 	print("[OK] Phase 5B: damage numbers, minimap blips, CombatHUD, and weapon viewmodel verified")
+
+
+func _test_phase5c_workbench_escalation_schema() -> void:
+	# WeaponWorkbench salvage, swap & stat recalculation
+	var wb_script: GDScript = load("res://core/combat/weapon_workbench.gd")
+	var wb: Node = wb_script.new()
+	var w_donor := ProceduralWeaponGenerator.generate()
+	var w_target := ProceduralWeaponGenerator.generate()
+	var extracted: Array = wb.call("salvage_weapon", w_donor)
+	_assert(extracted.size() == 5, "Salvaging a weapon should yield 5 procedural parts")
+	_assert(int(wb.call("get_total_part_count")) == 5, "Workbench should store 5 salvaged parts")
+	var swapped: bool = bool(wb.call("swap_part", w_target, "barrel", 0))
+	_assert(swapped, "Swapping salvaged barrel onto target weapon should succeed")
+
+	# EscalationArena wave scaling, modifiers & high score
+	var esc_script: GDScript = load("res://core/modes/escalation_arena.gd")
+	var esc: Node = esc_script.new()
+	esc.call("start_run", "neon_docks")
+	_assert(int(esc.get("current_wave")) == 1, "EscalationArena should start on wave 1")
+	esc.call("mark_wave_cleared")
+	esc.call("advance_wave") # wave 2
+	esc.call("advance_wave") # wave 3 -> modifier unlocked
+	var mods: Array = esc.get("active_modifiers")
+	_assert(mods.size() >= 1, "EscalationArena should activate a corporate modifier at wave 3")
+	esc.call("mark_wave_cleared")
+	_assert(int(esc.get("best_wave")) == 3, "EscalationArena best_wave should update to 3")
+
+	# SaveManager persistence of salvaged parts & escalation best_wave
+	var sm_script: GDScript = load("res://core/autoloads/save_manager.gd")
+	var sm: Node = sm_script.new()
+	sm.set("_workbench", wb)
+	sm.set("_escalation_arena", esc)
+	var snap: Dictionary = sm.call("build_save_dict")
+	_assert(snap.has("workbench") and snap.has("escalation"), "SaveManager snapshot should include workbench and escalation")
+	esc.set("best_wave", 0)
+	sm.call("apply_save_dict", snap)
+	_assert(int(sm.get("escalation_best_wave")) == 3, "SaveManager should restore escalation_best_wave")
+	sm.free()
+	wb.free()
+	esc.free()
+
+	# campaign.schema.json validation check for M3 & M4 fields
+	var sf := FileAccess.open("res://docs/modding/schemas/campaign.schema.json", FileAccess.READ)
+	_assert(sf != null, "campaign.schema.json should be readable")
+	if sf != null:
+		var raw := sf.get_as_text()
+		for key in [
+			"hold_zone", "time_limit_sec", "choice_branch", "alignment_flag",
+			"elemental_kill", "encore_clear", "enemy_subverted",
+			"convoy_intercepted", "boss_defeated", "relay_chain",
+			"required_alignment", "alignment_variant",
+		]:
+			_assert(raw.contains(key), "campaign.schema.json missing key: %s" % key)
+
+	# Validate all built-in campaigns parse cleanly
+	var campaign_files: Array[String] = []
+	_collect_json_files("res://packs/base_campaign/campaigns", campaign_files)
+	_assert(campaign_files.size() >= 8, "Expected >= 8 built-in campaigns, got %d" % campaign_files.size())
+	for cpath in campaign_files:
+		var cf := FileAccess.open(cpath, FileAccess.READ)
+		var parsed: Variant = JSON.parse_string(cf.get_as_text()) if cf else null
+		_assert(parsed is Dictionary and (parsed as Dictionary).has("id") and (parsed as Dictionary).has("missions"), "Invalid campaign JSON: %s" % cpath)
+
+	print("[OK] Phase 5C: WeaponWorkbench, EscalationArena, SaveManager sync, and campaign schema verified")

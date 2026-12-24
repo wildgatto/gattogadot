@@ -72,3 +72,10 @@
 - Added `core/ui/combat_hud.gd` / `.tscn` with TacticalMinimap, `AI-UNIT // ROGUE` HP/Shield bars + shield-break flash, 4-slot elemental loadout strip, and mission + `OMNI` stock ticker.
 - Upgraded `core/combat/weapon_viewmodel.gd` fallback to use `StylizedMeshFactory.build_weapon_viewmodel(element_color)`.
 - Headless QA: 190 passed, 0 failed.
+
+## Milestone 5 — Phase 5C (Workbench, Escalation Mode & Schema Sync)
+- Added `core/combat/weapon_workbench.gd` and `core/ui/workbench_ui.gd` / `.tscn` (`B` hotkey) supporting weapon salvaging into 5 procedural parts (`receiver`, `barrel`, `magazine`, `scope`, `core`), part swapping, and dynamic stat/element/rarity recalculation.
+- Added `core/modes/escalation_arena.gd` endless wave-based corporate escalation mode with scaling enemy count/HP, rotating modifiers every 3 waves, loot rarity floors, and persisted `best_wave` high score.
+- Extended `core/autoloads/save_manager.gd` to persist `workbench.salvaged_parts` and `escalation.best_wave`.
+- Updated `docs/modding/schemas/campaign.schema.json` with all Milestone 3 & 4 objective types and fields.
+- Headless QA: 220 passed, 0 failed (all 8+ built-in campaigns validated).

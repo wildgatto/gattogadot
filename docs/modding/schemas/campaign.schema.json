@@ -19,6 +19,10 @@
           "voiceover_start": { "type": "string" },
           "voiceover_complete": { "type": "string" },
           "alignment_flag": { "type": "string" },
+          "required_alignment": { "type": "string" },
+          "alignment_variant": { "type": "object" },
+          "time_limit_sec": { "type": "number", "minimum": 0 },
+          "choice_branch": { "type": "object" },
           "reward_xp": { "type": "integer", "minimum": 0 },
           "objectives": {
             "type": "array",
@@ -29,9 +33,31 @@
               "properties": {
                 "id": { "type": "string" },
                 "label": { "type": "string" },
-                "event": { "type": "string" },
+                "event": {
+                  "type": "string",
+                  "enum": [
+                    "enemy_killed",
+                    "crate_looted",
+                    "terminal_hacked",
+                    "sector_reached",
+                    "hold_zone",
+                    "elemental_kill",
+                    "encore_clear",
+                    "enemy_subverted",
+                    "convoy_intercepted",
+                    "boss_defeated",
+                    "relay_chain",
+                    "choice_branch",
+                    "alignment_flag"
+                  ]
+                },
                 "tag": { "type": "string" },
                 "count": { "type": "integer", "minimum": 1 },
+                "time_limit_sec": { "type": "number", "minimum": 0 },
+                "alignment_flag": { "type": "string" },
+                "required_alignment": { "type": "string" },
+                "alignment_variant": { "type": "object" },
+                "choice_branch": { "type": "object" },
                 "voiceover_complete": { "type": "string" }
               }
             }
