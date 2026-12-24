@@ -6,6 +6,11 @@ extends CharacterBody3D
 ## so variant scenes only need to override the exported stat blocks.
 
 signal enemy_died(enemy: EnemyBase)
+signal enemy_subverted(enemy: EnemyBase)
+
+@export_group("Identity")
+@export var enemy_id: String = "corp_drone"
+@export var faction: String = "HOSTILE"
 
 @export_group("Vitals")
 @export var max_bio: float = 100.0
@@ -34,9 +39,11 @@ var _target: Node3D = null
 var _attack_timer: float = 0.0
 var _flash_timer: float = 0.0
 var _dead: bool = false
+var _shocked: bool = false
 
 var _body_mesh: MeshInstance3D = null
 var _flash_mat: StandardMaterial3D = null
+var _ally_mat: StandardMaterial3D = null
 
 
 func _ready() -> void:
@@ -46,6 +53,11 @@ func _ready() -> void:
 	_flash_mat.emission_enabled = true
 	_flash_mat.emission = Color(1.0, 0.5, 0.2)
 	_flash_mat.emission_energy_multiplier = 2.0
+	_ally_mat = StandardMaterial3D.new()
+	_ally_mat.albedo_color = Color(0.1, 0.85, 0.95)
+	_ally_mat.emission_enabled = true
+	_ally_mat.emission = Color(0.1, 0.9, 1.0)
+	_ally_mat.emission_energy_multiplier = 1.6
 	_build_body()
 	_build_health()
 
@@ -101,8 +113,8 @@ func _physics_process(delta: float) -> void:
 	if not is_on_floor():
 		velocity += get_gravity() * delta
 
-	if _target == null or not is_instance_valid(_target):
-		_target = get_tree().get_first_node_in_group("player") as Node3D
+	if _target == null or not is_instance_valid(_target) or (faction == "ALLY" and _target.get("faction") != "HOSTILE"):
+		_target = _acquire_target()
 
 	if _target != null:
 		var to_target := _target.global_position - global_position
@@ -131,13 +143,64 @@ func _physics_process(delta: float) -> void:
 	if _flash_timer > 0.0:
 		_flash_timer -= delta
 		if _flash_timer <= 0.0 and _body_mesh:
-			_body_mesh.material_override = null
+			_body_mesh.material_override = _ally_mat if faction == "ALLY" else null
+
+
+func can_subvert() -> bool:
+	if _dead or faction == "ALLY":
+		return false
+	if health == null:
+		return _shocked
+	var shields_broken := max_shield <= 0.0 or health.current_shield <= 0.0
+	return shields_broken or _shocked
+
+
+func subvert() -> bool:
+	if not can_subvert():
+		return false
+	faction = "ALLY"
+	_target = null
+	if _body_mesh != null and _ally_mat != null:
+		_body_mesh.material_override = _ally_mat
+	var label := get_node_or_null("StatusLabel") as Label3D
+	if label != null:
+		label.text = "ALLY"
+	enemy_subverted.emit(self)
+	if SignalBus != null:
+		SignalBus.objective_event.emit("enemy_subverted", enemy_id, PackedStringArray([enemy_id, "faction:ALLY"]), self)
+	return true
+
+
+func interact(_actor: Node = null) -> bool:
+	return subvert()
+
+
+func _acquire_target() -> Node3D:
+	if faction == "ALLY":
+		var nearest: Node3D = null
+		var best_dist := INF
+		for n in get_tree().get_nodes_in_group("enemies"):
+			if n == self or not is_instance_valid(n):
+				continue
+			if str(n.get("faction")) != "HOSTILE":
+				continue
+			var n3 := n as Node3D
+			if n3 == null:
+				continue
+			var d := global_position.distance_squared_to(n3.global_position)
+			if d < best_dist:
+				best_dist = d
+				nearest = n3
+		return nearest
+	return get_tree().get_first_node_in_group("player") as Node3D
 
 
 ## Hitscan entry point used by the player weapon system (mirrors EnemyRaider).
 func receive_hit(amount: float, element: int, is_crit: bool, hit_pos: Vector3) -> bool:
 	if _dead:
 		return false
+	if element == DamageTypes.Element.SHOCK:
+		_shocked = true
 	health.apply_damage(amount, element as DamageTypes.Element, null)
 	_damage_number(hit_pos, amount, element, is_crit)
 	if _body_mesh and _flash_mat:

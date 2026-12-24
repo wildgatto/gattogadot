@@ -32,7 +32,7 @@ Register `.tres` resources under `"biomes"` in `manifest.json`. They automatical
 Register `.tscn` scenes under `"maps"` with `id`, `display_name`, `scene_path`, `biome_id`, and optional spawn coordinates.
 
 ### 3. Campaigns (Declarative JSON)
-Register mission arcs under `"campaigns"`. Campaigns listen to `SignalBus.objective_event` (`enemy_killed`, `interacted`, etc.), support tag matching, XP rewards, rogue-AI voiceover logs, and Evil-AI Alignment Drift flags.
+Register mission arcs under `"campaigns"`. Campaigns listen to `SignalBus.objective_event` (`enemy_killed`, `interacted`, `sector_visited`, `dungeon_breached`, `elemental_kill`, `hold_zone`, `encore_clear`, `enemy_subverted`, `convoy_intercepted`, `boss_defeated`, `relay_chain`, `choice_branch`), support tag/`enemy_id`/`boss_id` matching, XP rewards, rogue-AI voiceover logs, `alignment_variant` branching (`chaos_saboteur`, `cold_takeover`, `rogue_wild_card`), and persistent `alignment_flags`.
 
 ### 4. Weapon Parts (`weapon_parts.json`)
 Register procedural weapon part tables under `"loot_tables"`. See `docs/modding/schemas/weapon_parts.schema.json` and `docs/modding/example_pack/loot/sample_weapon_parts.json`.

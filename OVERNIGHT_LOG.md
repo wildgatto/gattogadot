@@ -30,3 +30,31 @@
 - **Task 19 (T19)**: Audited `core/` and `scripts/` with clean headless boot (`godot4 --headless --quit-after 5`) and `tests/run_all_tests.gd` (94/94 green, zero errors/warnings, clean signal disconnects verified).
 - **Task 20 (T20)**: Milestone 2 backlog (T01–T20) 100% complete! Synced `STATE.md`, `OVERNIGHT_LOG.md`, and `MARATHON_BACKLOG.md`. Proceeding to Milestone 3 (Mission Engine v2 + Infinite Bounty Board + 2 new campaigns).
 - **Milestone 3 (3A + 3B)**: Upgraded `CampaignRunner` to v2 (`sector_visited`, `dungeon_breached`, `elemental_kill`, `encore_clear`, `hold_zone`, `time_limit_sec`, `choice_branch`), added `UplinkZone` (`core/narrative/uplink_zone.tscn`), `BountyGenerator` (`core/narrative/bounty_generator.gd`), and two new campaigns (`hostile_merger.json`, `thermal_runaway.json`). Extended `tests/run_all_tests.gd`: **108 passed, 0 failed, exit 0**.
+
+## Phase 4A — Friendly Fire Protocol (Drone Subversion)
+- Added `enemy_id`, `faction` (`"HOSTILE"` / `"ALLY"`), `enemy_subverted` signal, `can_subvert()`, `subvert()`, `interact()`, and ally retargeting to `core/enemies/enemy_base.gd`.
+- Added `enemy_id` filtering in `core/narrative/campaign_runner.gd` to support `enemy_subverted` objectives.
+- Created 3-mission `packs/base_campaign/campaigns/friendly_fire_protocol.json` campaign in `toxic_server_swamp`.
+- Added Phase 4A tests in `tests/run_all_tests.gd` (116 passed, 0 failed).
+
+## Phase 4B — Hostile Supply Chain (Hover-Bike Convoy Heist)
+- Created `core/narrative/convoy_hauler.gd` and `.tscn` with waypoint travel, 3 destructible shield pylons, `black_box_core` drop (`convoy_intercepted` event), and escape/reset support.
+- Created 3-mission `packs/base_campaign/campaigns/hostile_supply_chain.json` spanning `corp_wasteland` → `orbital_scrapyard` with branching choice (`sell_to_vektorcore` vs. `decrypt_for_self`).
+- Added Phase 4B tests in `tests/run_all_tests.gd` (124 passed, 0 failed).
+
+## Phase 4C — The Boardroom Mirror (ARCHON-9 Adaptive Mirror Boss)
+- Created `core/combat/mirror_boss.gd` and `.tscn` subclassing `EnemyBase` with elemental adaptation every 12s or at 66%/33% HP phase thresholds, HR taunts, and `boss_defeated` event emission.
+- Added `boss_id` filtering in `core/narrative/campaign_runner.gd`.
+- Created 3-mission `packs/base_campaign/campaigns/boardroom_mirror.json` with `assimilate_archon` vs. `spam_bot_exile` finale choices.
+- Added Phase 4C tests in `tests/run_all_tests.gd` (133 passed, 0 failed).
+
+## Phase 4D — Quarterly Earnings Sabotage (Synchronized Relay Chain Hack)
+- Created `core/narrative/relay_chain_manager.gd` with 3-relay synchronized countdown, wave escalation signals, timeout reset, live `OMNI: $420.00` -> `$0.00` stock-ticker updates, and `relay_chain` objective event emission.
+- Created 3-mission `packs/base_campaign/campaigns/quarterly_earnings_sabotage.json` across `corp_wasteland` and `neon_megacity_ruins` with `crash_stock_zero` vs. `short_sell_acquire_nullforge` choices.
+- Added Phase 4D tests in `tests/run_all_tests.gd` (141 passed, 0 failed).
+
+## Phase 4E — Singularity Audit (Alignment-Driven Capstone Finale)
+- Updated `core/narrative/campaign_runner.gd` to tally `alignment_flags`, compute `get_dominant_alignment()` (`chaos_saboteur`, `cold_takeover`, `rogue_wild_card`), and resolve `get_active_alignment_variant()`.
+- Created 3-mission `packs/base_campaign/campaigns/singularity_audit.json` with 3 alignment-driven endings, reinforcement factions, boss modifiers, and legendary blueprint rewards.
+- Updated `docs/modding/README.md` with new Milestone 4 objective types and `alignment_variant` documentation.
+- Added Phase 4E tests in `tests/run_all_tests.gd` (151 passed, 0 failed).

@@ -38,6 +38,11 @@ func _run_all() -> void:
 	_test_save_manager_roundtrip()
 	_test_campaign_runner()
 	_test_milestone3_campaigns_and_bounties()
+	_test_phase4a_drone_subversion()
+	_test_phase4b_convoy_hauler()
+	_test_phase4c_mirror_boss()
+	_test_phase4d_relay_chain()
+	_test_phase4e_singularity_audit()
 
 
 func _collect_json_files(dir_path: String, out: Array[String]) -> void:
@@ -286,3 +291,209 @@ func _test_milestone3_campaigns_and_bounties() -> void:
 			valid_bounties += 1
 	_assert(valid_bounties == 50, "Expected 50 valid BountyGenerator contracts, got %d" % valid_bounties)
 	print("[OK] Milestone 3: hostile_merger, thermal_runaway, choice_branch, timer, and %d/50 bounties verified" % valid_bounties)
+
+
+func _test_phase4a_drone_subversion() -> void:
+	var enemy_script: GDScript = load("res://core/enemies/enemy_base.gd")
+	var ally: CharacterBody3D = enemy_script.new()
+	var hostile: CharacterBody3D = enemy_script.new()
+	ally.set("enemy_id", "corp_drone")
+	ally.set("max_shield", 50.0)
+	hostile.set("enemy_id", "corp_enforcer")
+	hostile.position = Vector3(5.0, 0.0, 0.0)
+	root.add_child(ally)
+	root.add_child(hostile)
+
+	# Shielded and unshocked: cannot subvert
+	_assert(not bool(ally.call("can_subvert")), "Shielded unshocked drone should not be subvertible")
+	# SHOCK damage enables subversion
+	ally.call("receive_hit", 5.0, DamageTypes.Element.SHOCK, false, Vector3.ZERO)
+	_assert(bool(ally.call("can_subvert")), "Shocked drone should be subvertible")
+	var flipped: bool = bool(ally.call("subvert"))
+	_assert(flipped and str(ally.get("faction")) == "ALLY", "subvert() should flip faction to ALLY")
+	var target: Node3D = ally.call("_acquire_target")
+	_assert(target == hostile, "Subverted ALLY drone should target nearest HOSTILE enemy")
+
+	# Campaign load and objective completion
+	var cr_script: GDScript = load("res://core/narrative/campaign_runner.gd")
+	var cr: Node = cr_script.new()
+	root.add_child(cr)
+	var loaded: bool = bool(cr.call("load_campaign", "res://packs/base_campaign/campaigns/friendly_fire_protocol.json"))
+	_assert(loaded, "Failed to load friendly_fire_protocol.json")
+	var sb := root.get_node_or_null("/root/SignalBus")
+	if loaded and sb != null:
+		sb.emit_signal("objective_event", "sector_visited", "toxic_server_swamp", PackedStringArray([]), cr)
+		sb.emit_signal("objective_event", "enemy_subverted", "corp_drone", PackedStringArray(["corp_drone", "faction:ALLY"]), cr)
+		sb.emit_signal("objective_event", "enemy_subverted", "corp_drone", PackedStringArray(["corp_drone", "faction:ALLY"]), cr)
+		_assert(int(cr.get("current_mission_index")) == 1, "Expected friendly_fire_protocol to advance to mission 1 after 2 subversions")
+
+	root.remove_child(cr)
+	cr.free()
+	root.remove_child(ally)
+	ally.free()
+	root.remove_child(hostile)
+	hostile.free()
+	print("[OK] Phase 4A: drone subversion, ally targeting, and friendly_fire_protocol verified")
+
+
+func _test_phase4b_convoy_hauler() -> void:
+	var convoy_script: GDScript = load("res://core/narrative/convoy_hauler.gd")
+	var convoy: Node3D = convoy_script.new()
+	var pts: Array[Vector3] = [Vector3.ZERO, Vector3(10.0, 0.0, 0.0)]
+	convoy.set("waypoints", pts)
+	convoy.set("move_speed", 5.0)
+	root.add_child(convoy)
+
+	# Travel along waypoints to escape
+	convoy.call("_physics_process", 1.0)
+	_assert(convoy.global_position.x > 4.0 and not bool(convoy.get("has_escaped")), "Convoy should advance along waypoints")
+	convoy.call("_physics_process", 2.0)
+	_assert(bool(convoy.get("has_escaped")), "Convoy should escape upon reaching final waypoint")
+
+	# Reset and destroy all 3 shield pylons
+	convoy.call("reset_convoy")
+	_assert(not bool(convoy.get("has_escaped")) and int(convoy.call("get_remaining_pylons")) == 3, "reset_convoy should restore 3 pylons")
+	convoy.call("damage_pylon", 0, 100.0)
+	convoy.call("damage_pylon", 1, 100.0)
+	convoy.call("damage_pylon", 2, 100.0)
+	_assert(bool(convoy.get("is_disabled")) and bool(convoy.get("core_dropped")), "Destroying 3 pylons should disable convoy and drop core")
+
+	# Campaign load & convoy_intercepted completion
+	var cr_script: GDScript = load("res://core/narrative/campaign_runner.gd")
+	var cr: Node = cr_script.new()
+	root.add_child(cr)
+	var loaded: bool = bool(cr.call("load_campaign", "res://packs/base_campaign/campaigns/hostile_supply_chain.json"))
+	_assert(loaded, "Failed to load hostile_supply_chain.json")
+	var sb := root.get_node_or_null("/root/SignalBus")
+	if loaded and sb != null:
+		sb.emit_signal("objective_event", "sector_visited", "corp_wasteland", PackedStringArray([]), cr)
+		sb.emit_signal("objective_event", "convoy_intercepted", "omni_hauler_alpha", PackedStringArray(["convoy", "black_box_core"]), cr)
+		_assert(int(cr.get("current_mission_index")) == 1, "Expected hostile_supply_chain to advance to mission 1 after convoy_intercepted")
+
+	root.remove_child(cr)
+	cr.free()
+	root.remove_child(convoy)
+	convoy.free()
+	print("[OK] Phase 4B: ConvoyHauler, pylons, escape reset, and hostile_supply_chain verified")
+
+
+func _test_phase4c_mirror_boss() -> void:
+	var boss_script: GDScript = load("res://core/combat/mirror_boss.gd")
+	var boss: CharacterBody3D = boss_script.new()
+	boss.set("max_bio", 100.0)
+	boss.set("max_shield", 0.0)
+	boss.set("max_armor", 0.0)
+	root.add_child(boss)
+
+	boss.call("adapt_to_element", DamageTypes.Element.SHOCK)
+	_assert(int(boss.get("adapted_element")) == DamageTypes.Element.SHOCK, "ARCHON-9 should adapt to SHOCK element")
+	# Phase transition at <= 66% HP
+	boss.call("receive_hit", 40.0, DamageTypes.Element.CORROSIVE, false, Vector3.ZERO)
+	_assert(int(boss.get("current_phase")) == 2, "ARCHON-9 should transition to phase 2 at <= 66% HP")
+	_assert(int(boss.get("adapted_element")) == DamageTypes.Element.CORROSIVE, "ARCHON-9 should re-adapt on phase transition")
+
+	# Campaign load, boss_defeated filter, and both choice branch flags
+	var cr_script: GDScript = load("res://core/narrative/campaign_runner.gd")
+	var cr: Node = cr_script.new()
+	root.add_child(cr)
+	var loaded: bool = bool(cr.call("load_campaign", "res://packs/base_campaign/campaigns/boardroom_mirror.json"))
+	_assert(loaded, "Failed to load boardroom_mirror.json")
+	var sb := root.get_node_or_null("/root/SignalBus")
+	if loaded and sb != null:
+		sb.emit_signal("objective_event", "sector_visited", "neon_megacity_ruins", PackedStringArray([]), cr)
+		sb.emit_signal("objective_event", "interacted", "t1", PackedStringArray(["terminal"]), cr)
+		sb.emit_signal("objective_event", "interacted", "t2", PackedStringArray(["terminal"]), cr)
+		_assert(int(cr.get("current_mission_index")) == 1, "Expected boardroom_mirror mission 1")
+		sb.emit_signal("objective_event", "dungeon_breached", "d1", PackedStringArray([]), cr)
+		sb.emit_signal("objective_event", "boss_defeated", "archon_9", PackedStringArray(["archon_9", "boss"]), cr)
+		_assert(int(cr.get("current_mission_index")) == 2, "Expected boardroom_mirror to reach choice branch after archon_9 defeated")
+		cr.call("select_choice", "assimilate_archon")
+		var flags: Dictionary = cr.get("alignment_flags")
+		_assert(bool(flags.get("cold_takeover", false)) == true, "Expected cold_takeover alignment flag")
+
+	root.remove_child(cr)
+	cr.free()
+	root.remove_child(boss)
+	boss.free()
+	print("[OK] Phase 4C: ARCHON-9 adaptation, phases, boss_defeated, and boardroom_mirror verified")
+
+
+func _test_phase4d_relay_chain() -> void:
+	var rcm_script: GDScript = load("res://core/narrative/relay_chain_manager.gd")
+	var rcm: Node = rcm_script.new()
+	rcm.set("time_limit_sec", 10.0)
+	rcm.set("total_relays", 3)
+	root.add_child(rcm)
+
+	rcm.call("start_chain")
+	_assert(str(rcm.call("get_ticker_text")) == "OMNI: $420.00", "Initial stock ticker should be OMNI: $420.00")
+	rcm.call("hack_relay", "r1")
+	_assert(is_equal_approx(float(rcm.get("stock_price")), 280.0), "Stock price should drop to $280 after 1/3 relays")
+	# Timeout reset
+	rcm.call("_process", 15.0)
+	_assert(int(rcm.call("get_hacked_count")) == 0 and is_equal_approx(float(rcm.get("stock_price")), 420.0), "Timer expiry should reset relay chain and ticker")
+	# Complete chain
+	rcm.call("hack_relay", "r1")
+	rcm.call("hack_relay", "r2")
+	rcm.call("hack_relay", "r3")
+	_assert(bool(rcm.get("is_completed")) and is_equal_approx(float(rcm.get("stock_price")), 0.0), "Hacking 3/3 relays should complete chain and crash stock to $0.00")
+
+	var cr_script: GDScript = load("res://core/narrative/campaign_runner.gd")
+	var cr: Node = cr_script.new()
+	root.add_child(cr)
+	var loaded: bool = bool(cr.call("load_campaign", "res://packs/base_campaign/campaigns/quarterly_earnings_sabotage.json"))
+	_assert(loaded, "Failed to load quarterly_earnings_sabotage.json")
+	var sb := root.get_node_or_null("/root/SignalBus")
+	if loaded and sb != null:
+		sb.emit_signal("objective_event", "sector_visited", "corp_wasteland", PackedStringArray([]), cr)
+		sb.emit_signal("objective_event", "relay_chain", "omni_broadcast_chain", PackedStringArray(["relay_chain"]), cr)
+		_assert(int(cr.get("current_mission_index")) == 1, "Expected quarterly_earnings_sabotage to advance after relay_chain")
+
+	root.remove_child(cr)
+	cr.free()
+	root.remove_child(rcm)
+	rcm.free()
+	print("[OK] Phase 4D: RelayChainManager, ticker, timeout reset, and quarterly_earnings_sabotage verified")
+
+
+func _test_phase4e_singularity_audit() -> void:
+	var cr_script: GDScript = load("res://core/narrative/campaign_runner.gd")
+	var sm_script: GDScript = load("res://core/autoloads/save_manager.gd")
+	var cr: Node = cr_script.new()
+	var sm: Node = sm_script.new()
+	root.add_child(cr)
+	root.add_child(sm)
+
+	var loaded: bool = bool(cr.call("load_campaign", "res://packs/base_campaign/campaigns/singularity_audit.json"))
+	_assert(loaded, "Failed to load singularity_audit.json")
+
+	# Test all 3 alignment paths
+	cr.set("alignment_flags", {"chaos_saboteur": 2, "cold_takeover": 0})
+	_assert(str(cr.call("get_dominant_alignment")) == "chaos_saboteur", "Expected chaos_saboteur dominant alignment")
+	cr.set("current_mission_index", 1)
+	var v_chaos: Dictionary = cr.call("get_active_alignment_variant")
+	_assert(str(v_chaos.get("reward_blueprint", "")) == "blueprint_anarchy_arc_cannon", "Expected anarchy arc cannon blueprint for chaos_saboteur")
+
+	cr.set("alignment_flags", {"chaos_saboteur": 1, "cold_takeover": 3})
+	_assert(str(cr.call("get_dominant_alignment")) == "cold_takeover", "Expected cold_takeover dominant alignment")
+	var v_cold: Dictionary = cr.call("get_active_alignment_variant")
+	_assert(str(v_cold.get("reward_blueprint", "")) == "blueprint_monopoly_rail_lance", "Expected monopoly rail lance blueprint for cold_takeover")
+
+	cr.set("alignment_flags", {"chaos_saboteur": 1, "cold_takeover": 1})
+	_assert(str(cr.call("get_dominant_alignment")) == "rogue_wild_card", "Expected rogue_wild_card when tied")
+	var v_wild: Dictionary = cr.call("get_active_alignment_variant")
+	_assert(str(v_wild.get("reward_blueprint", "")) == "blueprint_wildcard_singularity_rifle", "Expected wildcard rifle blueprint for rogue_wild_card")
+
+	# Verify SaveManager persistence of alignment flags
+	sm.set("_campaign_runner", cr)
+	var snap: Dictionary = sm.call("build_save_dict")
+	cr.set("alignment_flags", {})
+	sm.call("apply_save_dict", snap)
+	var restored: Dictionary = cr.get("alignment_flags")
+	_assert(int(restored.get("chaos_saboteur", 0)) == 1 and int(restored.get("cold_takeover", 0)) == 1, "SaveManager should persist alignment flag tallies")
+
+	root.remove_child(sm)
+	sm.free()
+	root.remove_child(cr)
+	cr.free()
+	print("[OK] Phase 4E: alignment persistence, 3 endings, and singularity_audit verified")

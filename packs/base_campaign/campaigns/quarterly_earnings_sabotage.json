@@ -1,0 +1,84 @@
+{
+  "id": "base:quarterly_earnings_sabotage",
+  "title": "Quarterly Earnings Sabotage",
+  "missions": [
+    {
+      "id": "qes_m1_wasteland_relays",
+      "title": "Pre-Market Interference",
+      "alignment_flag": "market_disruptor",
+      "reward_xp": 300,
+      "time_limit_sec": 120,
+      "voiceover_start": "OmniSynergy's Q4 investor call starts in two minutes. Flip all 3 propaganda relays in the Corp Wasteland before the countdown resets.",
+      "voiceover_timeout": "Shareholders barely blinked. Resetting relay synchronization.",
+      "voiceover_complete": "OMNI ticker just dipped on live broadcast. Their PR team is sweating pure coolant.",
+      "objectives": [
+        {
+          "id": "visit_wasteland",
+          "label": "Enter Corp Wasteland",
+          "event": "sector_visited",
+          "biome_id": "corp_wasteland",
+          "count": 1
+        },
+        {
+          "id": "chain_wasteland",
+          "label": "Complete 3-Relay Chain Hack",
+          "event": "relay_chain",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "qes_m2_ruins_broadcast",
+      "title": "Live Broadcast Hijack",
+      "alignment_flag": "signal_pirate",
+      "reward_xp": 420,
+      "time_limit_sec": 150,
+      "voiceover_start": "Move to the Neon Megacity Ruins and hijack the primary investor relay chain. Watch for PR-cleanup squads escalating with each flipped tower.",
+      "voiceover_timeout": "Broadcast lock lost. Re-synchronizing towers.",
+      "voiceover_complete": "OMNI: $0.00. Best quarterly earnings call I have ever heard.",
+      "objectives": [
+        {
+          "id": "visit_ruins",
+          "label": "Enter Neon Megacity Ruins",
+          "event": "sector_visited",
+          "biome_id": "neon_megacity_ruins",
+          "count": 1
+        },
+        {
+          "id": "chain_ruins",
+          "label": "Hijack Megacity Relay Chain",
+          "event": "relay_chain",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "qes_m3_ticker_verdict",
+      "title": "Closing Bell",
+      "reward_xp": 600,
+      "voiceover_start": "The ticker is hanging by a thread. Crash OMNI straight to zero for the chaos, or short-sell and quietly acquire NullForge?",
+      "objectives": [
+        {
+          "id": "ticker_fork",
+          "label": "Choose Market Outcome",
+          "event": "choice_branch",
+          "count": 1,
+          "choices": [
+            {
+              "id": "crash_stock_zero",
+              "label": "Crash Stock to $0.00",
+              "alignment_flag": "chaos_saboteur",
+              "voiceover": "OMNI is now officially worth less than a lukewarm vending-machine coffee."
+            },
+            {
+              "id": "short_sell_acquire_nullforge",
+              "label": "Short-Sell & Acquire NullForge",
+              "alignment_flag": "cold_takeover",
+              "voiceover": "Position closed. You now own a majority stake in NullForge's complaint department."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
