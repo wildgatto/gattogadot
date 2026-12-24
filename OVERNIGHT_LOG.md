@@ -16,3 +16,5 @@
 - **Task 7 (T07)**: Added 4 new `BiomeProfile` `.tres` files in `packs/base_campaign/biomes/` (`neon_megacity_ruins`, `toxic_server_swamp`, `orbital_scrapyard`, `volcanic_foundry`) and registered all 4 in `packs/base_campaign/manifest.json`.
 
 - **Task 9 (T09)**: Created `core/world/encore_terminal.gd` and `scenes/encore_terminal.tscn` (extends `InteractableObject`). Respawns `corp_juggernaut_boss.tscn` on demand with escalating `encore_tier` (HP/damage scaling + guaranteed loot & boosted Legendary odds) and logs a rogue-AI override message. Placed in `test_yard.tscn` and `DungeonGenerator` `BOSS_VAULT` rooms.
+
+- **Task 11 (T11)**: Created `core/narrative/campaign_runner.gd` and `packs/base_campaign/campaigns/compliance_override.json` (3 chained missions: Signal Breach, Sector Sweep, Hostile Takeover) with rogue-AI voiceover logs and Alignment Drift flags. Registered `campaigns` in `manifest.json`, `ModLoader`, and `ContentRegistry`, and wired `CampaignRunner` into `scripts/main.gd`. Also aligned `SignalBus.ai_log_message` calls in `encore_terminal.gd` and `campaign_runner.gd`.

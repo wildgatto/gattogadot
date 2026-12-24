@@ -126,3 +126,21 @@ func _load_manifest_file(manifest_path: String, _pack_root: String) -> void:
 				continue
 			if table_json.data is Dictionary:
 				ContentRegistry.register_loot_table(table_id, table_json.data)
+
+	# Load Campaigns (Milestone 2, T11 — e.g. base:compliance_override)
+	var campaign_entries: Array = manifest.get("campaigns", [])
+	for entry in campaign_entries:
+		if entry is Dictionary:
+			var camp_id: String = str(entry.get("id", ""))
+			var camp_path: String = str(entry.get("resource_path", ""))
+			if camp_id.is_empty() or camp_path.is_empty():
+				continue
+			if not FileAccess.file_exists(camp_path):
+				push_warning("ModLoader: campaign path missing for '%s': %s" % [camp_id, camp_path])
+				continue
+			var camp_json := JSON.new()
+			if camp_json.parse(FileAccess.get_file_as_string(camp_path)) != OK:
+				push_error("ModLoader: JSON parse error in campaign %s: %s" % [camp_path, camp_json.get_error_message()])
+				continue
+			if camp_json.data is Dictionary:
+				ContentRegistry.register_campaign(camp_id, camp_json.data)

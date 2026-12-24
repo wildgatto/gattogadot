@@ -7,11 +7,19 @@ extends Node3D
 @onready var player: CharacterBody3D = $Player
 @onready var hud: CanvasLayer = $HUD
 
+var campaign_runner: CampaignRunner = null
+
 
 func _ready() -> void:
 	player.interaction_prompt_changed.connect(hud.set_prompt)
 	player.interaction_triggered.connect(_on_interaction_triggered)
 	SignalBus.sector_travel_requested.connect(_on_sector_travel_requested)
+
+	campaign_runner = CampaignRunner.new()
+	campaign_runner.name = "CampaignRunner"
+	add_child(campaign_runner)
+	campaign_runner.mission_changed.connect(_on_mission_changed)
+	campaign_runner.load_campaign("res://packs/base_campaign/campaigns/compliance_override.json")
 
 	var default_map: MapDefinition = ContentRegistry.get_default_map()
 	if default_map != null:
@@ -22,6 +30,13 @@ func _ready() -> void:
 
 func _on_interaction_triggered(_target: Node, message: String) -> void:
 	hud.show_log(message)
+
+
+func _on_mission_changed(mission_title: String, objective_text: String) -> void:
+	if hud.has_method("set_mission"):
+		hud.set_mission(mission_title, objective_text)
+	else:
+		hud.show_log("[MISSION] %s — %s" % [mission_title, objective_text])
 
 
 func _on_sector_travel_requested(map_id: String, seed_value: int, biome_id: String) -> void:

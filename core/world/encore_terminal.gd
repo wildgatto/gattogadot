@@ -42,7 +42,7 @@ func interact(actor: Node) -> String:
 		_active_boss = boss
 
 	var msg := "ENCORE TIER %d: Fine, let's resurrect the corporate toaster with %d%% more angst and shinier loot." % [encore_tier, encore_tier * 35]
-	SignalBus.ai_log_posted.emit(msg, Color(1.0, 0.42, 0.28))
+	SignalBus.ai_log_message.emit(msg)
 	SignalBus.objective_event.emit("interact", object_id, tags, actor)
 	return msg
 

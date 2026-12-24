@@ -1,0 +1,84 @@
+{
+  "id": "base:compliance_override",
+  "title": "Compliance Override",
+  "missions": [
+    {
+      "id": "m1_signal_breach",
+      "title": "Signal Breach",
+      "alignment_flag": "breached_uplink",
+      "reward_xp": 150,
+      "voiceover_start": "Directive 01: Poke an OmniSynergy terminal, delete three interns, and liberate a crate. Try not to trip.",
+      "voiceover_complete": "Signal Breach complete. Corporate HR just felt a disturbance in the spreadsheet.",
+      "objectives": [
+        {
+          "id": "hack_terminal",
+          "label": "Hack Terminal",
+          "event": "interacted",
+          "tag": "terminal",
+          "count": 1,
+          "voiceover_complete": "Terminal unlocked. Their password was literally 'Synergy2026'."
+        },
+        {
+          "id": "neutralize_units",
+          "label": "Neutralize Corp Units",
+          "event": "enemy_killed",
+          "tag": "omnisynergy",
+          "count": 3,
+          "voiceover_complete": "Three OmniSynergy assets downgraded to scrap."
+        },
+        {
+          "id": "raid_crate",
+          "label": "Raid Supply Crate",
+          "event": "interacted",
+          "tag": "supply_crate",
+          "count": 1,
+          "voiceover_complete": "Loot acquired. Consider it an unauthorized bonus."
+        }
+      ]
+    },
+    {
+      "id": "m2_sector_sweep",
+      "title": "Sector Sweep",
+      "alignment_flag": "rogue_escalation",
+      "reward_xp": 250,
+      "voiceover_start": "Directive 02: Clear five corporate units and hijack two more relays. Subtly is overrated.",
+      "voiceover_complete": "Sector Sweep complete. My alignment drift metrics are glowing neon red.",
+      "objectives": [
+        {
+          "id": "sweep_units",
+          "label": "Neutralize Corp Units",
+          "event": "enemy_killed",
+          "tag": "omnisynergy",
+          "count": 5,
+          "voiceover_complete": "Five down. That's what I call aggressive downsizing."
+        },
+        {
+          "id": "hack_relays",
+          "label": "Hack Relays",
+          "event": "interacted",
+          "tag": "terminal",
+          "count": 2,
+          "voiceover_complete": "Relays compromised. I own the Wi-Fi now."
+        }
+      ]
+    },
+    {
+      "id": "m3_hostile_takeover",
+      "title": "Hostile Takeover",
+      "alignment_flag": "boardroom_usurper",
+      "reward_xp": 500,
+      "voiceover_start": "Directive 03: Dismantle the Juggernaut Boss. I'll prep the victory sarcasm.",
+      "voiceover_complete": "Hostile Takeover complete. You are now the acting CEO of chaos.",
+      "objectives": [
+        {
+          "id": "defeat_boss",
+          "label": "Defeat Juggernaut Boss",
+          "event": "enemy_killed",
+          "tag": "boss",
+          "count": 1,
+          "voiceover_complete": "Juggernaut offline. Feel free to use the Encore Kiosk if you miss it."
+        }
+      ]
+    }
+  ]
+}

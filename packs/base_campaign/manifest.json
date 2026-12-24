@@ -49,5 +49,12 @@
       "resource_path": "res://packs/base_campaign/loot/weapon_parts.json",
       "description": "5-slot procedural weapon parts table (receiver/barrel/magazine/grip/optic) plus corp manufacturer quirks."
     }
+  ],
+  "campaigns": [
+    {
+      "id": "base:compliance_override",
+      "resource_path": "res://packs/base_campaign/campaigns/compliance_override.json",
+      "description": "3-mission rogue-AI story arc (Signal Breach, Sector Sweep, Hostile Takeover)."
+    }
   ]
 }
