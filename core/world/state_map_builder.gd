@@ -1890,16 +1890,28 @@ static func _make_urban_facade_mat(neon_col: Color, concrete_col: Color = Color(
 	return fmat
 
 
-static func _add_mesh_box(parent: Node3D, pos: Vector3, sz: Vector3, mat: Material, rot_deg: Vector3 = Vector3.ZERO) -> MeshInstance3D:
+static func _add_mesh_box(parent: Node3D, pos: Vector3, sz: Vector3, mat: Material, rot_deg: Vector3 = Vector3.ZERO, with_collision: bool = true) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	var bm := BoxMesh.new()
 	bm.size = sz
 	bm.material = mat
 	mi.mesh = bm
-	mi.position = pos
-	mi.rotation_degrees = rot_deg
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if CombatJuice.is_high_quality() else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(mi)
+	if with_collision:
+		var body := StaticBody3D.new()
+		body.position = pos
+		body.rotation_degrees = rot_deg
+		body.add_child(mi)
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = sz
+		cs.shape = bs
+		body.add_child(cs)
+		parent.add_child(body)
+	else:
+		mi.position = pos
+		mi.rotation_degrees = rot_deg
+		parent.add_child(mi)
 	return mi
 
 
@@ -1925,28 +1937,28 @@ static func _build_detailed_tower(parent: Node3D, pos: Vector3, width: float, he
 	var shaft_h := height * 0.78
 	_add_mesh_box(tower, Vector3(0.0, plinth_h + shaft_h * 0.5 - 0.5, 0.0), Vector3(width, shaft_h, depth), facade_mat)
 
-	# Dark steel corner framing pilasters & horizontal collar bands
+	# Dark steel corner framing pilasters & horizontal collar bands (decorative; shaft provides collision)
 	var pilaster_w := clampf(width * 0.14, 0.28, 0.95)
 	for sx in [-width * 0.5, width * 0.5]:
 		for sz in [-depth * 0.5, depth * 0.5]:
-			_add_mesh_box(tower, Vector3(sx, plinth_h + shaft_h * 0.5 - 0.5, sz), Vector3(pilaster_w, shaft_h + 0.6, pilaster_w), steel_mat)
+			_add_mesh_box(tower, Vector3(sx, plinth_h + shaft_h * 0.5 - 0.5, sz), Vector3(pilaster_w, shaft_h + 0.6, pilaster_w), steel_mat, Vector3.ZERO, false)
 
 	var band_y := plinth_h + shaft_h * 0.5
-	_add_mesh_box(tower, Vector3(0.0, band_y, 0.0), Vector3(width + 0.45, 0.55, depth + 0.45), steel_mat)
-	_add_mesh_box(tower, Vector3(0.0, plinth_h + shaft_h - 0.4, 0.0), Vector3(width + 0.6, 0.65, depth + 0.6), steel_mat)
+	_add_mesh_box(tower, Vector3(0.0, band_y, 0.0), Vector3(width + 0.45, 0.55, depth + 0.45), steel_mat, Vector3.ZERO, false)
+	_add_mesh_box(tower, Vector3(0.0, plinth_h + shaft_h - 0.4, 0.0), Vector3(width + 0.6, 0.65, depth + 0.6), steel_mat, Vector3.ZERO, false)
 
 	# Upper setback crown + glowing neon trim
 	var crown_h := maxf(height * 0.16, 1.8)
 	var crown_y := plinth_h + shaft_h + crown_h * 0.5 - 0.4
 	_add_mesh_box(tower, Vector3(0.0, crown_y, 0.0), Vector3(width * 0.66, crown_h, depth * 0.66), steel_mat)
-	_add_mesh_box(tower, Vector3(0.0, crown_y + crown_h * 0.42, 0.0), Vector3(width * 0.69, 0.28, depth * 0.69), beacon_mat)
+	_add_mesh_box(tower, Vector3(0.0, crown_y + crown_h * 0.42, 0.0), Vector3(width * 0.69, 0.28, depth * 0.69), beacon_mat, Vector3.ZERO, false)
 
-	# Roof comms antennae & beacon
+	# Roof comms antennae & beacon (non-collidable decorative details)
 	var mast_h := maxf(height * 0.18, 3.2)
 	var roof_y := crown_y + crown_h * 0.5
-	_add_mesh_box(tower, Vector3(0.0, roof_y + mast_h * 0.5, 0.0), Vector3(0.24, mast_h, 0.24), steel_mat)
-	_add_mesh_box(tower, Vector3(width * 0.18, roof_y + mast_h * 0.35, -depth * 0.18), Vector3(0.16, mast_h * 0.7, 0.16), steel_mat)
-	_add_mesh_box(tower, Vector3(0.0, roof_y + mast_h + 0.25, 0.0), Vector3(0.55, 0.55, 0.55), beacon_mat)
+	_add_mesh_box(tower, Vector3(0.0, roof_y + mast_h * 0.5, 0.0), Vector3(0.24, mast_h, 0.24), steel_mat, Vector3.ZERO, false)
+	_add_mesh_box(tower, Vector3(width * 0.18, roof_y + mast_h * 0.35, -depth * 0.18), Vector3(0.16, mast_h * 0.7, 0.16), steel_mat, Vector3.ZERO, false)
+	_add_mesh_box(tower, Vector3(0.0, roof_y + mast_h + 0.25, 0.0), Vector3(0.55, 0.55, 0.55), beacon_mat, Vector3.ZERO, false)
 
 
 static func _build_industrial_holo_wall(parent: Node3D, pos: Vector3, size: Vector3, accent_col: Color) -> void:
@@ -1963,9 +1975,9 @@ static func _build_industrial_holo_wall(parent: Node3D, pos: Vector3, size: Vect
 	# Corrugated dark steel backing & vertical support I-beams
 	_add_mesh_box(panel, Vector3(0.0, size.y * 0.5, 0.0), size, steel_mat)
 	for bx in [-size.x * 0.46, 0.0, size.x * 0.46]:
-		_add_mesh_box(panel, Vector3(bx, size.y * 0.5, 0.0), Vector3(0.55, size.y + 0.6, size.z + 0.45), steel_mat)
-	# Recessed glowing megacorp display face
-	_add_mesh_box(panel, Vector3(0.0, size.y * 0.52, size.z * 0.5 + 0.06), Vector3(size.x * 0.84, size.y * 0.68, 0.16), facade_mat)
+		_add_mesh_box(panel, Vector3(bx, size.y * 0.5, 0.0), Vector3(0.55, size.y + 0.6, size.z + 0.45), steel_mat, Vector3.ZERO, false)
+	# Recessed glowing megacorp display face (decorative overlay; backing provides collision)
+	_add_mesh_box(panel, Vector3(0.0, size.y * 0.52, size.z * 0.5 + 0.06), Vector3(size.x * 0.84, size.y * 0.68, 0.16), facade_mat, Vector3.ZERO, false)
 	_add_emissive_box(panel, Vector3(0.0, size.y + 0.25, 0.0), Vector3(size.x * 0.92, 0.26, 0.35), accent_col)
 
 
@@ -2036,7 +2048,7 @@ static func _build_signature_landmark(root: Node3D, lm_type: String, pos: Vector
 		"canyon_span", "causeway_bridge", "twin_tower_bridge", "gorge_bridge", "foundry_bridge", "suspension_bridge_red":
 			var bridge_mat := _make_weathered_steel_mat(Color(0.74, 0.24, 0.16) if lm_type == "suspension_bridge_red" else Color(0.26, 0.30, 0.34), 0.65, 0.46)
 			_add_mesh_box(node, Vector3(0.0, 5.5, 0.0), Vector3(44.0, 1.2, 5.4), bridge_mat)
-			_add_mesh_box(node, Vector3(0.0, 6.2, 0.0), Vector3(44.2, 0.35, 5.8), steel_mat)
+			_add_mesh_box(node, Vector3(0.0, 6.2, 0.0), Vector3(44.2, 0.35, 5.8), steel_mat, Vector3.ZERO, false)
 			for px in [-14.0, 14.0]:
 				_build_detailed_tower(node, Vector3(px, 0.0, 0.0), 3.0, 18.0, 3.4, Color(1.0, 0.52, 0.18) if lm_type == "suspension_bridge_red" else Color(0.22, 0.88, 1.0))
 		"diamond_dome", "peach_dome", "cheese_dome":
@@ -2057,6 +2069,7 @@ static func _build_signature_landmark(root: Node3D, lm_type: String, pos: Vector
 			dome.mesh = sm
 			dome.position = Vector3(0.0, 4.2, 0.0)
 			node.add_child(dome)
+			dome.create_trimesh_collision()
 		"summit_observatory", "space_needle", "colonial_spire", "toll_spire", "radar_tower":
 			var accent := Color(0.22, 0.92, 1.0) if lm_type in ["space_needle", "radar_tower"] else Color(1.0, 0.68, 0.22)
 			_build_detailed_tower(node, Vector3.ZERO, 4.2, 22.0, 4.2, accent)
@@ -2071,6 +2084,7 @@ static func _build_signature_landmark(root: Node3D, lm_type: String, pos: Vector
 			pod.mesh = pod_cyl
 			pod.position = Vector3(0.0, 17.5, 0.0)
 			node.add_child(pod)
+			pod.create_trimesh_collision()
 		"volcanic_caldera", "crater_overlook", "geyser_basin":
 			_add_mountain_peak(node, Vector3(0.0, 8.0, 0.0), 16.0, 18.0, Color(0.24, 0.20, 0.18), Color(1.0, 0.38, 0.12))
 			_add_emissive_pillar(node, Vector3(0.0, 16.0, 0.0), Color(1.0, 0.42, 0.10))
@@ -2087,6 +2101,7 @@ static func _build_signature_landmark(root: Node3D, lm_type: String, pos: Vector
 			body.mesh = lcyl
 			body.position = Vector3(0.0, 8.5, 0.0)
 			node.add_child(body)
+			body.create_trimesh_collision()
 			var band := MeshInstance3D.new()
 			var bcyl := CylinderMesh.new()
 			bcyl.top_radius = 1.98
@@ -2116,6 +2131,7 @@ static func _build_signature_landmark(root: Node3D, lm_type: String, pos: Vector
 			wheel.mesh = tm
 			wheel.position = Vector3(0.0, 11.0, 0.0)
 			node.add_child(wheel)
+			wheel.create_trimesh_collision()
 		"wind_turbine_array", "oil_windmill":
 			var mast_mat := _make_weathered_steel_mat(Color(0.38, 0.41, 0.45), 0.72, 0.40)
 			for tx in [-10.0, 0.0, 10.0]:
@@ -2129,9 +2145,10 @@ static func _build_signature_landmark(root: Node3D, lm_type: String, pos: Vector
 				mast.mesh = mcyl
 				mast.position = Vector3(tx, 9.0, 0.0)
 				node.add_child(mast)
+				mast.create_trimesh_collision()
 				_add_mesh_box(node, Vector3(tx, 18.0, 0.4), Vector3(1.4, 1.4, 2.8), steel_mat)
 				for b_rot in [0.0, 120.0, 240.0]:
-					_add_mesh_box(node, Vector3(tx, 18.0, 1.8), Vector3(8.5, 0.48, 0.22), mast_mat, Vector3(0.0, 0.0, b_rot))
+					_add_mesh_box(node, Vector3(tx, 18.0, 1.8), Vector3(8.5, 0.48, 0.22), mast_mat, Vector3(0.0, 0.0, b_rot), false)
 		"dish_array":
 			for dx in [-10.0, 0.0, 10.0]:
 				_add_mesh_box(node, Vector3(dx, 2.6, 0.0), Vector3(2.2, 5.6, 2.2), concrete_mat)
@@ -2146,6 +2163,7 @@ static func _build_signature_landmark(root: Node3D, lm_type: String, pos: Vector
 				dish.position = Vector3(dx, 6.2, 0.5)
 				dish.rotation_degrees = Vector3(38.0, 0.0, 0.0)
 				node.add_child(dish)
+				dish.create_trimesh_collision()
 		"refinery_derrick", "energy_derrick":
 			_add_mesh_box(node, Vector3(0.0, 0.8, 0.0), Vector3(9.0, 2.2, 9.0), concrete_mat)
 			_build_detailed_tower(node, Vector3.ZERO, 3.4, 19.0, 3.4, Color(1.0, 0.55, 0.16))
@@ -2163,6 +2181,7 @@ static func _build_signature_landmark(root: Node3D, lm_type: String, pos: Vector
 				mi.position = Vector3(float(idx - 1) * 7.5, 2.0 + float(idx % 2) * 1.2, 0.0)
 				mi.scale = Vector3(5.8, 7.2 + float((idx + 1) % 2) * 2.4, 4.4)
 				node.add_child(mi)
+				mi.create_trimesh_collision()
 		"cliff_mansion":
 			_add_mesh_box(node, Vector3(0.0, 1.2, 0.0), Vector3(22.0, 3.0, 12.0), concrete_mat)
 			_add_mesh_box(node, Vector3(0.0, 5.2, 0.0), Vector3(18.0, 5.6, 9.0), _make_urban_facade_mat(Color(1.0, 0.72, 0.32), Color(0.12, 0.13, 0.16, 1.0), 8.0))
@@ -2199,6 +2218,7 @@ static func _build_signature_landmark(root: Node3D, lm_type: String, pos: Vector
 			bean.mesh = bs
 			bean.position = Vector3(0.0, 4.0, 0.0)
 			node.add_child(bean)
+			bean.create_trimesh_collision()
 		_:
 			# Detailed dark weathered steel industrial relay + holographic panel (never a blank white box)
 			_build_industrial_holo_wall(node, Vector3.ZERO, Vector3(12.0, 8.0, 2.0), Color(0.20, 0.88, 1.0))
@@ -2387,6 +2407,7 @@ static func _build_desert_canyon(root: Node3D, neon_strip: bool) -> void:
 		mi.position = m["pos"]
 		mi.scale = m["scale"]
 		root.add_child(mi)
+		mi.create_trimesh_collision()
 	if neon_strip:
 		for nx in [-14.0, 14.0]:
 			_add_emissive_pillar(root, Vector3(nx, 6.0, -24.0), Color(1.0, 0.16, 0.62))
@@ -2422,6 +2443,7 @@ static func _build_texas_plains(root: Node3D) -> void:
 	ridge.position = Vector3(0.0, 2.0, -82.0)
 	ridge.scale = Vector3(32.0, 8.0, 10.0)
 	root.add_child(ridge)
+	ridge.create_trimesh_collision()
 	for rx in [-28.0, 28.0]:
 		_build_detailed_tower(root, Vector3(rx, 0.0, -34.0), 2.6, 16.0, 2.6, Color(0.95, 0.55, 0.16))
 
@@ -2490,14 +2512,14 @@ static func _build_prairie_wind(root: Node3D) -> void:
 	for tx in [-16.0, 16.0]:
 		_add_mesh_box(root, Vector3(tx, 10.5, -62.0), Vector3(0.95, 22.0, 0.95), steel_mat)
 		for b_rot in [0.0, 120.0, 240.0]:
-			_add_mesh_box(root, Vector3(tx, 21.5, -61.0), Vector3(10.0, 0.55, 0.28), steel_mat, Vector3(0.0, 0.0, b_rot))
+			_add_mesh_box(root, Vector3(tx, 21.5, -61.0), Vector3(10.0, 0.55, 0.28), steel_mat, Vector3(0.0, 0.0, b_rot), false)
 
 
 static func _build_new_england_lighthouse(root: Node3D) -> void:
 	if not bool(_active_geo.get("has_water", false)):
 		_add_water_plane(root, Vector3(44.0, -0.5, -44.0), Vector2(130.0, 150.0), Color(0.10, 0.28, 0.44, 0.86), "new_england_lighthouse")
 	_add_mesh_box(root, Vector3(24.0, 6.5, -52.0), Vector3(4.5, 14.0, 4.5), _make_pbr_concrete_mat(Color(0.54, 0.55, 0.58), 0.88))
-	_add_mesh_box(root, Vector3(24.0, 11.0, -52.0), Vector3(4.7, 3.0, 4.7), _make_weathered_steel_mat(Color(0.68, 0.16, 0.14), 0.3, 0.65))
+	_add_mesh_box(root, Vector3(24.0, 11.0, -52.0), Vector3(4.7, 3.0, 4.7), _make_weathered_steel_mat(Color(0.68, 0.16, 0.14), 0.3, 0.65), Vector3.ZERO, false)
 	_add_emissive_box(root, Vector3(24.0, 14.8, -52.0), Vector3(2.4, 2.0, 2.4), Color(1.0, 0.92, 0.45))
 
 
@@ -2597,6 +2619,7 @@ static func _add_mountain_peak(parent: Node3D, pos: Vector3, radius: float, heig
 	rock.mesh = cyl
 	rock.position = pos
 	parent.add_child(rock)
+	rock.create_trimesh_collision()
 
 	var cap := MeshInstance3D.new()
 	var scyl := CylinderMesh.new()
@@ -2611,6 +2634,7 @@ static func _add_mountain_peak(parent: Node3D, pos: Vector3, radius: float, heig
 	cap.mesh = scyl
 	cap.position = pos + Vector3(0.0, height * 0.38, 0.0)
 	parent.add_child(cap)
+	cap.create_trimesh_collision()
 
 
 static func _add_pine(parent: Node3D, pos: Vector3) -> void:
@@ -2621,6 +2645,7 @@ static func _add_pine(parent: Node3D, pos: Vector3) -> void:
 	var trunk := MeshInstance3D.new()
 	trunk.mesh = pack["trunk"]
 	tree.add_child(trunk)
+	trunk.create_trimesh_collision()
 	var crown := MeshInstance3D.new()
 	crown.mesh = pack["crown"]
 	crown.material_override = _make_foliage_wind_mat(Color(0.08, 0.22, 0.12), Color(0.17, 0.35, 0.19), 1.15, 0.028, Color(0.16, 0.30, 0.14))
@@ -2636,6 +2661,7 @@ static func _add_palm(parent: Node3D, pos: Vector3) -> void:
 	var trunk := MeshInstance3D.new()
 	trunk.mesh = pack["trunk"]
 	tree.add_child(trunk)
+	trunk.create_trimesh_collision()
 	var crown := MeshInstance3D.new()
 	crown.mesh = pack["crown"]
 	crown.material_override = _make_foliage_wind_mat(Color(0.14, 0.38, 0.15), Color(0.28, 0.56, 0.21), 1.55, 0.065, Color(0.28, 0.48, 0.16))
@@ -2658,6 +2684,7 @@ static func _build_gateway_arch(root: Node3D, pos: Vector3) -> void:
 	arch.rotation_degrees = Vector3(0.0, 0.0, 0.0)
 	arch.position = pos + Vector3(0.0, 2.0, 0.0)
 	root.add_child(arch)
+	arch.create_trimesh_collision()
 
 
 static func _build_red_rock_arch(root: Node3D, pos: Vector3) -> void:
@@ -2673,6 +2700,7 @@ static func _build_red_rock_arch(root: Node3D, pos: Vector3) -> void:
 	arch.mesh = torus
 	arch.position = pos + Vector3(0.0, 1.5, 0.0)
 	root.add_child(arch)
+	arch.create_trimesh_collision()
 
 
 ## Spawns a lightweight live State Environmental Twist trigger node.
