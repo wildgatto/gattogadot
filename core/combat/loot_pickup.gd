@@ -11,8 +11,8 @@ var weapon: ProceduralWeaponData = null
 @onready var _ground_ring: MeshInstance3D = get_node_or_null("GroundRing") as MeshInstance3D
 
 var _time: float = 0.0
-var _beam_base_emission: float = 1.1
-var _beam_highlight_emission: float = 2.4
+var _beam_base_emission: float = 3.6
+var _beam_highlight_emission: float = 5.2
 var _current_rarity_color: Color = Color.WHITE
 
 
@@ -83,7 +83,7 @@ func _apply_rarity_visuals() -> void:
 		var beam_mat := StandardMaterial3D.new()
 		beam_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		beam_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-		beam_mat.albedo_color = Color(_current_rarity_color.r, _current_rarity_color.g, _current_rarity_color.b, 0.38)
+		beam_mat.albedo_color = Color(_current_rarity_color.r, _current_rarity_color.g, _current_rarity_color.b, 0.72)
 		beam_mat.emission_enabled = true
 		beam_mat.emission = _current_rarity_color
 		beam_mat.emission_energy_multiplier = _beam_base_emission

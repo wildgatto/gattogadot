@@ -732,7 +732,7 @@ func _test_phase6b_live_startup_scene() -> void:
 		_assert(plaza.get_node_or_null("CorpEnforcer_2") != null, "CorpEnforcer_2 missing in plaza")
 		_assert(plaza.get_node_or_null("ConvoyHauler") != null, "ConvoyHauler missing in plaza")
 		var uplink := plaza.get_node_or_null("UplinkZone")
-		_assert(uplink != null and uplink.get_node_or_null("OmniStockBillboard") != null, "UplinkZone stock billboard missing")
+		_assert(uplink != null and uplink.get_node_or_null("HoloStockBillboard/OmniStockBillboard") != null, "UplinkZone stock billboard missing")
 		_assert(plaza.get_node_or_null("PlazaLootBeam_0") != null and plaza.get_node_or_null("PlazaLootBeam_1") != null, "Plaza loot beams missing")
 
 	root.remove_child(inst)

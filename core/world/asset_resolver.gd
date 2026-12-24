@@ -162,6 +162,27 @@ static func _find_animation_player(node: Node) -> AnimationPlayer:
 	return null
 
 
+## Prints a single startup summary of how many .glb/.gltf models are present vs. fallback.
+static func print_model_diagnostics() -> void:
+	var folders := {
+		"weapons": DIR_WEAPONS,
+		"corp_drone": DIR_CORP_DRONE,
+		"corp_enforcer": DIR_CORP_ENFORCER,
+		"mirror_boss": DIR_MIRROR_BOSS,
+		"hover_bike": DIR_HOVER_BIKE,
+		"convoy_hauler": DIR_CONVOY_HAULER,
+		"buildings": DIR_BUILDINGS,
+		"cover": DIR_COVER,
+	}
+	var parts: Array[String] = []
+	var total := 0
+	for key in folders.keys():
+		var count := list_models(folders[key]).size()
+		total += count
+		parts.append("%s=%d" % [key, count])
+	print("[AssetResolver] Models loaded: %d total (%s)" % [total, ", ".join(parts)])
+
+
 static func build_stylized_box(size: Vector3, base_color: Color, neon_color: Color = Color.TRANSPARENT) -> Node3D:
 	var root := Node3D.new()
 	var body := MeshInstance3D.new()

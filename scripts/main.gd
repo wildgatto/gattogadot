@@ -12,6 +12,11 @@ const UplinkZoneScript = preload("res://core/narrative/uplink_zone.gd")
 const ConvoyHaulerScript = preload("res://core/narrative/convoy_hauler.gd")
 const EnemyBaseScript = preload("res://core/enemies/enemy_base.gd")
 const SUNSET_HDRI_PATH := "res://packs/base_campaign/assets/environments/hdri/industrial_sunset_puresky_2k.exr"
+const URBAN_FACADE_SHADER: Shader = preload("res://core/visuals/urban_facade.gdshader")
+const HoloStockBillboardScript = preload("res://core/visuals/holo_stock_billboard.gd")
+const ASPHALT_DIFF_PATH := "res://packs/base_campaign/assets/textures/terrain/rocky_terrain_02_diff_2k.jpg"
+const ASPHALT_NORM_PATH := "res://packs/base_campaign/assets/textures/terrain/rocky_terrain_02_nor_gl_2k.jpg"
+const ASPHALT_ROUGH_PATH := "res://packs/base_campaign/assets/textures/terrain/rocky_terrain_02_rough_2k.jpg"
 
 @onready var world_env: WorldEnvironment = $WorldEnvironment
 @onready var world_container: Node3D = $WorldContainer
@@ -24,7 +29,7 @@ var skill_tree: Node = null
 var skill_tree_ui: CanvasLayer = null
 var mod_manager_ui: CanvasLayer = null
 var _omni_stock_price: float = 94.20
-var _stock_label_3d: Label = null
+var _stock_billboard: Node3D = null
 var _minimap_timer: float = 0.0
 var _convoy_ref: Node3D = null
 
@@ -58,14 +63,15 @@ func _ready() -> void:
 	if SaveManager != null and SaveManager.has_method("bind_runtime"):
 		SaveManager.bind_runtime(player, skill_tree, campaign_runner)
 
+	AssetResolver.print_model_diagnostics()
 	_load_neon_megacity_plaza()
 	_sync_hud_from_player()
 
 
 func _process(delta: float) -> void:
 	_omni_stock_price = maxf(0.42, _omni_stock_price - delta * 1.15)
-	if _stock_label_3d != null:
-		_stock_label_3d.text = "OMNI\n$%.2f\n▼ -%.1f%%" % [_omni_stock_price, clampf(100.0 - _omni_stock_price, 0.0, 99.6)]
+	if _stock_billboard != null and _stock_billboard.has_method("update_price"):
+		_stock_billboard.call("update_price", _omni_stock_price)
 	_minimap_timer += delta
 	if _minimap_timer >= 0.12:
 		_minimap_timer = 0.0
@@ -118,22 +124,33 @@ func _load_neon_megacity_plaza() -> void:
 	var fbox := BoxMesh.new()
 	fbox.size = Vector3(140.0, 1.0, 140.0)
 	var asphalt := StandardMaterial3D.new()
-	asphalt.albedo_color = Color(0.09, 0.10, 0.13)
-	asphalt.metallic = 0.25
-	asphalt.roughness = 0.32
+	asphalt.albedo_color = Color(0.16, 0.18, 0.22)
+	asphalt.metallic = 0.35
+	asphalt.roughness = 0.38
+	asphalt.uv1_scale = Vector3(24.0, 24.0, 1.0)
+	if ResourceLoader.exists(ASPHALT_DIFF_PATH):
+		asphalt.albedo_texture = ResourceLoader.load(ASPHALT_DIFF_PATH) as Texture2D
+	if ResourceLoader.exists(ASPHALT_NORM_PATH):
+		asphalt.normal_enabled = true
+		asphalt.normal_texture = ResourceLoader.load(ASPHALT_NORM_PATH) as Texture2D
+	if ResourceLoader.exists(ASPHALT_ROUGH_PATH):
+		asphalt.roughness_texture = ResourceLoader.load(ASPHALT_ROUGH_PATH) as Texture2D
 	fbox.material = asphalt
 	floor_mesh.mesh = fbox
 	floor_mesh.position = Vector3(0.0, -0.5, -18.0)
 	floor_body.add_child(floor_mesh)
 	plaza.add_child(floor_body)
 
-	# Elevated concrete overpass bridge
+	# Elevated concrete overpass bridge with urban facade shader
 	var overpass := MeshInstance3D.new()
 	overpass.name = "OverpassBridge"
 	var obox := BoxMesh.new()
 	obox.size = Vector3(120.0, 1.4, 9.0)
-	var concrete := StylizedMeshFactory.make_cel_material(Color(0.24, 0.23, 0.26), Color.BLACK, 0.0, StylizedMeshFactory.OMNI_AMBER, 0.25)
-	obox.material = concrete
+	var facade_mat := ShaderMaterial.new()
+	facade_mat.shader = URBAN_FACADE_SHADER
+	facade_mat.set_shader_parameter("neon_color", StylizedMeshFactory.OMNI_AMBER)
+	facade_mat.set_shader_parameter("window_density", 12.0)
+	obox.material = facade_mat
 	overpass.mesh = obox
 	overpass.position = Vector3(0.0, 6.2, -34.0)
 	plaza.add_child(overpass)
@@ -142,7 +159,7 @@ func _load_neon_megacity_plaza() -> void:
 		var pillar := MeshInstance3D.new()
 		var pbox := BoxMesh.new()
 		pbox.size = Vector3(2.4, 6.5, 2.8)
-		pbox.material = concrete
+		pbox.material = facade_mat
 		pillar.mesh = pbox
 		pillar.position = Vector3(px, 3.0, -34.0)
 		plaza.add_child(pillar)
@@ -162,7 +179,19 @@ func _load_neon_megacity_plaza() -> void:
 		var b_neon: Color = spec["neon"]
 		var b_node := AssetResolver.instantiate_first_or_fallback(
 			AssetResolver.DIR_BUILDINGS,
-			func() -> Node3D: return AssetResolver.build_stylized_box(b_size, Color(0.11, 0.12, 0.16), b_neon),
+			func() -> Node3D:
+				var root_b := Node3D.new()
+				var mi := MeshInstance3D.new()
+				var bm := BoxMesh.new()
+				bm.size = b_size
+				var fmat := ShaderMaterial.new()
+				fmat.shader = URBAN_FACADE_SHADER
+				fmat.set_shader_parameter("neon_color", b_neon)
+				fmat.set_shader_parameter("window_density", 10.0)
+				bm.material = fmat
+				mi.mesh = bm
+				root_b.add_child(mi)
+				return root_b,
 			b_size.y,
 			b_neon,
 			false
@@ -201,40 +230,19 @@ func _load_neon_megacity_plaza() -> void:
 	tower_mesh.position = Vector3(0.0, 9.0, 0.0)
 	uplink.add_child(tower_mesh)
 
-	var sub_vp := SubViewport.new()
-	sub_vp.name = "StockTickerViewport"
-	sub_vp.size = Vector2i(320, 180)
-	sub_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	uplink.add_child(sub_vp)
+	_stock_billboard = HoloStockBillboardScript.new()
+	_stock_billboard.name = "HoloStockBillboard"
+	_stock_billboard.position = Vector3(0.0, 14.8, 1.8)
+	uplink.add_child(_stock_billboard)
 
-	var bg := ColorRect.new()
-	bg.color = Color(0.12, 0.02, 0.03, 1.0)
-	bg.size = Vector2(320, 180)
-	sub_vp.add_child(bg)
-
-	_stock_label_3d = Label.new()
-	_stock_label_3d.text = "OMNI\n$94.20\n▼ -5.8%"
-	_stock_label_3d.modulate = Color(1.0, 0.24, 0.24)
-	_stock_label_3d.size = Vector2(320, 180)
-	_stock_label_3d.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_stock_label_3d.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	sub_vp.add_child(_stock_label_3d)
-
-	var billboard := MeshInstance3D.new()
-	billboard.name = "OmniStockBillboard"
-	var quad := QuadMesh.new()
-	quad.size = Vector2(6.4, 3.6)
-	var bmat := StandardMaterial3D.new()
-	bmat.albedo_texture = sub_vp.get_texture()
-	bmat.emission_enabled = true
-	bmat.emission = Color(1.0, 0.18, 0.18)
-	bmat.emission_energy_multiplier = 2.2
-	bmat.emission_texture = sub_vp.get_texture()
-	bmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	quad.material = bmat
-	billboard.mesh = quad
-	billboard.position = Vector3(0.0, 15.5, 1.4)
-	uplink.add_child(billboard)
+	# Cool cyan bounce fill light near the plaza center
+	var bounce := OmniLight3D.new()
+	bounce.name = "CyanBounceFill"
+	bounce.light_color = Color(0.20, 0.85, 1.0)
+	bounce.light_energy = 2.4
+	bounce.omni_range = 32.0
+	bounce.position = Vector3(-6.0, 4.5, -10.0)
+	plaza.add_child(bounce)
 
 	# Drifting sunset smoke/ember particles
 	var embers := GPUParticles3D.new()
@@ -300,7 +308,7 @@ func _load_neon_megacity_plaza() -> void:
 	# 2 glowing 8.5m rarity loot beams on the plaza
 	var loot_specs := [
 		{"pos": Vector3(-2.5, 0.05, -14.0), "rarity": ProceduralWeaponData.Rarity.LEGENDARY},
-		{"pos": Vector3(3.2, 0.05, -16.5), "rarity": ProceduralWeaponData.Rarity.RARE},
+		{"pos": Vector3(3.2, 0.05, -16.5), "rarity": ProceduralWeaponData.Rarity.EPIC},
 	]
 	for l_idx in range(loot_specs.size()):
 		var ls: Dictionary = loot_specs[l_idx]
@@ -323,18 +331,20 @@ func _apply_sunset_atmosphere() -> void:
 	if world_env != null and world_env.environment != null:
 		var env := world_env.environment
 		env.background_mode = Environment.BG_SKY
-		env.tonemap_mode = Environment.TONE_MAPPER_AGX
+		env.tonemap_mode = Environment.TONE_MAPPER_ACES
 		env.sdfgi_enabled = true
 		env.ssao_enabled = true
 		env.glow_enabled = true
-		env.glow_hdr_threshold = 1.0
+		env.glow_intensity = 0.85
+		env.glow_bloom = 0.18
+		env.glow_hdr_threshold = 0.95
 		env.fog_enabled = true
-		env.fog_light_color = Color(0.95, 0.52, 0.24)
-		env.fog_density = 0.0065
+		env.fog_light_color = Color(1.0, 0.55, 0.26)
+		env.fog_density = 0.0068
 		env.fog_sky_affect = 0.0
 		env.volumetric_fog_enabled = true
-		env.volumetric_fog_density = 0.009
-		env.volumetric_fog_albedo = Color(1.0, 0.60, 0.28)
+		env.volumetric_fog_density = 0.0085
+		env.volumetric_fog_albedo = Color(1.0, 0.58, 0.26)
 		env.volumetric_fog_sky_affect = 0.0
 		if ResourceLoader.exists(SUNSET_HDRI_PATH):
 			var tex := ResourceLoader.load(SUNSET_HDRI_PATH)
@@ -345,8 +355,8 @@ func _apply_sunset_atmosphere() -> void:
 				sky.sky_material = pmat
 				env.sky = sky
 	if sun != null:
-		sun.light_color = Color(1.0, 0.68, 0.36)
-		sun.light_energy = 1.85
+		sun.light_color = Color(1.0, 0.549, 0.259) # #ff8c42
+		sun.light_energy = 2.0
 
 
 func _on_interaction_triggered(_target: Node, message: String) -> void:
