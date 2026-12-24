@@ -112,6 +112,61 @@ static func build_hub_set_piece(parent: Node3D, hub_id: String, anchor_y: float 
 	}
 
 
+## Spawns a glowing Natural Resource Vein / Extraction Rig tinted with the state's
+## signature resource_color and labeled for the player.
+static func build_resource_vein(parent: Node3D, state_code: String, pos: Vector3) -> Node3D:
+	var sdata := EvilAIHarvester.get_state_resource(state_code)
+	var col := Color.from_string(str(sdata.get("resource_color", "#00F0FF")), Color(0.0, 0.94, 1.0))
+	var res_name := str(sdata.get("short_resource", "Mineral")).to_upper()
+
+	var vein := Node3D.new()
+	vein.name = "ResourceVein_%s" % state_code.to_upper()
+	vein.position = pos
+
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = col
+	mat.emission_enabled = true
+	mat.emission = col
+	mat.emission_energy_multiplier = 2.4
+
+	var crystal := MeshInstance3D.new()
+	var prism := CylinderMesh.new()
+	prism.top_radius = 0.25
+	prism.bottom_radius = 1.35
+	prism.height = 3.6
+	prism.radial_segments = 6
+	prism.material = mat
+	crystal.mesh = prism
+	crystal.position = Vector3(0.0, 1.8, 0.0)
+	vein.add_child(crystal)
+
+	var label := Label3D.new()
+	label.text = "%s VEIN — EXTRACTION IN PROGRESS" % res_name
+	label.position = Vector3(0.0, 4.4, 0.0)
+	label.modulate = col
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	vein.add_child(label)
+
+	parent.add_child(vein)
+	return vein
+
+
+## Spawns a state's progressive Evil AI Harvester wave (Tiers 1..8) around a glowing resource vein.
+static func spawn_state_harvester_wave(parent: Node3D, state_code: String, center: Vector3, tiers: Array[int]) -> Dictionary:
+	var vein := build_resource_vein(parent, state_code, center)
+	var units: Array[EvilAIHarvester] = []
+	var count := maxi(tiers.size(), 1)
+	for i in range(tiers.size()):
+		var angle := (TAU * float(i)) / float(count)
+		var radius := 6.5 + float(i % 2) * 2.5
+		var unit := EvilAIHarvester.new()
+		unit.configure(state_code, tiers[i], vein)
+		unit.position = center + Vector3(cos(angle) * radius, 0.0, sin(angle) * radius)
+		parent.add_child(unit)
+		units.append(unit)
+	return {"vein": vein, "harvesters": units}
+
+
 static func get_state_terrain_family(hub_id: String) -> String:
 	var h := USWorldMap.get_hub(hub_id)
 	if not h.is_empty():

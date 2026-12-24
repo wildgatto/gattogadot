@@ -144,3 +144,41 @@ layout_mode = 2
 unique_name_in_owner = true
 layout_mode = 2
 text = "[4] CORR"
+
+[node name="BossBackdrop" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+visible = false
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -240.0
+offset_top = 20.0
+offset_right = 240.0
+offset_bottom = 86.0
+grow_horizontal = 2
+
+[node name="BossPanel" type="VBoxContainer" parent="BossBackdrop"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="BossNameLabel" type="Label" parent="BossBackdrop/BossPanel"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "[T8] STATE APEX OVERLORD"
+horizontal_alignment = 1
+
+[node name="BossShieldBar" type="ProgressBar" parent="BossBackdrop/BossPanel"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(440, 8)
+layout_mode = 2
+max_value = 100.0
+value = 100.0
+show_percentage = false
+
+[node name="BossHpBar" type="ProgressBar" parent="BossBackdrop/BossPanel"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(440, 14)
+layout_mode = 2
+max_value = 100.0
+value = 100.0
+show_percentage = false

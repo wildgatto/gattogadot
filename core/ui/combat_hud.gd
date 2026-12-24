@@ -36,6 +36,10 @@ const ELEMENT_SHORT: Dictionary = {
 var _shield_break_flash: float = 0.0
 var _last_shield: float = -1.0
 
+@onready var _boss_backdrop: PanelContainer = get_node_or_null("%BossBackdrop") as PanelContainer
+@onready var _boss_name_label: Label = get_node_or_null("%BossNameLabel") as Label
+@onready var _boss_hp_bar: ProgressBar = get_node_or_null("%BossHpBar") as ProgressBar
+@onready var _boss_shield_bar: ProgressBar = get_node_or_null("%BossShieldBar") as ProgressBar
 @onready var _hp_bar: ProgressBar = get_node_or_null("%HpBar") as ProgressBar
 @onready var _shield_bar: ProgressBar = get_node_or_null("%ShieldBar") as ProgressBar
 @onready var _hp_text: Label = get_node_or_null("%HpText") as Label
@@ -52,6 +56,7 @@ var _last_shield: float = -1.0
 
 
 func _ready() -> void:
+	add_to_group("combat_hud")
 	_apply_hud_styles()
 
 
@@ -174,3 +179,26 @@ func set_mission(mission_title: String, objective_text: String) -> void:
 
 func get_minimap() -> TacticalMinimap:
 	return get_node_or_null("TacticalMinimap") as TacticalMinimap
+
+
+func show_boss_bar(boss_name: String, hp: float, max_hp: float, shield: float = 0.0, max_shield: float = 0.0, accent: Color = Color(1.0, 0.35, 0.2)) -> void:
+	if _boss_backdrop == null:
+		return
+	_boss_backdrop.visible = true
+	_boss_backdrop.add_theme_stylebox_override("panel", _make_panel_style(accent))
+	if _boss_name_label != null:
+		_boss_name_label.text = boss_name.to_upper()
+		_boss_name_label.modulate = accent
+	if _boss_hp_bar != null:
+		_boss_hp_bar.max_value = maxf(max_hp, 1.0)
+		_boss_hp_bar.value = clampf(hp, 0.0, _boss_hp_bar.max_value)
+		_boss_hp_bar.add_theme_stylebox_override("fill", _make_bar_style(accent))
+	if _boss_shield_bar != null:
+		_boss_shield_bar.visible = max_shield > 0.0
+		_boss_shield_bar.max_value = maxf(max_shield, 1.0)
+		_boss_shield_bar.value = clampf(shield, 0.0, _boss_shield_bar.max_value)
+
+
+func hide_boss_bar() -> void:
+	if _boss_backdrop != null:
+		_boss_backdrop.visible = false

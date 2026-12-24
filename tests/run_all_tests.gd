@@ -43,6 +43,7 @@ func _run_all() -> void:
 	_test_phase4c_mirror_boss()
 	_test_phase4d_relay_chain()
 	_test_phase4e_singularity_audit()
+	_test_evil_ai_harvester_system()
 	_test_phase5a_visuals()
 	_test_phase5b_hud_and_feedback()
 	_test_phase5c_workbench_escalation_schema()
@@ -1046,3 +1047,73 @@ func _test_milestone8_governors_and_missions() -> void:
 	root.remove_child(mm)
 	mm.free()
 	print("[OK] Milestone 8: 12 governors/missions, 3 state set-pieces, mission lifecycle & SaveManager persistence verified")
+
+
+func _test_evil_ai_harvester_system() -> void:
+	# 1. Verify all 50 US states exist in state_resources.json with valid resources/colors
+	var all_states := EvilAIHarvester.load_state_resources()
+	_assert(all_states.size() == 50, "state_resources.json should contain all 50 US states (got %d)" % all_states.size())
+	var expected_codes: Array[String] = [
+		"AL","AK","AZ","AR","CA","CO","CT","DE","FL","GA",
+		"HI","ID","IL","IN","IA","KS","KY","LA","ME","MD",
+		"MA","MI","MN","MS","MO","MT","NE","NV","NH","NJ",
+		"NM","NY","NC","ND","OH","OK","OR","PA","RI","SC",
+		"SD","TN","TX","UT","VT","VA","WA","WV","WI","WY",
+	]
+	for code in expected_codes:
+		_assert(all_states.has(code), "state_resources.json missing state %s" % code)
+		if all_states.has(code):
+			var d := all_states[code] as Dictionary
+			_assert(not str(d.get("short_resource", "")).is_empty(), "%s should have short_resource" % code)
+			_assert(not str(d.get("resources", "")).is_empty(), "%s should have resources" % code)
+			_assert(str(d.get("resource_color", "")).begins_with("#"), "%s resource_color should be hex" % code)
+			_assert(not str(d.get("megacorp", "")).is_empty(), "%s should have megacorp" % code)
+
+	# 2. Verify all 8 tiers strictly increase in effective toughness (HP + Shield) and map to enemies/evil_ai_t1..t8
+	var tiers := EvilAIHarvester.load_tiers()
+	_assert(tiers.size() == 8, "evil_ai_tiers.json should contain exactly 8 tiers (got %d)" % tiers.size())
+	var prev_toughness := 0.0
+	for i in range(tiers.size()):
+		var td := tiers[i] as Dictionary
+		var tnum := int(td.get("tier", 0))
+		_assert(tnum == i + 1, "Tier index mismatch: expected %d got %d" % [i + 1, tnum])
+		var expected_asset := "enemies/evil_ai_t%d" % tnum
+		_assert(str(td.get("asset_id", "")) == expected_asset, "Tier %d asset_id should be %s" % [tnum, expected_asset])
+		var toughness := float(td.get("hp", 0.0)) + float(td.get("shield", 0.0))
+		_assert(toughness > prev_toughness, "Tier %d toughness (%.1f) must exceed Tier %d (%.1f)" % [tnum, toughness, tnum - 1, prev_toughness])
+		prev_toughness = toughness
+
+	# 3. Verify spawning FL Tier 1-8 harvesters applies resource tint and triggers CombatHUD boss bar for Tier 8
+	var hud_scene: PackedScene = load("res://core/ui/combat_hud.tscn")
+	var hud := hud_scene.instantiate() as CombatHUD
+	root.add_child(hud)
+
+	var arena := Node3D.new()
+	root.add_child(arena)
+	var wave := StateMapBuilder.spawn_state_harvester_wave(arena, "FL", Vector3.ZERO, [1, 2, 3, 4, 5, 6, 7, 8])
+	var vein := wave.get("vein") as Node3D
+	var harvesters: Array = wave.get("harvesters", [])
+	_assert(vein != null, "spawn_state_harvester_wave should create a resource vein")
+	_assert(harvesters.size() == 8, "spawn_state_harvester_wave should spawn 8 harvesters")
+
+	var fl_color := Color.from_string("#00F0FF", Color.CYAN)
+	var t8_found := false
+	for h in harvesters:
+		var unit := h as EvilAIHarvester
+		_assert(unit != null, "Spawned unit should be EvilAIHarvester")
+		if unit != null:
+			_assert(unit.resource_color.is_equal_approx(fl_color), "FL harvester T%d should use #00F0FF tint" % unit.tier)
+			_assert(unit.display_name.begins_with("[T%d]" % unit.tier), "Harvester label should include [T%d]" % unit.tier)
+			if unit.tier == 8:
+				t8_found = true
+				_assert(unit.is_boss, "Tier 8 harvester must be marked as boss")
+	_assert(t8_found, "Wave should include Tier 8 boss")
+
+	var boss_backdrop := hud.get_node_or_null("%BossBackdrop") as Control
+	_assert(boss_backdrop != null and boss_backdrop.visible, "CombatHUD BossBackdrop should be visible after spawning Tier 8 boss")
+
+	root.remove_child(arena)
+	arena.free()
+	root.remove_child(hud)
+	hud.free()
+	print("[OK] Evil AI Harvester System: 50 states, 8 progressive tiers, vein beams & T8 boss HUD verified")

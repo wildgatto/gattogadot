@@ -182,8 +182,9 @@ func subvert() -> bool:
 	if label != null:
 		label.text = "ALLY"
 	enemy_subverted.emit(self)
-	if SignalBus != null:
-		SignalBus.objective_event.emit("enemy_subverted", enemy_id, PackedStringArray([enemy_id, "faction:ALLY"]), self)
+	var sb := get_node_or_null("/root/SignalBus")
+	if sb != null:
+		sb.objective_event.emit("enemy_subverted", enemy_id, PackedStringArray([enemy_id, "faction:ALLY"]), self)
 	return true
 
 
