@@ -47,3 +47,8 @@
 - Added `boss_id` filtering in `core/narrative/campaign_runner.gd`.
 - Created 3-mission `packs/base_campaign/campaigns/boardroom_mirror.json` with `assimilate_archon` vs. `spam_bot_exile` finale choices.
 - Added Phase 4C tests in `tests/run_all_tests.gd` (133 passed, 0 failed).
+
+## Phase 4D — Quarterly Earnings Sabotage (Synchronized Relay Chain Hack)
+- Created `core/narrative/relay_chain_manager.gd` with 3-relay synchronized countdown, wave escalation signals, timeout reset, live `OMNI: $420.00` -> `$0.00` stock-ticker updates, and `relay_chain` objective event emission.
+- Created 3-mission `packs/base_campaign/campaigns/quarterly_earnings_sabotage.json` across `corp_wasteland` and `neon_megacity_ruins` with `crash_stock_zero` vs. `short_sell_acquire_nullforge` choices.
+- Added Phase 4D tests in `tests/run_all_tests.gd` (141 passed, 0 failed).

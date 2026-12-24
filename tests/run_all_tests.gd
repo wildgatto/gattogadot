@@ -41,6 +41,7 @@ func _run_all() -> void:
 	_test_phase4a_drone_subversion()
 	_test_phase4b_convoy_hauler()
 	_test_phase4c_mirror_boss()
+	_test_phase4d_relay_chain()
 
 
 func _collect_json_files(dir_path: String, out: Array[String]) -> void:
@@ -414,3 +415,41 @@ func _test_phase4c_mirror_boss() -> void:
 	root.remove_child(boss)
 	boss.free()
 	print("[OK] Phase 4C: ARCHON-9 adaptation, phases, boss_defeated, and boardroom_mirror verified")
+
+
+func _test_phase4d_relay_chain() -> void:
+	var rcm_script: GDScript = load("res://core/narrative/relay_chain_manager.gd")
+	var rcm: Node = rcm_script.new()
+	rcm.set("time_limit_sec", 10.0)
+	rcm.set("total_relays", 3)
+	root.add_child(rcm)
+
+	rcm.call("start_chain")
+	_assert(str(rcm.call("get_ticker_text")) == "OMNI: $420.00", "Initial stock ticker should be OMNI: $420.00")
+	rcm.call("hack_relay", "r1")
+	_assert(is_equal_approx(float(rcm.get("stock_price")), 280.0), "Stock price should drop to $280 after 1/3 relays")
+	# Timeout reset
+	rcm.call("_process", 15.0)
+	_assert(int(rcm.call("get_hacked_count")) == 0 and is_equal_approx(float(rcm.get("stock_price")), 420.0), "Timer expiry should reset relay chain and ticker")
+	# Complete chain
+	rcm.call("hack_relay", "r1")
+	rcm.call("hack_relay", "r2")
+	rcm.call("hack_relay", "r3")
+	_assert(bool(rcm.get("is_completed")) and is_equal_approx(float(rcm.get("stock_price")), 0.0), "Hacking 3/3 relays should complete chain and crash stock to $0.00")
+
+	var cr_script: GDScript = load("res://core/narrative/campaign_runner.gd")
+	var cr: Node = cr_script.new()
+	root.add_child(cr)
+	var loaded: bool = bool(cr.call("load_campaign", "res://packs/base_campaign/campaigns/quarterly_earnings_sabotage.json"))
+	_assert(loaded, "Failed to load quarterly_earnings_sabotage.json")
+	var sb := root.get_node_or_null("/root/SignalBus")
+	if loaded and sb != null:
+		sb.emit_signal("objective_event", "sector_visited", "corp_wasteland", PackedStringArray([]), cr)
+		sb.emit_signal("objective_event", "relay_chain", "omni_broadcast_chain", PackedStringArray(["relay_chain"]), cr)
+		_assert(int(cr.get("current_mission_index")) == 1, "Expected quarterly_earnings_sabotage to advance after relay_chain")
+
+	root.remove_child(cr)
+	cr.free()
+	root.remove_child(rcm)
+	rcm.free()
+	print("[OK] Phase 4D: RelayChainManager, ticker, timeout reset, and quarterly_earnings_sabotage verified")
