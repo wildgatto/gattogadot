@@ -5,6 +5,7 @@ class_name StateMapBuilder
 ## 12 US state hubs in USWorldMap. Optimized for Intel Iris Xe (no heavy shaders/shadows).
 
 const GovernorNPCScene: PackedScene = preload("res://core/npcs/governor_npc.tscn")
+const GLBModelLoader = preload("res://core/world/glb_model_loader.gd")
 const STATE_GEOGRAPHY_PATH: String = "res://packs/base_campaign/data/state_geography.json"
 
 const TERRAIN_SIZE: float = 640.0

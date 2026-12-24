@@ -7,6 +7,8 @@ class_name GovernorNPC
 
 signal interacted(governor_data: Dictionary, npc: GovernorNPC)
 
+const GLBModelLoader = preload("res://core/world/glb_model_loader.gd")
+
 @export var interact_radius: float = 4.5
 
 var governor_data: Dictionary = {}
