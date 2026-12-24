@@ -10,14 +10,25 @@ class_name InteractableObject
 @export var required_lockpick: int = 25
 @export var opens_nexus_terminal: bool = false
 
-@onready var mesh_instance: MeshInstance3D = get_node_or_null("MeshInstance3D")
-var _base_material: StandardMaterial3D = null
+var _highlight_materials: Array[StandardMaterial3D] = []
 
 
 func _ready() -> void:
-	if mesh_instance and mesh_instance.get_active_material(0) is StandardMaterial3D:
-		_base_material = mesh_instance.get_active_material(0).duplicate()
-		mesh_instance.set_surface_override_material(0, _base_material)
+	_collect_materials(self)
+
+
+func _collect_materials(node: Node) -> void:
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		var count := mi.get_surface_override_material_count()
+		for i in range(count):
+			var mat := mi.get_active_material(i)
+			if mat is StandardMaterial3D:
+				var dup := (mat as StandardMaterial3D).duplicate()
+				mi.set_surface_override_material(i, dup)
+				_highlight_materials.append(dup)
+	for child in node.get_children():
+		_collect_materials(child)
 
 
 func get_interaction_prompt() -> String:
@@ -27,12 +38,11 @@ func get_interaction_prompt() -> String:
 
 
 func set_highlighted(enabled: bool) -> void:
-	if _base_material == null:
-		return
-	_base_material.emission_enabled = enabled
-	if enabled:
-		_base_material.emission = Color(0.2, 0.85, 0.35)
-		_base_material.emission_energy_multiplier = 0.45
+	for mat in _highlight_materials:
+		mat.emission_enabled = enabled
+		if enabled:
+			mat.emission = Color(0.18, 0.92, 0.55)
+			mat.emission_energy_multiplier = 0.65
 
 
 func interact(actor: Node) -> String:

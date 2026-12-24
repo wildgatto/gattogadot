@@ -5,6 +5,7 @@ class_name SectorGenerator
 
 const CRATE_SCENE: PackedScene = preload("res://scenes/supply_crate.tscn")
 const TERMINAL_SCENE: PackedScene = preload("res://scenes/bunker_terminal.tscn")
+const TERRAIN_SHADER: Shader = preload("res://core/shaders/stylized_terrain.gdshader")
 
 @export var terrain_size: float = 120.0
 @export var terrain_subdivisions: int = 40
@@ -12,9 +13,11 @@ const TERMINAL_SCENE: PackedScene = preload("res://scenes/bunker_terminal.tscn")
 var _rng := RandomNumberGenerator.new()
 var _noise := FastNoiseLite.new()
 var _amplitude: float = 4.0
+var _active_biome: BiomeProfile = null
 
 
 func generate_sector(seed_value: int, biome: BiomeProfile) -> Vector3:
+	_active_biome = biome
 	_rng.seed = seed_value
 	_noise.seed = seed_value
 	_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
@@ -82,10 +85,22 @@ func _build_terrain(ground_color: Color) -> void:
 	st.generate_normals()
 	var mesh := st.commit()
 
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = ground_color
-	mat.roughness = 0.92
-	mesh.surface_set_material(0, mat)
+	if _active_biome != null and not _active_biome.terrain_albedo_path.is_empty() and ResourceLoader.exists(_active_biome.terrain_albedo_path):
+		var smat := ShaderMaterial.new()
+		smat.shader = TERRAIN_SHADER
+		smat.set_shader_parameter("albedo_tex", ResourceLoader.load(_active_biome.terrain_albedo_path))
+		if ResourceLoader.exists(_active_biome.terrain_normal_path):
+			smat.set_shader_parameter("normal_tex", ResourceLoader.load(_active_biome.terrain_normal_path))
+		if ResourceLoader.exists(_active_biome.terrain_rough_path):
+			smat.set_shader_parameter("rough_tex", ResourceLoader.load(_active_biome.terrain_rough_path))
+		smat.set_shader_parameter("tint_color", ground_color)
+		smat.set_shader_parameter("uv_scale", _active_biome.terrain_uv_scale)
+		mesh.surface_set_material(0, smat)
+	else:
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = ground_color
+		mat.roughness = 0.92
+		mesh.surface_set_material(0, mat)
 
 	var body := StaticBody3D.new()
 	body.name = "ProceduralTerrain"

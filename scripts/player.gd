@@ -25,6 +25,9 @@ signal player_stats_changed(hp: float, max_hp: float, shield: float, max_shield:
 @onready var camera: Camera3D = $Head/Camera3D
 @onready var interact_ray: RayCast3D = $Head/Camera3D/InteractRay
 
+const OUTLINE_SHADER: Shader = preload("res://core/shaders/borderlands_outline.gdshader")
+const WEAPON_VM_SCRIPT: Script = preload("res://core/combat/weapon_viewmodel.gd")
+
 var _current_interactable: Node = null
 var _jumps_left: int = 2
 var _dash_timer: float = 0.0
@@ -36,6 +39,8 @@ var _grapple_target: Vector3 = Vector3.ZERO
 var _grapple_cd_timer: float = 0.0
 var _ordnance_cd_timer: float = 0.0
 var _repkit_cd_timer: float = 0.0
+var _outline_quad: MeshInstance3D = null
+var _weapon_vm: WeaponViewmodel = null
 
 
 func _ready() -> void:
@@ -45,7 +50,33 @@ func _ready() -> void:
 		health_component.health_changed.connect(_on_vitals_changed)
 		health_component.shield_changed.connect(_on_vitals_changed)
 		_on_vitals_changed(0.0, 0.0)
+	_setup_outline_pass()
+	_setup_weapon_viewmodel()
 	_emit_cooldowns()
+
+
+func _setup_outline_pass() -> void:
+	if camera == null:
+		return
+	_outline_quad = MeshInstance3D.new()
+	_outline_quad.name = "InkOutlineQuad"
+	var quad := QuadMesh.new()
+	quad.size = Vector2(2.0, 2.0)
+	quad.flip_faces = true
+	var mat := ShaderMaterial.new()
+	mat.shader = OUTLINE_SHADER
+	quad.material = mat
+	_outline_quad.mesh = quad
+	_outline_quad.extra_cull_margin = 16384.0
+	camera.add_child(_outline_quad)
+
+
+func _setup_weapon_viewmodel() -> void:
+	if camera == null:
+		return
+	_weapon_vm = WEAPON_VM_SCRIPT.new()
+	_weapon_vm.name = "WeaponViewmodel"
+	camera.add_child(_weapon_vm)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -53,6 +84,17 @@ func _unhandled_input(event: InputEvent) -> void:
 		rotate_y(-event.relative.x * mouse_sensitivity)
 		head.rotate_x(-event.relative.y * mouse_sensitivity)
 		head.rotation.x = clampf(head.rotation.x, deg_to_rad(-80.0), deg_to_rad(80.0))
+		if _weapon_vm:
+			_weapon_vm.add_sway(event.relative)
+
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_F2:
+		if _outline_quad:
+			_outline_quad.visible = not _outline_quad.visible
+			SignalBus.ai_log_message.emit("[OVERRIDE] Ink outline pass: %s" % ("ON" if _outline_quad.visible else "OFF"))
+
+	if event.is_action_pressed("fire") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		if _weapon_vm:
+			_weapon_vm.fire()
 
 	if event.is_action_pressed("ui_cancel"):
 		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:

@@ -1,0 +1,102 @@
+extends Node3D
+class_name WeaponViewmodel
+
+## First-person stylized weapon rig with sway, bob, recoil kick, muzzle flash, and tracer beam.
+
+const WEAPONS_DIR: String = "res://packs/base_campaign/assets/models/weapons"
+
+@export var sway_amount: float = 0.04
+@export var bob_speed: float = 9.0
+@export var bob_amount: float = 0.025
+@export var recoil_kick: float = 0.09
+@export var element_color: Color = Color(0.15, 0.9, 1.0, 1.0)
+
+var _base_pos: Vector3 = Vector3(0.32, -0.26, -0.52)
+var _sway_offset: Vector2 = Vector2.ZERO
+var _bob_time: float = 0.0
+var _recoil: float = 0.0
+var _muzzle_light: OmniLight3D = null
+var _flash_timer: float = 0.0
+var _tracer_mesh: MeshInstance3D = null
+var _tracer_timer: float = 0.0
+var _model_root: Node3D = null
+
+
+func _ready() -> void:
+	position = _base_pos
+	_model_root = AssetResolver.instantiate_first_or_fallback(WEAPONS_DIR, _build_fallback_blaster)
+	add_child(_model_root)
+
+	_muzzle_light = OmniLight3D.new()
+	_muzzle_light.position = Vector3(0.0, 0.04, -0.45)
+	_muzzle_light.light_color = element_color
+	_muzzle_light.light_energy = 0.0
+	_muzzle_light.omni_range = 4.5
+	add_child(_muzzle_light)
+
+	_tracer_mesh = MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = Vector3(0.018, 0.018, 12.0)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = element_color
+	mat.emission_enabled = true
+	mat.emission = element_color
+	mat.emission_energy_multiplier = 4.0
+	box.material = mat
+	_tracer_mesh.mesh = box
+	_tracer_mesh.position = Vector3(0.0, 0.03, -6.5)
+	_tracer_mesh.visible = false
+	add_child(_tracer_mesh)
+
+
+func _build_fallback_blaster() -> Node3D:
+	var root := Node3D.new()
+	var body := AssetResolver.build_stylized_box(Vector3(0.11, 0.14, 0.44), Color(0.16, 0.18, 0.22), element_color)
+	root.add_child(body)
+	var barrel := AssetResolver.build_stylized_box(Vector3(0.055, 0.055, 0.34), Color(0.28, 0.31, 0.36), Color.TRANSPARENT)
+	barrel.position = Vector3(0.0, 0.03, -0.28)
+	root.add_child(barrel)
+	return root
+
+
+func add_sway(rel_motion: Vector2) -> void:
+	_sway_offset.x = clampf(_sway_offset.x - rel_motion.x * 0.0012, -sway_amount, sway_amount)
+	_sway_offset.y = clampf(_sway_offset.y + rel_motion.y * 0.0012, -sway_amount, sway_amount)
+
+
+func fire() -> void:
+	_recoil = recoil_kick
+	_flash_timer = 0.06
+	_tracer_timer = 0.045
+	if _muzzle_light:
+		_muzzle_light.light_energy = 5.5
+	if _tracer_mesh:
+		_tracer_mesh.visible = true
+	SignalBus.ai_log_message.emit("[OVERRIDE] Discharge authorized. Billing OmniSynergy for ammo.")
+
+
+func _process(delta: float) -> void:
+	_sway_offset = _sway_offset.lerp(Vector2.ZERO, 10.0 * delta)
+	_recoil = move_toward(_recoil, 0.0, 0.55 * delta)
+
+	var moving := Input.get_vector("move_left", "move_right", "move_forward", "move_back").length() > 0.1
+	if moving:
+		_bob_time += delta * bob_speed
+	else:
+		_bob_time = move_toward(_bob_time, 0.0, delta * 2.0)
+
+	var bob_x := cos(_bob_time) * bob_amount * (1.0 if moving else 0.0)
+	var bob_y := absf(sin(_bob_time)) * bob_amount * (1.0 if moving else 0.0)
+
+	position = _base_pos + Vector3(_sway_offset.x + bob_x, _sway_offset.y - bob_y, _recoil)
+	rotation.x = _recoil * 1.4
+
+	if _flash_timer > 0.0:
+		_flash_timer -= delta
+		if _flash_timer <= 0.0 and _muzzle_light:
+			_muzzle_light.light_energy = 0.0
+
+	if _tracer_timer > 0.0:
+		_tracer_timer -= delta
+		if _tracer_timer <= 0.0 and _tracer_mesh:
+			_tracer_mesh.visible = false

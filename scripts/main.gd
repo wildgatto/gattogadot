@@ -78,8 +78,28 @@ func _apply_biome_atmosphere(biome: BiomeProfile) -> void:
 	if biome == null or world_env == null or world_env.environment == null:
 		return
 	var env := world_env.environment
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX
+	env.sdfgi_enabled = true
+	env.ssao_enabled = true
+	env.glow_enabled = true
+	env.glow_hdr_threshold = 1.1
+	env.fog_enabled = true
 	env.fog_light_color = biome.fog_color
 	env.fog_density = biome.fog_density
+	env.volumetric_fog_enabled = true
+	env.volumetric_fog_density = biome.volumetric_fog_density
+	env.volumetric_fog_albedo = biome.fog_color
+
+	if not biome.hdri_path.is_empty() and ResourceLoader.exists(biome.hdri_path):
+		var tex := ResourceLoader.load(biome.hdri_path)
+		if tex is Texture2D:
+			var sky := Sky.new()
+			var pmat := PanoramaSkyMaterial.new()
+			pmat.panorama = tex as Texture2D
+			sky.sky_material = pmat
+			env.sky = sky
+			return
+
 	if env.sky and env.sky.sky_material is ProceduralSkyMaterial:
 		var sky_mat: ProceduralSkyMaterial = env.sky.sky_material
 		sky_mat.sky_top_color = biome.sky_top_color
