@@ -23,6 +23,7 @@ const ConvoyHaulerScript = preload("res://core/narrative/convoy_hauler.gd")
 const EnemyBaseScript = preload("res://core/enemies/enemy_base.gd")
 const TutorialHarvesterShowcaseScript = preload("res://core/enemies/tutorial_harvester_showcase.gd")
 const SUNSET_HDRI_PATH := "res://packs/base_campaign/assets/environments/hdri/industrial_sunset_puresky_2k.exr"
+const CLEAR_SKY_HDRI_PATH := "res://packs/base_campaign/assets/environments/hdri/syferfontein_0d_clear_puresky_2k.exr"
 const URBAN_FACADE_SHADER: Shader = preload("res://core/visuals/urban_facade.gdshader")
 const HoloStockBillboardScript = preload("res://core/visuals/holo_stock_billboard.gd")
 const ASPHALT_DIFF_PATH := "res://packs/base_campaign/assets/textures/terrain/rocky_terrain_02_diff_2k.jpg"
@@ -360,18 +361,13 @@ func _on_fast_travel_requested(hub_id: String) -> void:
 	var gen := SectorGenerator.new()
 	gen.name = "USOpenWorld_%s" % hub_id
 	gen.us_world_mode = true
-	gen.enable_chunk_streaming = true
+	gen.enable_chunk_streaming = false
 	world_container.add_child(gen)
 	var spawn_pos: Vector3 = gen.teleport_to_us_hub(hub_id)
 
 	var biome_id: String = str(hub.get("biome", "corp_wasteland"))
 	var biome: BiomeProfile = ContentRegistry.get_biome(biome_id)
-	_apply_biome_atmosphere(biome)
-	if world_env != null and world_env.environment != null:
-		# Keep lightweight for Intel Iris Xe
-		world_env.environment.sdfgi_enabled = false
-		world_env.environment.ssao_enabled = false
-		world_env.environment.volumetric_fog_enabled = false
+	_apply_state_atmosphere(hub_id, biome)
 
 	player.global_position = spawn_pos
 	player.velocity = Vector3.ZERO
@@ -840,6 +836,57 @@ func _load_dungeon_sector(seed_value: int) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	SignalBus.sector_loaded.emit("OmniSynergy Vault Dungeon", "dungeon", seed_value, "vault")
 	SignalBus.ai_log_message.emit("[OVERRIDE] Breached corporate vault dungeon (seed %d)." % seed_value)
+
+
+func _apply_state_atmosphere(hub_id: String, biome: BiomeProfile) -> void:
+	var is_high := CombatJuice.is_high_quality()
+	var theme: Dictionary = StateMapBuilderScript.get_state_theme(hub_id)
+	if world_env != null and world_env.environment != null:
+		var env := world_env.environment
+		env.background_mode = Environment.BG_SKY
+		env.background_energy_multiplier = 0.85
+		env.tonemap_mode = Environment.TONE_MAPPER_ACES
+		env.tonemap_exposure = 0.88
+		env.sdfgi_enabled = false
+		env.ssao_enabled = is_high
+		env.ssao_radius = 1.4
+		env.ssao_intensity = 1.8
+		env.glow_enabled = is_high
+		env.glow_intensity = 0.62
+		env.glow_bloom = 0.12
+		env.glow_hdr_threshold = 1.1
+		env.fog_enabled = true
+		env.fog_light_color = theme.get("fog", biome.fog_color if biome else Color(0.68, 0.74, 0.82))
+		env.fog_density = clampf(float(theme.get("fog_density", 0.0024)), 0.0014, 0.0038)
+		env.fog_aerial_perspective = 0.45
+		env.fog_sky_affect = 0.0
+		env.volumetric_fog_enabled = false
+
+		var hdri_choice := biome.hdri_path if (biome != null and not biome.hdri_path.is_empty()) else SUNSET_HDRI_PATH
+		if not ResourceLoader.exists(hdri_choice):
+			hdri_choice = CLEAR_SKY_HDRI_PATH if ResourceLoader.exists(CLEAR_SKY_HDRI_PATH) else SUNSET_HDRI_PATH
+		if ResourceLoader.exists(hdri_choice):
+			var tex := ResourceLoader.load(hdri_choice)
+			if tex is Texture2D:
+				var sky := Sky.new()
+				var pmat := PanoramaSkyMaterial.new()
+				pmat.panorama = tex as Texture2D
+				sky.sky_material = pmat
+				env.sky = sky
+
+	if sun != null:
+		sun.shadow_enabled = true
+		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+		sun.directional_shadow_max_distance = 180.0 if is_high else 95.0
+		sun.light_energy = 1.45
+		var family: String = StateMapBuilderScript.get_state_terrain_family(hub_id)
+		match family:
+			"red_rock_canyon", "desert_neon", "california_coast":
+				sun.light_color = Color(1.0, 0.76, 0.54)
+			"rockies_snow", "alaska_fjord", "great_lakes":
+				sun.light_color = Color(0.92, 0.96, 1.0)
+			_:
+				sun.light_color = Color(1.0, 0.88, 0.74)
 
 
 func _apply_biome_atmosphere(biome: BiomeProfile) -> void:

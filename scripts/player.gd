@@ -31,6 +31,9 @@ const HOVER_BIKE_SCENE: PackedScene = preload("res://core/vehicles/hover_bike.ts
 const LOADOUT_SIZE := 4
 const HITSCAN_SPREAD_DEG := 1.2
 const CRIT_MULTIPLIER := 2.0
+const MANTLE_MAX_HEIGHT := 2.4
+const MANTLE_MIN_HEIGHT := 0.45
+const MANTLE_DURATION := 0.24
 
 var _current_interactable: Node = null
 var _jumps_left: int = 2
@@ -55,11 +58,21 @@ var _fire_cd_timer: float = 0.0
 var _reload_timer: float = -1.0  # -1 = not reloading
 var _shot_rng := RandomNumberGenerator.new()
 var _spawn_invuln_timer: float = 3.0
+var _is_mantling: bool = false
+var _mantle_timer: float = 0.0
+var _mantle_start: Vector3 = Vector3.ZERO
+var _mantle_target: Vector3 = Vector3.ZERO
+var _base_head_y: float = 0.65
+var _is_climbing_ladder: bool = false
+var _last_climb_dir: float = 0.0
+var _near_ladder_prompt: bool = false
 
 
 func _ready() -> void:
 	add_to_group("player")
 	_spawn_invuln_timer = 3.0
+	if head != null:
+		_base_head_y = head.position.y
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	if health_component:
 		health_component.health_changed.connect(_on_vitals_changed)
@@ -389,6 +402,30 @@ func _physics_process(delta: float) -> void:
 		_check_interactable()
 		return
 
+	if _is_mantling:
+		_process_mantle(delta)
+		_check_interactable()
+		return
+
+	var ladder_area := _find_overlapping_ladder()
+	if ladder_area != null and (Input.is_action_pressed("move_forward") or Input.is_action_pressed("ui_accept")):
+		if not (is_on_floor() and Input.is_action_pressed("move_back")):
+			_is_climbing_ladder = true
+
+	if _is_climbing_ladder:
+		if ladder_area == null:
+			_is_climbing_ladder = false
+			if _last_climb_dir > 0.0:
+				var vault_fwd := -transform.basis.z
+				vault_fwd.y = 0.0
+				vault_fwd = vault_fwd.normalized() if vault_fwd.length_squared() > 0.001 else Vector3.FORWARD
+				velocity = vault_fwd * 4.0 + Vector3(0.0, 3.8, 0.0)
+				_jumps_left = max_jumps
+		else:
+			_process_ladder_climb(ladder_area, delta)
+			_check_interactable()
+			return
+
 	if is_on_floor():
 		_jumps_left = max_jumps
 	else:
@@ -403,6 +440,11 @@ func _physics_process(delta: float) -> void:
 
 	var input_dir := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var direction := (transform.basis * Vector3(input_dir.x, 0.0, input_dir.y)).normalized()
+
+	# Ledge-Mantle: airborne or holding Space facing a climbable obstacle/roof/rock up to 2.4m above feet
+	if (not is_on_floor() or Input.is_action_pressed("ui_accept")) and (input_dir.y < -0.1 or Input.is_action_pressed("ui_accept")):
+		if _try_start_ledge_mantle():
+			return
 
 	if Input.is_action_just_pressed("dash") and _dash_cd_timer <= 0.0:
 		_dash_dir = direction if direction != Vector3.ZERO else -transform.basis.z
@@ -425,6 +467,128 @@ func _physics_process(delta: float) -> void:
 
 	move_and_slide()
 	_check_interactable()
+
+
+func _find_overlapping_ladder() -> Area3D:
+	if get_tree() == null:
+		return null
+	for node in get_tree().get_nodes_in_group("climbable_ladder"):
+		if node is Area3D and is_instance_valid(node):
+			var area := node as Area3D
+			if area.overlaps_body(self):
+				return area
+	return null
+
+
+func _process_ladder_climb(ladder_area: Area3D, delta: float) -> void:
+	var climb_up := Input.is_action_pressed("move_forward") or Input.is_action_pressed("ui_accept")
+	var climb_down := Input.is_action_pressed("move_back")
+	var strafe := Input.get_axis("move_left", "move_right")
+	var right_vec := transform.basis.x
+	right_vec.y = 0.0
+	right_vec = right_vec.normalized() if right_vec.length_squared() > 0.001 else Vector3.RIGHT
+
+	var target_vy := 5.8 if climb_up else (-4.5 if climb_down else 0.0)
+	_last_climb_dir = signf(target_vy)
+	var to_center := ladder_area.global_position - global_position
+	to_center.y = 0.0
+	var pull := to_center * 3.5 if (climb_up or climb_down) else Vector3.ZERO
+	velocity = right_vec * (strafe * 2.2) + pull + Vector3(0.0, target_vy, 0.0)
+	_jumps_left = max_jumps
+	if head != null:
+		var bob := sin(Time.get_ticks_msec() * 0.014) * 0.035 if absf(target_vy) > 0.1 else 0.0
+		head.position.y = lerpf(head.position.y, _base_head_y + bob, clampf(delta * 12.0, 0.0, 1.0))
+	move_and_slide()
+	if climb_down and is_on_floor():
+		_is_climbing_ladder = false
+
+
+func _try_start_ledge_mantle() -> bool:
+	if get_world_3d() == null or get_world_3d().direct_space_state == null:
+		return false
+	var space := get_world_3d().direct_space_state
+	var fwd := -transform.basis.z
+	fwd.y = 0.0
+	if fwd.length_squared() < 0.001:
+		return false
+	fwd = fwd.normalized()
+
+	var feet_y := global_position.y - 0.9
+	var wall_hit := {}
+	for h_off in [0.95, 1.55, 0.45]:
+		var ray_start := Vector3(global_position.x, feet_y + h_off, global_position.z)
+		var q := PhysicsRayQueryParameters3D.create(ray_start, ray_start + fwd * 0.98)
+		q.exclude = [get_rid()]
+		var hit := space.intersect_ray(q)
+		if not hit.is_empty():
+			var col := hit.get("collider") as Node
+			if col != null and col.is_in_group("enemies"):
+				continue
+			wall_hit = hit
+			break
+	if wall_hit.is_empty():
+		return false
+
+	var hit_pt: Vector3 = wall_hit.get("position")
+	var probe_x := hit_pt.x + fwd.x * 0.45
+	var probe_z := hit_pt.z + fwd.z * 0.45
+
+	var down_start := Vector3(probe_x, feet_y + MANTLE_MAX_HEIGHT + 0.15, probe_z)
+	var down_end := Vector3(probe_x, feet_y + MANTLE_MIN_HEIGHT - 0.05, probe_z)
+	var dq := PhysicsRayQueryParameters3D.create(down_start, down_end)
+	dq.exclude = [get_rid()]
+	var down_hit := space.intersect_ray(dq)
+	if down_hit.is_empty():
+		return false
+
+	var ledge_n: Vector3 = down_hit.get("normal")
+	if ledge_n.y < 0.72:
+		return false
+	var ledge_y := float(down_hit.get("position").y)
+	var rise := ledge_y - feet_y
+	if rise < MANTLE_MIN_HEIGHT or rise > MANTLE_MAX_HEIGHT + 0.05:
+		return false
+
+	# Ensure clear headroom above the target landing spot
+	var head_q := PhysicsRayQueryParameters3D.create(
+		Vector3(probe_x, ledge_y + 0.15, probe_z),
+		Vector3(probe_x, ledge_y + 1.85, probe_z)
+	)
+	head_q.exclude = [get_rid()]
+	if not space.intersect_ray(head_q).is_empty():
+		return false
+
+	_is_mantling = true
+	_mantle_timer = 0.0
+	_mantle_start = global_position
+	_mantle_target = Vector3(probe_x, ledge_y + 0.96, probe_z)
+	velocity = Vector3.ZERO
+	_jumps_left = max_jumps
+	var am := get_node_or_null("/root/AudioManager")
+	if am != null and am.has_method("play_mantle_servo"):
+		am.call("play_mantle_servo")
+	return true
+
+
+func _process_mantle(delta: float) -> void:
+	_mantle_timer += delta
+	var t := clampf(_mantle_timer / MANTLE_DURATION, 0.0, 1.0)
+	var ty := 1.0 - pow(1.0 - t, 2.4)
+	var th := smoothstep(0.14, 1.0, t)
+	global_position = Vector3(
+		lerpf(_mantle_start.x, _mantle_target.x, th),
+		lerpf(_mantle_start.y, _mantle_target.y, ty),
+		lerpf(_mantle_start.z, _mantle_target.z, th)
+	)
+	if head != null:
+		head.position.y = _base_head_y - sin(t * PI) * 0.14
+	if t >= 1.0:
+		_is_mantling = false
+		if head != null:
+			head.position.y = _base_head_y
+		var fwd := -transform.basis.z
+		fwd.y = 0.0
+		velocity = fwd.normalized() * 2.2 if fwd.length_squared() > 0.001 else Vector3.ZERO
 
 
 func _summon_hover_bike() -> void:
@@ -548,6 +712,8 @@ func _check_interactable() -> void:
 				continue
 			if n == self or not n.visible:
 				continue
+			if n.has_method("get_interaction_prompt") and str(n.call("get_interaction_prompt")).is_empty():
+				continue
 			var d := my_pos.distance_to((n as Node3D).global_position)
 			if d <= best_dist:
 				best_dist = d
@@ -557,14 +723,17 @@ func _check_interactable() -> void:
 		var node: Node = interact_ray.get_collider() as Node
 		while node != null:
 			if node.has_method("get_interaction_prompt") or node.has_method("interact"):
-				detected = node
+				if not node.has_method("get_interaction_prompt") or not str(node.call("get_interaction_prompt")).is_empty():
+					detected = node
 				break
 			node = node.get_parent()
 
-	if detected != _current_interactable:
+	var near_ladder_now := detected == null and not _is_climbing_ladder and _find_overlapping_ladder() != null
+	if detected != _current_interactable or near_ladder_now != _near_ladder_prompt:
 		if _current_interactable and _current_interactable.has_method("set_highlighted"):
 			_current_interactable.set_highlighted(false)
 		_current_interactable = detected
+		_near_ladder_prompt = near_ladder_now
 		if _current_interactable and _current_interactable.has_method("set_highlighted"):
 			_current_interactable.set_highlighted(true)
 		_refresh_prompt()
@@ -572,7 +741,10 @@ func _check_interactable() -> void:
 
 func _refresh_prompt() -> void:
 	if _current_interactable == null:
-		interaction_prompt_changed.emit("")
+		if _near_ladder_prompt:
+			interaction_prompt_changed.emit("[W / SPACE] CLIMB LADDER")
+		else:
+			interaction_prompt_changed.emit("")
 		return
 	if _current_interactable.is_in_group("hover_bike"):
 		interaction_prompt_changed.emit("[E] RIDE HOVER BIKE")

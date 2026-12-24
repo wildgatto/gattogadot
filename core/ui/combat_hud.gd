@@ -60,6 +60,8 @@ var _target_shield_bar: ProgressBar = null
 var _target_hp_bar: ProgressBar = null
 var _target_hp_text: Label = null
 var _target_hide_timer: float = 0.0
+var _toast_label: Label = null
+var _toast_timer: float = 0.0
 
 @onready var _boss_backdrop: PanelContainer = get_node_or_null("%BossBackdrop") as PanelContainer
 @onready var _boss_name_label: Label = get_node_or_null("%BossNameLabel") as Label
@@ -84,6 +86,9 @@ func _ready() -> void:
 	add_to_group("combat_hud")
 	_apply_hud_styles()
 	_build_milestone10_overlays()
+	var sb := get_node_or_null("/root/SignalBus")
+	if sb != null and sb.has_signal("ai_log_message") and not sb.ai_log_message.is_connected(show_log):
+		sb.ai_log_message.connect(show_log)
 
 
 func _make_panel_style(border_color: Color = Color(0.18, 0.85, 1.0, 0.65)) -> StyleBoxFlat:
@@ -136,6 +141,11 @@ func _process(delta: float) -> void:
 		_target_hide_timer = maxf(_target_hide_timer - delta, 0.0)
 		if _target_hide_timer <= 0.0 and _target_backdrop != null:
 			_target_backdrop.visible = false
+	if _toast_timer > 0.0:
+		_toast_timer = maxf(_toast_timer - delta, 0.0)
+		if _toast_label != null:
+			_toast_label.visible = _toast_timer > 0.0
+			_toast_label.modulate = Color(1.0, 1.0, 1.0, clampf(_toast_timer / 0.65, 0.0, 1.0))
 
 
 func _build_milestone10_overlays() -> void:
@@ -333,6 +343,21 @@ func _build_milestone10_overlays() -> void:
 	_target_hp_text.modulate = Color(0.92, 0.94, 0.98, 0.9)
 	tvbox.add_child(_target_hp_text)
 
+	_toast_label = Label.new()
+	_toast_label.name = "ToastBanner"
+	_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_toast_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_toast_label.offset_left = -310.0
+	_toast_label.offset_right = 310.0
+	_toast_label.offset_top = 104.0
+	_toast_label.offset_bottom = 148.0
+	_toast_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_toast_label.add_theme_stylebox_override("normal", _make_panel_style(Color(0.22, 0.92, 1.0, 0.88)))
+	_toast_label.add_theme_font_size_override("font_size", 14)
+	_toast_label.visible = false
+	_toast_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_toast_label)
+
 
 func update_vehicle_hud(mounted: bool, boost_pct: float, jump_pct: float, shield_pct: float) -> void:
 	if _vehicle_bar == null:
@@ -465,8 +490,17 @@ func toggle_controls_help() -> void:
 		_help_overlay.visible = not _help_overlay.visible
 
 
-func show_log(_message: String) -> void:
-	pass
+func show_toast(message: String, duration: float = 4.2) -> void:
+	if _toast_label == null or message.strip_edges().is_empty():
+		return
+	_toast_label.text = message.strip_edges()
+	_toast_label.visible = true
+	_toast_label.modulate = Color.WHITE
+	_toast_timer = maxf(duration, 1.0)
+
+
+func show_log(message: String) -> void:
+	show_toast(message, 4.0)
 
 
 func set_mission(mission_title: String, objective_text: String) -> void:

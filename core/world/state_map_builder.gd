@@ -6,17 +6,22 @@ class_name StateMapBuilder
 
 const GovernorNPCScene: PackedScene = preload("res://core/npcs/governor_npc.tscn")
 const GLBModelLoader = preload("res://core/world/glb_model_loader.gd")
+const WorldProps = preload("res://core/world/world_interactive_prop.gd")
+const LootCrateScript = preload("res://core/world/loot_crate.gd")
 const TERRAIN_SHADER: Shader = preload("res://core/visuals/terrain_stylized.gdshader")
 const TERRAIN_DIFF_TEX: Texture2D = preload("res://packs/base_campaign/assets/textures/terrain/rocky_terrain_02_diff_2k.jpg")
 const TERRAIN_NOR_TEX: Texture2D = preload("res://packs/base_campaign/assets/textures/terrain/rocky_terrain_02_nor_gl_2k.jpg")
 const TERRAIN_ROUGH_TEX: Texture2D = preload("res://packs/base_campaign/assets/textures/terrain/rocky_terrain_02_rough_2k.jpg")
+const TERRAIN_PEAK_DIFF_TEX: Texture2D = preload("res://packs/base_campaign/assets/textures/terrain/snow_02_diff_2k.jpg")
+const TERRAIN_PEAK_NOR_TEX: Texture2D = preload("res://packs/base_campaign/assets/textures/terrain/snow_02_nor_gl_2k.jpg")
+const TERRAIN_PEAK_ROUGH_TEX: Texture2D = preload("res://packs/base_campaign/assets/textures/terrain/snow_02_rough_2k.jpg")
 const STATE_GEOGRAPHY_PATH: String = "res://packs/base_campaign/data/state_geography.json"
 
 const TERRAIN_SIZE: float = 640.0
-const TERRAIN_GRID: int = 128
-const TERRAIN_GRID_LOW: int = 64
-const PLATEAU_INNER_RADIUS: float = 14.0
-const PLATEAU_OUTER_RADIUS: float = 26.0
+const TERRAIN_GRID: int = 160
+const TERRAIN_GRID_LOW: int = 72
+const PLATEAU_INNER_RADIUS: float = 15.0
+const PLATEAU_OUTER_RADIUS: float = 28.0
 const LANDMARK_PLATEAU_INNER: float = 14.0
 const LANDMARK_PLATEAU_OUTER: float = 28.0
 const DROP_PAD_TOP_Y: float = 0.45
@@ -120,6 +125,7 @@ static var _geo_loaded: bool = false
 static var _geo_by_hub: Dictionary = {}
 static var _active_geo: Dictionary = {}
 static var _active_anchor_y: float = 0.0
+static var _noise_cache: Dictionary = {}
 
 
 static func _ensure_geo_loaded() -> void:
@@ -152,12 +158,58 @@ static func get_state_geography(hub_id: String) -> Dictionary:
 	return {}
 
 
+static func _get_noise_bank(hub_id: String, nscale: float) -> Dictionary:
+	var key := "%s:%.4f" % [hub_id, nscale]
+	if _noise_cache.has(key):
+		return _noise_cache[key] as Dictionary
+	var seed_val := hub_id.hash()
+
+	var broad := FastNoiseLite.new()
+	broad.seed = seed_val
+	broad.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	broad.fractal_type = FastNoiseLite.FRACTAL_FBM
+	broad.fractal_octaves = 5
+	broad.fractal_lacunarity = 2.05
+	broad.fractal_gain = 0.50
+	broad.frequency = maxf(nscale * 0.65, 0.004)
+
+	var ridge := FastNoiseLite.new()
+	ridge.seed = seed_val + 1337
+	ridge.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	ridge.fractal_type = FastNoiseLite.FRACTAL_RIDGED
+	ridge.fractal_octaves = 4
+	ridge.fractal_lacunarity = 2.15
+	ridge.fractal_gain = 0.52
+	ridge.frequency = maxf(nscale * 0.85, 0.005)
+
+	var micro := FastNoiseLite.new()
+	micro.seed = seed_val + 4099
+	micro.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	micro.fractal_type = FastNoiseLite.FRACTAL_FBM
+	micro.fractal_octaves = 2
+	micro.frequency = 0.085
+
+	var bank := {"broad": broad, "ridge": ridge, "micro": micro}
+	_noise_cache[key] = bank
+	return bank
+
+
+static func _smooth_terrace(v: float, steps: float = 4.0) -> float:
+	var s := clampf(v, 0.0, 1.0) * steps
+	var base := floorf(s)
+	var frac := smoothstep(0.18, 0.82, s - base)
+	return (base + frac) / steps
+
+
 static func sample_terrain_height(x: float, z: float, hub_id: String = "") -> float:
 	var geo := _active_geo
+	var effective_hub := hub_id
 	if not hub_id.is_empty():
 		var g := get_state_geography(hub_id)
 		if not g.is_empty():
 			geo = g
+	elif not geo.is_empty():
+		effective_hub = str(geo.get("hub_id", "default"))
 	if geo.is_empty() or str(geo.get("landmark_type", "")) == "nyc_hero":
 		return _active_anchor_y
 	var max_h := float(geo.get("max_height", 12.0))
@@ -169,45 +221,61 @@ static func sample_terrain_height(x: float, z: float, hub_id: String = "") -> fl
 	var rx := x * cos(rdir_rad) - z * sin(rdir_rad)
 	var rz := x * sin(rdir_rad) + z * cos(rdir_rad)
 
-	var wave_a := sin(rx * nscale * 2.1 + 0.4) * cos(rz * nscale * 1.9 - 0.3)
-	var wave_b := sin((rx + rz) * nscale * 3.7) * 0.45
+	var bank := _get_noise_bank(effective_hub, nscale)
+	var broad_n := bank["broad"] as FastNoiseLite
+	var ridge_n := bank["ridge"] as FastNoiseLite
+	var micro_n := bank["micro"] as FastNoiseLite
+
+	var fbm_val := clampf(broad_n.get_noise_2d(rx, rz) * 0.5 + 0.5, 0.0, 1.0)
+	var ridge_val := clampf(ridge_n.get_noise_2d(rx * 1.15, rz * 0.85) * 0.5 + 0.5, 0.0, 1.0)
+	var micro_val := micro_n.get_noise_2d(x, z) * 0.45
 	var raw_h := 0.0
 	var dist := Vector2(x, z).length()
 
 	match profile:
 		"rockies_wall":
-			var wall := clampf((-z - 20.0) / 140.0, 0.0, 1.0)
-			raw_h = max_h * (0.28 + 0.72 * wall) * (0.58 + 0.42 * absf(wave_a + wave_b * 0.5))
+			var wall := smoothstep(-10.0, 165.0, -z)
+			var crest := pow(ridge_val, 1.25) * 0.65 + fbm_val * 0.35
+			raw_h = max_h * (0.14 + 0.86 * wall) * crest + micro_val * 1.1
 		"volcanic_island":
-			var d_norm := clampf(absf(Vector2(x, z + 62.0).length() - 36.0) / 70.0, 0.0, 1.0)
-			raw_h = max_h * (1.0 - d_norm * 0.85) * (0.7 + 0.3 * wave_a)
+			var d_norm := clampf(absf(Vector2(x, z + 62.0).length() - 36.0) / 78.0, 0.0, 1.0)
+			var caldera := pow(1.0 - d_norm * 0.85, 1.15)
+			raw_h = max_h * caldera * (0.55 + 0.45 * ridge_val) + micro_val * 0.9
 		"red_rock_canyon":
-			var terrace := floorf((wave_a * 0.5 + 0.5) * 4.0) / 4.0
-			raw_h = max_h * (0.2 + 0.8 * terrace)
+			var mesa_blend := _smooth_terrace(fbm_val * 0.62 + ridge_val * 0.38, 5.0)
+			raw_h = max_h * (0.08 + 0.92 * mesa_blend) + micro_val * 0.55
 		"glacier_fjord":
-			var valley := smoothstep(14.0, 95.0, absf(x))
-			raw_h = max_h * valley * (0.62 + 0.38 * absf(wave_a + wave_b))
+			var valley := smoothstep(14.0, 105.0, absf(x))
+			var peak_shape := ridge_val * 0.68 + fbm_val * 0.32
+			raw_h = max_h * valley * peak_shape + micro_val * 0.9
 		"coastal_peninsula":
-			var slope := clampf((-z + 30.0) / 180.0, 0.0, 1.0)
-			raw_h = lerpf(-1.8, max_h * (0.6 + 0.4 * wave_a), slope)
+			var slope := clampf((-z + 36.0) / 185.0, 0.0, 1.0)
+			var dune := fbm_val * 0.72 + ridge_val * 0.28
+			raw_h = lerpf(-1.6, max_h * (0.28 + 0.72 * dune), slope) + micro_val * 0.5
 		"bayou_basin":
-			raw_h = lerpf(-1.1, max_h * 0.6, clampf(0.5 + 0.5 * wave_a, 0.0, 1.0))
+			var hummock := _smooth_terrace(fbm_val, 3.0) * 0.55 + fbm_val * 0.45
+			raw_h = lerpf(-1.2, max_h * 0.55, hummock) + micro_val * 0.35
 		"great_lakes_bluff":
-			var bluff := smoothstep(-60.0, 40.0, -x)
-			raw_h = lerpf(-1.2, max_h * (0.65 + 0.35 * wave_b), bluff)
+			var bluff := smoothstep(-65.0, 48.0, -x)
+			raw_h = lerpf(-1.3, max_h * (0.35 + 0.65 * (fbm_val * 0.65 + ridge_val * 0.35)), bluff) + micro_val * 0.55
 		"appalachian_ridges":
-			raw_h = max_h * (0.25 + 0.75 * absf(sin(rx * nscale * 2.4))) * (0.75 + 0.25 * cos(rz * nscale * 2.0))
+			var fold := absf(sin(rx * nscale * 1.9 + fbm_val * 2.2))
+			var ridge_h := fold * 0.60 + ridge_val * 0.40
+			raw_h = max_h * (0.14 + 0.86 * ridge_h) + micro_val * 0.75
 		"river_valley":
-			var bank := smoothstep(16.0, 100.0, absf(x))
-			raw_h = max_h * bank * (0.55 + 0.45 * wave_a)
+			var river_bank := smoothstep(16.0, 108.0, absf(x))
+			raw_h = max_h * river_bank * (0.38 + 0.62 * fbm_val) + micro_val * 0.65
 		"desert_basin":
-			raw_h = max_h * (0.15 + 0.85 * absf(wave_a * 0.7 + wave_b * 0.5))
+			var dune_terrace := _smooth_terrace(ridge_val * 0.55 + fbm_val * 0.45, 4.0)
+			raw_h = max_h * (0.10 + 0.90 * dune_terrace) + micro_val * 0.6
 		"great_plains":
-			raw_h = max_h * (0.22 + 0.45 * (wave_a * 0.5 + 0.5) + 0.2 * wave_b)
+			var swell := fbm_val * 0.78 + ridge_val * 0.22
+			raw_h = max_h * (0.12 + 0.64 * swell) + micro_val * 0.45
 		_:
-			raw_h = max_h * (0.25 + 0.55 * (wave_a * 0.5 + 0.5) + 0.2 * wave_b)
+			var rolling := fbm_val * 0.68 + ridge_val * 0.32
+			raw_h = max_h * (0.14 + 0.86 * rolling) + micro_val * 0.65
 
-	# Smoothly flatten Arrival Pad plateau around (0, 0)
+	# Smoothly flatten Arrival Pad plateau around (0, 0) (radius 15m, soft blend out to 28m)
 	var h := raw_h
 	if dist <= PLATEAU_INNER_RADIUS:
 		h = 0.0
@@ -230,6 +298,14 @@ static func sample_terrain_height(x: float, z: float, hub_id: String = "") -> fl
 	return _active_anchor_y + h
 
 
+static func _sample_terrain_normal(wx: float, wz: float, hub_id: String, eps: float = 1.0) -> Vector3:
+	var h_l := sample_terrain_height(wx - eps, wz, hub_id)
+	var h_r := sample_terrain_height(wx + eps, wz, hub_id)
+	var h_d := sample_terrain_height(wx, wz - eps, hub_id)
+	var h_u := sample_terrain_height(wx, wz + eps, hub_id)
+	return Vector3(h_l - h_r, 2.0 * eps, h_d - h_u).normalized()
+
+
 static func _build_heightmap_terrain(root: Node3D, hub_id: String, geo: Dictionary) -> MeshInstance3D:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -238,41 +314,71 @@ static func _build_heightmap_terrain(root: Node3D, hub_id: String, geo: Dictiona
 	var half := TERRAIN_SIZE * 0.5
 	var step := TERRAIN_SIZE / float(grid)
 	var max_h := maxf(float(geo.get("max_height", 12.0)), 1.0)
-	var low_col := Color.from_string(str(geo.get("low_color", "#4a7a40")), Color(0.29, 0.48, 0.25))
-	var mid_col := Color.from_string(str(geo.get("mid_color", "#6b8848")), Color(0.42, 0.53, 0.28))
-	var high_col := Color.from_string(str(geo.get("high_color", "#8a8272")), Color(0.54, 0.51, 0.45))
-	var peak_col := Color.from_string(str(geo.get("peak_color", "#eef4fa")), Color(0.93, 0.96, 0.98))
-	var rock_col := Color(0.36, 0.34, 0.32)
+	var state_code := str(geo.get("state_code", "")).to_upper()
+	var water_level := float(geo.get("water_level", -2.0))
+	var has_water := bool(geo.get("has_water", false))
+
+	# Natural biome-tuned earth/loam/sand/pine/concrete palette (never flat neon orange)
+	var low_col := Color(0.20, 0.31, 0.16)
+	var mid_col := Color(0.30, 0.38, 0.21)
+	var high_col := Color(0.42, 0.40, 0.35)
+	var peak_col := Color(0.88, 0.92, 0.96)
+	var rock_col := Color(0.33, 0.31, 0.29)
+	var basin_col := Color(0.14, 0.13, 0.10)
+	var peak_snow_strength := 0.0
 
 	var family := get_state_terrain_family(hub_id)
 	match family:
 		"florida_bay", "bayou_swamp":
-			low_col = Color(0.18, 0.32, 0.20)
-			mid_col = Color(0.26, 0.46, 0.26)
-			high_col = Color(0.34, 0.42, 0.30)
-			rock_col = Color(0.30, 0.29, 0.26)
+			low_col = Color(0.42, 0.39, 0.28) if family == "florida_bay" else Color(0.16, 0.25, 0.15)
+			mid_col = Color(0.22, 0.34, 0.18)
+			high_col = Color(0.28, 0.34, 0.22)
+			rock_col = Color(0.28, 0.27, 0.24)
+			basin_col = Color(0.13, 0.14, 0.10)
 		"red_rock_canyon", "desert_neon":
-			low_col = Color(0.58, 0.36, 0.24)
-			mid_col = Color(0.66, 0.38, 0.24)
-			high_col = Color(0.52, 0.30, 0.20)
-			rock_col = Color(0.44, 0.24, 0.16)
+			low_col = Color(0.46, 0.30, 0.20)
+			mid_col = Color(0.54, 0.34, 0.22)
+			high_col = Color(0.48, 0.29, 0.19)
+			rock_col = Color(0.40, 0.23, 0.15)
+			basin_col = Color(0.26, 0.18, 0.13)
 		"rockies_snow", "alaska_fjord":
-			low_col = Color(0.22, 0.34, 0.26)
-			mid_col = Color(0.34, 0.38, 0.42)
-			high_col = Color(0.56, 0.60, 0.66)
+			low_col = Color(0.18, 0.27, 0.19)
+			mid_col = Color(0.30, 0.33, 0.35)
+			high_col = Color(0.48, 0.51, 0.55)
 			peak_col = Color(0.92, 0.96, 1.0)
-			rock_col = Color(0.32, 0.35, 0.40)
-		"great_lakes", "nyc_hero":
-			low_col = Color(0.28, 0.30, 0.32)
-			mid_col = Color(0.36, 0.38, 0.40)
-			high_col = Color(0.44, 0.46, 0.48)
-			rock_col = Color(0.28, 0.30, 0.34)
+			rock_col = Color(0.30, 0.33, 0.38)
+			basin_col = Color(0.15, 0.16, 0.17)
+			peak_snow_strength = 1.0
+		"pacific_nw", "appalachian_ridge", "new_england_lighthouse", "new_england_coast":
+			low_col = Color(0.16, 0.26, 0.15)
+			mid_col = Color(0.23, 0.33, 0.19)
+			high_col = Color(0.36, 0.38, 0.34)
+			rock_col = Color(0.31, 0.32, 0.31)
+			basin_col = Color(0.14, 0.13, 0.10)
+			peak_snow_strength = 0.25 if family == "pacific_nw" else 0.0
+		"california_coast", "hawaii_caldera":
+			low_col = Color(0.48, 0.42, 0.28) if family == "california_coast" else Color(0.22, 0.20, 0.18)
+			mid_col = Color(0.34, 0.38, 0.22) if family == "california_coast" else Color(0.20, 0.31, 0.17)
+			high_col = Color(0.44, 0.40, 0.34)
+			rock_col = Color(0.26, 0.24, 0.23)
+			basin_col = Color(0.15, 0.14, 0.12)
+		"great_lakes", "nyc_hero", "piedmont_skyline":
+			low_col = Color(0.24, 0.26, 0.27)
+			mid_col = Color(0.30, 0.32, 0.33)
+			high_col = Color(0.38, 0.39, 0.40)
+			rock_col = Color(0.25, 0.27, 0.30)
+			basin_col = Color(0.14, 0.15, 0.16)
+		"texas_plains", "prairie_wind":
+			low_col = Color(0.36, 0.34, 0.20)
+			mid_col = Color(0.44, 0.38, 0.23)
+			high_col = Color(0.48, 0.41, 0.29)
+			rock_col = Color(0.36, 0.31, 0.25)
+			basin_col = Color(0.20, 0.16, 0.12)
+
+	if state_code in ["CO", "AK", "WY", "MT", "ID", "UT", "WA"]:
+		peak_snow_strength = maxf(peak_snow_strength, 0.90)
 
 	var stride := grid + 1
-	var heights: Array[float] = []
-	heights.resize(stride * stride)
-
-	# Add shared vertices first so generate_normals() produces smooth averaged normals
 	for gz in range(stride):
 		var wz := -half + float(gz) * step
 		var vz := float(gz) / float(grid)
@@ -280,7 +386,8 @@ static func _build_heightmap_terrain(root: Node3D, hub_id: String, geo: Dictiona
 			var wx := -half + float(gx) * step
 			var vx := float(gx) / float(grid)
 			var hy := sample_terrain_height(wx, wz, hub_id) - _active_anchor_y
-			heights[gz * stride + gx] = hy
+			var nrm := _sample_terrain_normal(wx, wz, hub_id, step * 0.5)
+			st.set_normal(nrm)
 			st.set_uv(Vector2(vx, vz))
 			st.add_vertex(Vector3(wx, hy, wz))
 
@@ -297,7 +404,6 @@ static func _build_heightmap_terrain(root: Node3D, hub_id: String, geo: Dictiona
 			st.add_index(i11)
 			st.add_index(i01)
 
-	st.generate_normals()
 	st.generate_tangents()
 	var mesh := st.commit()
 
@@ -306,12 +412,19 @@ static func _build_heightmap_terrain(root: Node3D, hub_id: String, geo: Dictiona
 	mat.set_shader_parameter("tex_albedo", TERRAIN_DIFF_TEX)
 	mat.set_shader_parameter("tex_normal", TERRAIN_NOR_TEX)
 	mat.set_shader_parameter("tex_rough", TERRAIN_ROUGH_TEX)
+	mat.set_shader_parameter("tex_peak_albedo", TERRAIN_PEAK_DIFF_TEX)
+	mat.set_shader_parameter("tex_peak_normal", TERRAIN_PEAK_NOR_TEX)
+	mat.set_shader_parameter("tex_peak_rough", TERRAIN_PEAK_ROUGH_TEX)
 	mat.set_shader_parameter("low_color", low_col)
 	mat.set_shader_parameter("mid_color", mid_col)
 	mat.set_shader_parameter("high_color", high_col)
 	mat.set_shader_parameter("peak_color", peak_col)
 	mat.set_shader_parameter("rock_color", rock_col)
+	mat.set_shader_parameter("basin_color", basin_col)
 	mat.set_shader_parameter("max_height", max_h)
+	mat.set_shader_parameter("water_level", water_level)
+	mat.set_shader_parameter("has_water_plane", 1.0 if has_water else 0.0)
+	mat.set_shader_parameter("peak_snow_strength", peak_snow_strength)
 
 	var mi := MeshInstance3D.new()
 	mi.name = "StateHeightmapTerrain_%s" % hub_id
@@ -322,19 +435,97 @@ static func _build_heightmap_terrain(root: Node3D, hub_id: String, geo: Dictiona
 	root.add_child(mi)
 
 	_build_environmental_scatter(root, hub_id, geo, low_col, rock_col)
+	_build_climbable_structures(root, hub_id, geo, rock_col)
+	_build_interactive_props(root, hub_id, geo)
 	return mi
 
 
-static func _build_environmental_scatter(root: Node3D, hub_id: String, _geo: Dictionary, grass_col: Color, rock_col: Color) -> void:
+static func _is_clear_of_landmarks(wx: float, wz: float, geo: Dictionary, min_dist: float = 16.0) -> bool:
+	if Vector2(wx, wz).length() < 18.0:
+		return false
+	var lms: Variant = geo.get("landmarks", [])
+	if lms is Array:
+		for lm in (lms as Array):
+			if lm is Dictionary:
+				var off: Variant = (lm as Dictionary).get("offset", [])
+				if off is Array and (off as Array).size() >= 2:
+					if Vector2(wx - float(off[0]), wz - float(off[1])).length() < min_dist:
+						return false
+	return true
+
+
+static func _create_grass_tuft_mesh(grass_col: Color) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var blade_angles := [0.0, 1.05, 2.1, 3.14, 4.2, 5.25]
+	for idx in range(blade_angles.size()):
+		var ang: float = blade_angles[idx]
+		var w := 0.24
+		var h := 0.85 + float(idx % 3) * 0.22
+		var lean := 0.22
+		var dx := cos(ang)
+		var dz := sin(ang)
+		var px := -dz * w
+		var pz := dx * w
+		var b0 := Vector3(-px, 0.0, -pz)
+		var b1 := Vector3(px, 0.0, pz)
+		var tip := Vector3(dx * lean, h, dz * lean)
+		st.set_uv(Vector2(0.0, 1.0))
+		st.add_vertex(b0)
+		st.set_uv(Vector2(1.0, 1.0))
+		st.add_vertex(b1)
+		st.set_uv(Vector2(0.5, 0.0))
+		st.add_vertex(tip)
+		st.set_uv(Vector2(1.0, 1.0))
+		st.add_vertex(b1)
+		st.set_uv(Vector2(0.0, 1.0))
+		st.add_vertex(b0)
+		st.set_uv(Vector2(0.5, 0.0))
+		st.add_vertex(tip)
+	st.generate_normals()
+	var mesh := st.commit()
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = grass_col.lightened(0.10)
+	mat.roughness = 0.88
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mesh.surface_set_material(0, mat)
+	return mesh
+
+
+static func _build_environmental_scatter(root: Node3D, hub_id: String, geo: Dictionary, grass_col: Color, rock_col: Color) -> void:
 	var is_high := CombatJuice.is_high_quality()
-	var rock_count := 160 if is_high else 48
-	var shrub_count := 140 if is_high else 40
-	var pylon_count := 40 if is_high else 16
+	var rock_count := 180 if is_high else 40
+	var shrub_count := 280 if is_high else 55
+	var tree_count := 140 if is_high else 30
+	var debris_count := 120 if is_high else 25
+
+	var water_level := float(geo.get("water_level", -4.0))
+	var has_water := bool(geo.get("has_water", false))
+	var family := get_state_terrain_family(hub_id)
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hub_id.hash()
 
-	# 1. Jagged rock outcrops / boulders
+	# Helper to pick grounded terrain spots avoiding pad, landmarks, and deep water
+	var pick_spot := func(min_r: float, max_r: float) -> Vector3:
+		for _attempt in range(12):
+			var angle := rng.randf() * TAU
+			var radius := rng.randf_range(min_r, max_r)
+			var wx := cos(angle) * radius
+			var wz := sin(angle) * radius
+			if not _is_clear_of_landmarks(wx, wz, geo, 14.0):
+				continue
+			var wy := sample_terrain_height(wx, wz, hub_id) - _active_anchor_y
+			if has_water and wy < water_level - 0.15:
+				continue
+			return Vector3(wx, wy, wz)
+		var fallback_ang := rng.randf() * TAU
+		var fallback_r := rng.randf_range(min_r, max_r)
+		var fx := cos(fallback_ang) * fallback_r
+		var fz := sin(fallback_ang) * fallback_r
+		return Vector3(fx, sample_terrain_height(fx, fz, hub_id) - _active_anchor_y, fz)
+
+	# 1. Mossy / layered boulders
 	var rock_mm := MultiMesh.new()
 	rock_mm.transform_format = MultiMesh.TRANSFORM_3D
 	rock_mm.instance_count = rock_count
@@ -342,85 +533,497 @@ static func _build_environmental_scatter(root: Node3D, hub_id: String, _geo: Dic
 	rock_mesh.radial_segments = 7
 	rock_mesh.rings = 4
 	rock_mesh.radius = 1.0
-	rock_mesh.height = 1.35
+	rock_mesh.height = 1.3
 	var rock_mat := StandardMaterial3D.new()
 	rock_mat.albedo_color = rock_col
-	rock_mat.roughness = 0.90
-	rock_mat.metallic = 0.04
+	rock_mat.roughness = 0.92
+	rock_mat.metallic = 0.03
 	rock_mesh.material = rock_mat
 	rock_mm.mesh = rock_mesh
 
 	for i in range(rock_count):
-		var angle := rng.randf() * TAU
-		var radius := rng.randf_range(20.0, 210.0)
-		var wx := cos(angle) * radius
-		var wz := sin(angle) * radius
-		var wy := sample_terrain_height(wx, wz, hub_id) - _active_anchor_y
-		var s := rng.randf_range(0.65, 2.8)
-		var b := Basis().rotated(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s * rng.randf_range(0.8, 1.4), s * rng.randf_range(0.5, 1.15), s * rng.randf_range(0.8, 1.4)))
-		rock_mm.set_instance_transform(i, Transform3D(b, Vector3(wx, wy - 0.15 * s, wz)))
+		var sp: Vector3 = pick_spot.call(19.0, 230.0)
+		var s := rng.randf_range(0.55, 2.65)
+		var tilt_x := rng.randf_range(-0.22, 0.22)
+		var tilt_z := rng.randf_range(-0.22, 0.22)
+		var b := Basis().rotated(Vector3.UP, rng.randf() * TAU).rotated(Vector3.RIGHT, tilt_x).rotated(Vector3.FORWARD, tilt_z).scaled(Vector3(s * rng.randf_range(0.85, 1.45), s * rng.randf_range(0.48, 1.05), s * rng.randf_range(0.85, 1.45)))
+		rock_mm.set_instance_transform(i, Transform3D(b, Vector3(sp.x, sp.y - 0.18 * s, sp.z)))
 
 	var rock_mmi := MultiMeshInstance3D.new()
 	rock_mmi.name = "ScatterRocks"
 	rock_mmi.multimesh = rock_mm
+	rock_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if is_high else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(rock_mmi)
 
-	# 2. Biome grass / shrub clusters
+	# 2. Clustered grass tufts / ferns / desert scrub
 	var shrub_mm := MultiMesh.new()
 	shrub_mm.transform_format = MultiMesh.TRANSFORM_3D
 	shrub_mm.instance_count = shrub_count
-	var shrub_mesh := CylinderMesh.new()
-	shrub_mesh.top_radius = 0.18
-	shrub_mesh.bottom_radius = 0.95
-	shrub_mesh.height = 1.1
-	shrub_mesh.radial_segments = 6
-	var shrub_mat := StandardMaterial3D.new()
-	shrub_mat.albedo_color = grass_col.lightened(0.08)
-	shrub_mat.roughness = 0.88
-	shrub_mesh.material = shrub_mat
-	shrub_mm.mesh = shrub_mesh
+	var shrub_col := grass_col
+	if family in ["red_rock_canyon", "desert_neon", "texas_plains"]:
+		shrub_col = Color(0.36, 0.40, 0.20)
+	shrub_mm.mesh = _create_grass_tuft_mesh(shrub_col)
 
 	for i in range(shrub_count):
-		var angle := rng.randf() * TAU
-		var radius := rng.randf_range(18.5, 175.0)
-		var wx := cos(angle) * radius
-		var wz := sin(angle) * radius
-		var wy := sample_terrain_height(wx, wz, hub_id) - _active_anchor_y
-		var s := rng.randf_range(0.6, 1.85)
-		var b := Basis().rotated(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(0.7, 1.3), s))
-		shrub_mm.set_instance_transform(i, Transform3D(b, Vector3(wx, wy + 0.35 * s, wz)))
+		var sp: Vector3 = pick_spot.call(17.5, 195.0)
+		var s := rng.randf_range(0.75, 1.85)
+		var b := Basis().rotated(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s * rng.randf_range(0.9, 1.3), s * rng.randf_range(0.75, 1.35), s * rng.randf_range(0.9, 1.3)))
+		shrub_mm.set_instance_transform(i, Transform3D(b, Vector3(sp.x, sp.y - 0.04, sp.z)))
 
 	var shrub_mmi := MultiMeshInstance3D.new()
 	shrub_mmi.name = "ScatterShrubs"
 	shrub_mmi.multimesh = shrub_mm
+	shrub_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(shrub_mmi)
 
-	# 3. Weathered sci-fi road pylons / perimeter markers
-	var pylon_mm := MultiMesh.new()
-	pylon_mm.transform_format = MultiMesh.TRANSFORM_3D
-	pylon_mm.instance_count = pylon_count
-	var pylon_mesh := BoxMesh.new()
-	pylon_mesh.size = Vector3(0.32, 2.2, 0.32)
-	var pylon_mat := StandardMaterial3D.new()
-	pylon_mat.albedo_color = Color(0.24, 0.28, 0.32)
-	pylon_mat.roughness = 0.65
-	pylon_mat.metallic = 0.35
-	pylon_mesh.material = pylon_mat
-	pylon_mm.mesh = pylon_mesh
+	# 3. Biome trees (pines, palms, cacti, or dead industrial trunks)
+	var is_palm_biome := family in ["florida_bay", "hawaii_caldera", "california_coast"]
+	var is_desert_biome := family in ["red_rock_canyon", "desert_neon"]
+	var is_industrial_biome := family in ["great_lakes", "nyc_hero"]
 
-	for i in range(pylon_count):
-		var angle := (TAU * float(i)) / float(maxi(pylon_count, 1))
-		var radius := 24.0 + float(i % 4) * 18.0
-		var wx := cos(angle) * radius
-		var wz := sin(angle) * radius
-		var wy := sample_terrain_height(wx, wz, hub_id) - _active_anchor_y
-		var b := Basis().rotated(Vector3.UP, -angle)
-		pylon_mm.set_instance_transform(i, Transform3D(b, Vector3(wx, wy + 0.9, wz)))
+	var trunk_mm := MultiMesh.new()
+	trunk_mm.transform_format = MultiMesh.TRANSFORM_3D
+	trunk_mm.instance_count = tree_count
+	var trunk_mesh := CylinderMesh.new()
+	trunk_mesh.radial_segments = 7
+	trunk_mesh.top_radius = 0.20 if is_palm_biome else (0.28 if is_desert_biome else 0.22)
+	trunk_mesh.bottom_radius = 0.34 if is_palm_biome else (0.34 if is_desert_biome else 0.38)
+	trunk_mesh.height = 6.2 if is_palm_biome else (3.6 if is_desert_biome else 4.2)
+	var trunk_mat := StandardMaterial3D.new()
+	trunk_mat.albedo_color = Color(0.24, 0.42, 0.18) if is_desert_biome else (Color(0.24, 0.24, 0.25) if is_industrial_biome else Color(0.32, 0.21, 0.13))
+	trunk_mat.roughness = 0.90
+	trunk_mesh.material = trunk_mat
+	trunk_mm.mesh = trunk_mesh
 
-	var pylon_mmi := MultiMeshInstance3D.new()
-	pylon_mmi.name = "ScatterPylons"
-	pylon_mmi.multimesh = pylon_mm
-	root.add_child(pylon_mmi)
+	var crown_mm := MultiMesh.new()
+	crown_mm.transform_format = MultiMesh.TRANSFORM_3D
+	crown_mm.instance_count = tree_count
+	var crown_mesh: Mesh
+	var crown_mat := StandardMaterial3D.new()
+	crown_mat.roughness = 0.88
+	if is_palm_biome:
+		var pm := SphereMesh.new()
+		pm.radius = 2.1
+		pm.height = 1.05
+		pm.radial_segments = 8
+		pm.rings = 4
+		crown_mat.albedo_color = Color(0.18, 0.44, 0.20)
+		pm.material = crown_mat
+		crown_mesh = pm
+	elif is_desert_biome:
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.22
+		cm.bottom_radius = 0.24
+		cm.height = 1.8
+		cm.radial_segments = 7
+		crown_mat.albedo_color = Color(0.26, 0.46, 0.20)
+		cm.material = crown_mat
+		crown_mesh = cm
+	elif is_industrial_biome:
+		var dm := BoxMesh.new()
+		dm.size = Vector3(1.6, 0.28, 0.28)
+		crown_mat.albedo_color = Color(0.24, 0.24, 0.26)
+		dm.material = crown_mat
+		crown_mesh = dm
+	else:
+		var pine_m := CylinderMesh.new()
+		pine_m.top_radius = 0.12
+		pine_m.bottom_radius = 2.1
+		pine_m.height = 6.2
+		pine_m.radial_segments = 7
+		crown_mat.albedo_color = Color(0.11, 0.28, 0.15)
+		pine_m.material = crown_mat
+		crown_mesh = pine_m
+	crown_mm.mesh = crown_mesh
+
+	var trunk_h := trunk_mesh.height
+	for i in range(tree_count):
+		var sp: Vector3 = pick_spot.call(22.0, 215.0)
+		var s := rng.randf_range(0.78, 1.55)
+		var yaw := rng.randf() * TAU
+		var lean_x := rng.randf_range(-0.08, 0.08)
+		var lean_z := rng.randf_range(-0.08, 0.08)
+		var tb := Basis().rotated(Vector3.UP, yaw).rotated(Vector3.RIGHT, lean_x).rotated(Vector3.FORWARD, lean_z).scaled(Vector3.ONE * s)
+		trunk_mm.set_instance_transform(i, Transform3D(tb, Vector3(sp.x, sp.y + (trunk_h * 0.46) * s, sp.z)))
+
+		if is_desert_biome:
+			var arm_off := tb * Vector3(0.45, 0.65, 0.0)
+			var ab := tb.rotated(Vector3.FORWARD, 0.45)
+			crown_mm.set_instance_transform(i, Transform3D(ab, Vector3(sp.x, sp.y + 1.8 * s, sp.z) + arm_off))
+		elif is_palm_biome:
+			crown_mm.set_instance_transform(i, Transform3D(tb, Vector3(sp.x, sp.y + trunk_h * 0.94 * s, sp.z)))
+		elif is_industrial_biome:
+			crown_mm.set_instance_transform(i, Transform3D(tb.rotated(Vector3.FORWARD, 0.35), Vector3(sp.x, sp.y + trunk_h * 0.72 * s, sp.z)))
+		else:
+			crown_mm.set_instance_transform(i, Transform3D(tb, Vector3(sp.x, sp.y + (trunk_h * 0.45 + 2.8) * s, sp.z)))
+
+	var trunk_mmi := MultiMeshInstance3D.new()
+	trunk_mmi.name = "ScatterTreeTrunks"
+	trunk_mmi.multimesh = trunk_mm
+	trunk_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if is_high else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(trunk_mmi)
+
+	var crown_mmi := MultiMeshInstance3D.new()
+	crown_mmi.name = "ScatterTreeCrowns"
+	crown_mmi.multimesh = crown_mm
+	crown_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if is_high else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(crown_mmi)
+
+	# 4. Road debris / weathered concrete slabs & perimeter pylons
+	var debris_mm := MultiMesh.new()
+	debris_mm.transform_format = MultiMesh.TRANSFORM_3D
+	debris_mm.instance_count = debris_count
+	var debris_mesh := BoxMesh.new()
+	debris_mesh.size = Vector3(1.15, 0.34, 0.68)
+	var debris_mat := StandardMaterial3D.new()
+	debris_mat.albedo_color = Color(0.28, 0.30, 0.32)
+	debris_mat.roughness = 0.78
+	debris_mat.metallic = 0.22
+	debris_mesh.material = debris_mat
+	debris_mm.mesh = debris_mesh
+
+	for i in range(debris_count):
+		var sp: Vector3 = pick_spot.call(20.0, 185.0)
+		var s := rng.randf_range(0.65, 1.5)
+		var b := Basis().rotated(Vector3.UP, rng.randf() * TAU).rotated(Vector3.RIGHT, rng.randf_range(-0.14, 0.14)).scaled(Vector3(s, s, s))
+		debris_mm.set_instance_transform(i, Transform3D(b, Vector3(sp.x, sp.y + 0.08 * s, sp.z)))
+
+	var debris_mmi := MultiMeshInstance3D.new()
+	debris_mmi.name = "ScatterDebris"
+	debris_mmi.multimesh = debris_mm
+	debris_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(debris_mmi)
+
+
+static func _add_climbable_ladder(parent: Node3D, base_pos: Vector3, height: float, facing_yaw: float, rail_col: Color = Color(0.76, 0.62, 0.18)) -> void:
+	var ladder := Node3D.new()
+	ladder.name = "ClimbableLadder"
+	ladder.position = base_pos
+	ladder.rotation.y = facing_yaw
+	parent.add_child(ladder)
+
+	var rail_mat := StandardMaterial3D.new()
+	rail_mat.albedo_color = rail_col
+	rail_mat.metallic = 0.65
+	rail_mat.roughness = 0.40
+
+	var rung_mat := StandardMaterial3D.new()
+	rung_mat.albedo_color = Color(0.84, 0.86, 0.90)
+	rung_mat.metallic = 0.75
+	rung_mat.roughness = 0.35
+
+	for sx in [-0.42, 0.42]:
+		var rail := MeshInstance3D.new()
+		var rmesh := BoxMesh.new()
+		rmesh.size = Vector3(0.08, height + 0.35, 0.08)
+		rmesh.material = rail_mat
+		rail.mesh = rmesh
+		rail.position = Vector3(sx, (height + 0.35) * 0.5, 0.0)
+		ladder.add_child(rail)
+
+	var rung_step := 0.42
+	var num_rungs := maxi(int(floor(height / rung_step)), 2)
+	for r in range(1, num_rungs + 1):
+		var ry := float(r) * rung_step
+		if ry > height + 0.15:
+			break
+		var rung := MeshInstance3D.new()
+		var rbm := BoxMesh.new()
+		rbm.size = Vector3(0.84, 0.06, 0.06)
+		rbm.material = rung_mat
+		rung.mesh = rbm
+		rung.position = Vector3(0.0, ry, 0.02)
+		ladder.add_child(rung)
+
+	var area := Area3D.new()
+	area.name = "LadderClimbArea"
+	area.add_to_group("climbable_ladder")
+	area.collision_layer = 0
+	area.collision_mask = 1
+	area.monitoring = true
+	var cs := CollisionShape3D.new()
+	var bshape := BoxShape3D.new()
+	bshape.size = Vector3(1.35, height + 0.75, 1.25)
+	cs.shape = bshape
+	cs.position = Vector3(0.0, (height + 0.55) * 0.5, 0.42)
+	area.add_child(cs)
+	ladder.add_child(area)
+
+
+static func _add_solid_box(parent: Node3D, pos: Vector3, sz: Vector3, col: Color, rot_deg: Vector3 = Vector3.ZERO, metallic: float = 0.2, roughness: float = 0.72) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.position = pos
+	body.rotation_degrees = rot_deg
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = sz
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = col
+	mat.metallic = metallic
+	mat.roughness = roughness
+	bm.material = mat
+	mi.mesh = bm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if CombatJuice.is_high_quality() else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	body.add_child(mi)
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = sz
+	cs.shape = bs
+	body.add_child(cs)
+	parent.add_child(body)
+	return body
+
+
+static func _build_stacked_containers(parent: Node3D, hub_id: String, center_xz: Vector2, tiers: int, yaw: float, rng: RandomNumberGenerator) -> void:
+	var ground_y := sample_terrain_height(center_xz.x, center_xz.y, hub_id) - _active_anchor_y
+	var poi := Node3D.new()
+	poi.name = "ClimbableContainerStack"
+	poi.position = Vector3(center_xz.x, ground_y, center_xz.y)
+	poi.rotation.y = yaw
+	parent.add_child(poi)
+
+	var palette: Array[Color] = [
+		Color(0.22, 0.34, 0.46),
+		Color(0.54, 0.26, 0.18),
+		Color(0.26, 0.38, 0.28),
+		Color(0.38, 0.32, 0.20),
+	]
+	var c_len := 6.4
+	var c_h := 2.8
+	var c_w := 2.7
+
+	# Foundation skirt under tier 1 so slopes never expose gaps
+	_add_solid_box(poi, Vector3(0.0, -1.2, 0.0), Vector3(c_len + 0.4, 2.4, c_w + 0.4), Color(0.20, 0.22, 0.24), Vector3.ZERO, 0.1, 0.9)
+
+	for t in range(tiers):
+		var col := palette[posmod(rng.randi() + t, palette.size())]
+		var off_x := 0.0 if t == 0 else rng.randf_range(-0.6, 0.6)
+		var off_z := 0.0 if t == 0 else rng.randf_range(-0.2, 0.2)
+		var rot_y := 0.0 if t == 0 else rng.randf_range(-10.0, 10.0)
+		var cy := float(t) * c_h + c_h * 0.5
+		_add_solid_box(poi, Vector3(off_x, cy, off_z), Vector3(c_len, c_h, c_w), col, Vector3(0.0, rot_y, 0.0), 0.55, 0.52)
+
+	# Angled steel ramp onto tier 1
+	_add_solid_box(poi, Vector3(-c_len * 0.5 - 2.3, c_h * 0.48, 0.0), Vector3(5.6, 0.28, 2.2), Color(0.28, 0.31, 0.35), Vector3(0.0, 0.0, 26.0), 0.65, 0.45)
+
+	# Climbable ladder up the front side to the top container roof
+	var total_h := float(tiers) * c_h
+	_add_climbable_ladder(poi, Vector3(1.2, 0.0, c_w * 0.5 + 0.16), total_h, 0.0)
+
+	# Glowing Loot Crate atop the highest container
+	var crate := LootCrateScript.new()
+	crate.position = Vector3(0.0, total_h, 0.0)
+	poi.add_child(crate)
+
+
+static func _build_watchtower(parent: Node3D, hub_id: String, center_xz: Vector2, yaw: float, state_name: String) -> void:
+	var ground_y := sample_terrain_height(center_xz.x, center_xz.y, hub_id) - _active_anchor_y
+	var tower := Node3D.new()
+	tower.name = "CommsWatchtower"
+	tower.position = Vector3(center_xz.x, ground_y, center_xz.y)
+	tower.rotation.y = yaw
+	parent.add_child(tower)
+
+	var deck_h := 8.8
+	var half_w := 2.4
+	var steel_col := Color(0.22, 0.25, 0.29)
+	var deck_col := Color(0.18, 0.21, 0.25)
+
+	# Foundation pad + 4 corner steel legs extending 2.5m below ground
+	_add_solid_box(tower, Vector3(0.0, -1.0, 0.0), Vector3(6.2, 2.0, 6.2), Color(0.22, 0.23, 0.25), Vector3.ZERO, 0.1, 0.9)
+	for lx in [-half_w, half_w]:
+		for lz in [-half_w, half_w]:
+			_add_solid_box(tower, Vector3(lx, deck_h * 0.5 - 0.8, lz), Vector3(0.36, deck_h + 1.6, 0.36), steel_col, Vector3.ZERO, 0.75, 0.42)
+
+	# Mid-height structural framing beam
+	_add_solid_box(tower, Vector3(0.0, deck_h * 0.48, -half_w), Vector3(half_w * 2.0, 0.28, 0.28), steel_col, Vector3.ZERO, 0.75, 0.42)
+	_add_solid_box(tower, Vector3(-half_w, deck_h * 0.48, 0.0), Vector3(0.28, 0.28, half_w * 2.0), steel_col, Vector3.ZERO, 0.75, 0.42)
+	_add_solid_box(tower, Vector3(half_w, deck_h * 0.48, 0.0), Vector3(0.28, 0.28, half_w * 2.0), steel_col, Vector3.ZERO, 0.75, 0.42)
+
+	# Walkable upper steel platform deck
+	_add_solid_box(tower, Vector3(0.0, deck_h, 0.0), Vector3(5.6, 0.34, 5.6), deck_col, Vector3.ZERO, 0.70, 0.45)
+
+	# Safety railings (leaving front entry gap at +Z center for ladder arrival)
+	_add_solid_box(tower, Vector3(0.0, deck_h + 0.65, -2.68), Vector3(5.4, 1.0, 0.16), steel_col, Vector3.ZERO, 0.7, 0.45)
+	_add_solid_box(tower, Vector3(-2.68, deck_h + 0.65, 0.0), Vector3(0.16, 1.0, 5.4), steel_col, Vector3.ZERO, 0.7, 0.45)
+	_add_solid_box(tower, Vector3(2.68, deck_h + 0.65, 0.0), Vector3(0.16, 1.0, 5.4), steel_col, Vector3.ZERO, 0.7, 0.45)
+	_add_solid_box(tower, Vector3(-1.75, deck_h + 0.65, 2.68), Vector3(1.8, 1.0, 0.16), steel_col, Vector3.ZERO, 0.7, 0.45)
+	_add_solid_box(tower, Vector3(1.75, deck_h + 0.65, 2.68), Vector3(1.8, 1.0, 0.16), steel_col, Vector3.ZERO, 0.7, 0.45)
+
+	# Comms antenna mast + beacon on rear corner
+	_add_solid_box(tower, Vector3(-2.1, deck_h + 2.8, -2.1), Vector3(0.22, 4.8, 0.22), Color(0.55, 0.60, 0.66), Vector3.ZERO, 0.8, 0.3)
+	_add_emissive_pillar(tower, Vector3(-2.1, deck_h + 5.4, -2.1), Color(1.0, 0.62, 0.16))
+
+	# Climbable ladder up to the +Z gap
+	_add_climbable_ladder(tower, Vector3(0.0, 0.0, 2.88), deck_h + 0.18, 0.0)
+
+	# [E] Scan Sector radar terminal atop the watchtower
+	var radar := WorldProps.create_radar_terminal(Vector3(0.0, deck_h + 0.17, -1.1), state_name)
+	tower.add_child(radar)
+
+
+static func _build_stepped_rock_outcrop(parent: Node3D, hub_id: String, center_xz: Vector2, rock_col: Color, yaw: float, rng: RandomNumberGenerator) -> void:
+	var ground_y := sample_terrain_height(center_xz.x, center_xz.y, hub_id) - _active_anchor_y
+	var outcrop := Node3D.new()
+	outcrop.name = "SteppedRockOutcrop"
+	outcrop.position = Vector3(center_xz.x, ground_y, center_xz.y)
+	outcrop.rotation.y = yaw
+	parent.add_child(outcrop)
+
+	var steps := [
+		{"pos": Vector3(-3.8, 0.2, 1.8), "sz": Vector3(4.2, 2.6, 3.8)},
+		{"pos": Vector3(-1.4, 1.4, 0.8), "sz": Vector3(4.0, 3.4, 3.6)},
+		{"pos": Vector3(1.2, 2.6, -0.4), "sz": Vector3(4.4, 4.2, 4.0)},
+		{"pos": Vector3(3.4, 3.8, -1.6), "sz": Vector3(5.2, 5.2, 4.6)},
+	]
+	for idx in range(steps.size()):
+		var st: Dictionary = steps[idx]
+		var tint := rock_col.lightened(float(idx) * 0.04)
+		_add_solid_box(outcrop, st["pos"], st["sz"], tint, Vector3(0.0, rng.randf_range(-8.0, 8.0), 0.0), 0.04, 0.94)
+
+	var top_pos: Vector3 = steps[steps.size() - 1]["pos"]
+	var top_sz: Vector3 = steps[steps.size() - 1]["sz"]
+	var crate := LootCrateScript.new()
+	crate.position = Vector3(top_pos.x, top_pos.y + top_sz.y * 0.5, top_pos.z)
+	outcrop.add_child(crate)
+
+
+static func _build_broken_overpass(parent: Node3D, hub_id: String, center_xz: Vector2, yaw: float) -> void:
+	var ground_y := sample_terrain_height(center_xz.x, center_xz.y, hub_id) - _active_anchor_y
+	var overpass := Node3D.new()
+	overpass.name = "BrokenHighwayOverpass"
+	overpass.position = Vector3(center_xz.x, ground_y, center_xz.y)
+	overpass.rotation.y = yaw
+	parent.add_child(overpass)
+
+	var concrete := Color(0.36, 0.37, 0.38)
+	var barrier_col := Color(0.45, 0.46, 0.44)
+	var deck_h := 5.6
+
+	# Concrete support piers (sunk below ground)
+	for px in [-7.5, 5.5]:
+		_add_solid_box(overpass, Vector3(px, deck_h * 0.5 - 1.0, 0.0), Vector3(2.2, deck_h + 2.0, 4.6), concrete, Vector3.ZERO, 0.05, 0.90)
+
+	# Elevated highway deck + jersey barriers
+	_add_solid_box(overpass, Vector3(-1.0, deck_h, 0.0), Vector3(21.0, 0.9, 6.4), concrete, Vector3(0.0, 0.0, 2.0), 0.05, 0.88)
+	_add_solid_box(overpass, Vector3(-1.0, deck_h + 0.85, -2.9), Vector3(20.5, 0.9, 0.5), barrier_col, Vector3(0.0, 0.0, 2.0), 0.05, 0.88)
+	_add_solid_box(overpass, Vector3(-1.0, deck_h + 0.85, 2.9), Vector3(20.5, 0.9, 0.5), barrier_col, Vector3(0.0, 0.0, 2.0), 0.05, 0.88)
+
+	# Collapsed sloped ramp section + climbable concrete rubble blocks on the other end
+	_add_solid_box(overpass, Vector3(-13.8, deck_h * 0.46, 0.0), Vector3(11.5, 0.8, 5.8), concrete, Vector3(0.0, 0.0, 24.0), 0.05, 0.90)
+	_add_solid_box(overpass, Vector3(10.8, 1.2, 1.1), Vector3(3.0, 2.8, 2.8), barrier_col, Vector3(4.0, 15.0, -3.0), 0.05, 0.92)
+	_add_solid_box(overpass, Vector3(9.6, 2.8, -0.8), Vector3(2.8, 3.2, 2.6), concrete, Vector3(-5.0, -12.0, 4.0), 0.05, 0.92)
+
+
+static func _build_climbable_structures(root: Node3D, hub_id: String, geo: Dictionary, rock_col: Color) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hub_id.hash() + 4242
+	var state_name := str(geo.get("state_code", hub_id))
+	var water_level := float(geo.get("water_level", -4.0))
+	var has_water := bool(geo.get("has_water", false))
+
+	# 8 climbable POIs distributed around 8 angular sectors (45deg apart)
+	var poi_types: Array[String] = [
+		"containers_2", "watchtower", "rock_outcrop", "containers_3",
+		"overpass", "watchtower", "containers_2", "rock_outcrop",
+	]
+	for i in range(poi_types.size()):
+		var base_ang := (TAU * float(i)) / float(poi_types.size()) + rng.randf_range(-0.22, 0.22)
+		var radius := rng.randf_range(44.0, 148.0)
+		var candidate := Vector2(cos(base_ang) * radius, sin(base_ang) * radius)
+		for _step in range(8):
+			if _is_clear_of_landmarks(candidate.x, candidate.y, geo, 24.0):
+				var wy := sample_terrain_height(candidate.x, candidate.y, hub_id) - _active_anchor_y
+				if not has_water or wy >= water_level + 0.35:
+					break
+			base_ang += 0.35
+			radius = clampf(radius + 14.0, 38.0, 175.0)
+			candidate = Vector2(cos(base_ang) * radius, sin(base_ang) * radius)
+
+		var yaw := rng.randf() * TAU
+		match poi_types[i]:
+			"containers_2":
+				_build_stacked_containers(root, hub_id, candidate, 2, yaw, rng)
+			"containers_3":
+				_build_stacked_containers(root, hub_id, candidate, 3, yaw, rng)
+			"watchtower":
+				_build_watchtower(root, hub_id, candidate, yaw, state_name)
+			"rock_outcrop":
+				_build_stepped_rock_outcrop(root, hub_id, candidate, rock_col, yaw, rng)
+			"overpass":
+				_build_broken_overpass(root, hub_id, candidate, yaw)
+
+
+static func _build_interactive_props(root: Node3D, hub_id: String, geo: Dictionary) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hub_id.hash() + 90210
+	var state_name := str(geo.get("state_code", hub_id))
+	var water_level := float(geo.get("water_level", -4.0))
+	var has_water := bool(geo.get("has_water", false))
+
+	var snap_ground := func(min_r: float, max_r: float) -> Vector3:
+		for _try in range(14):
+			var ang := rng.randf() * TAU
+			var rad := rng.randf_range(min_r, max_r)
+			var wx := cos(ang) * rad
+			var wz := sin(ang) * rad
+			if not _is_clear_of_landmarks(wx, wz, geo, 13.0):
+				continue
+			var wy := sample_terrain_height(wx, wz, hub_id) - _active_anchor_y
+			if has_water and wy < water_level + 0.1:
+				continue
+			return Vector3(wx, wy, wz)
+		var fang := rng.randf() * TAU
+		var frad := rng.randf_range(min_r, max_r)
+		var fx := cos(fang) * frad
+		var fz := sin(fang) * frad
+		return Vector3(fx, sample_terrain_height(fx, fz, hub_id) - _active_anchor_y, fz)
+
+	# 1. Near-hub Recharge Station & Data Terminal + Jump Pad & Barrel pair so player sees them immediately
+	var hub_station_pos := Vector3(-11.5, sample_terrain_height(-11.5, -9.0, hub_id) - _active_anchor_y, -9.0)
+	root.add_child(WorldProps.create_recharge_station(hub_station_pos))
+
+	var hub_terminal_pos := Vector3(-9.5, sample_terrain_height(-9.5, 8.5, hub_id) - _active_anchor_y, 8.5)
+	var hub_term := WorldProps.create_data_terminal(hub_terminal_pos, state_name, 0)
+	hub_term.rotation.y = deg_to_rad(135.0)
+	root.add_child(hub_term)
+
+	var hub_pad_pos := Vector3(13.5, sample_terrain_height(13.5, -8.5, hub_id) - _active_anchor_y, -8.5)
+	root.add_child(WorldProps.create_jump_pad(hub_pad_pos, 19.2))
+
+	# Wilderness Recharge Station
+	root.add_child(WorldProps.create_recharge_station(snap_ground.call(52.0, 135.0)))
+
+	# 2. Explosive Plasma Barrels (3 pairs = 6 barrels so shooting one chains!)
+	for p_idx in range(3):
+		var base_p: Vector3 = snap_ground.call(22.0 if p_idx == 0 else 40.0, 145.0)
+		root.add_child(WorldProps.create_barrel(base_p))
+		var p2 := Vector3(base_p.x + 2.4, sample_terrain_height(base_p.x + 2.4, base_p.z + 1.2, hub_id) - _active_anchor_y, base_p.z + 1.2)
+		root.add_child(WorldProps.create_barrel(p2))
+
+	# 3. 3 more Repulsor Jump Pads near structures/cliffs
+	for _j in range(3):
+		root.add_child(WorldProps.create_jump_pad(snap_ground.call(36.0, 142.0), 19.2))
+
+	# 4. 3 more Hackable Data Terminals
+	for t_idx in range(1, 4):
+		var dt := WorldProps.create_data_terminal(snap_ground.call(28.0, 150.0), state_name, t_idx + hub_id.length())
+		dt.rotation.y = rng.randf() * TAU
+		root.add_child(dt)
+
+	# 5. 5 Salvage Scrap Piles
+	for s_idx in range(5):
+		var sp := WorldProps.create_salvage_pile(snap_ground.call(22.0, 155.0), s_idx + hub_id.length())
+		sp.rotation.y = rng.randf() * TAU
+		root.add_child(sp)
+
+	# 6. 2 Extra Wilderness Loot Crates
+	for c_idx in range(2):
+		var crate := LootCrateScript.new()
+		crate.name = "WildernessLootCrate_%d" % c_idx
+		crate.position = snap_ground.call(45.0, 165.0)
+		crate.rotation.y = rng.randf() * TAU
+		root.add_child(crate)
 
 
 static func build_hub_set_piece(parent: Node3D, hub_id: String, anchor_y: float = 0.0) -> Dictionary:
@@ -1196,8 +1799,9 @@ static func _add_water_plane(parent: Node3D, pos: Vector3, sz: Vector2, col: Col
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = col
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.roughness = 0.18
-	mat.metallic = 0.25
+	mat.roughness = 0.08
+	mat.metallic = 0.42
+	mat.metallic_specular = 0.85
 	pm.material = mat
 	mi.mesh = pm
 	mi.position = pos

@@ -225,6 +225,23 @@ func play_codex_chime() -> void:
 	_play_tone(1174.66, 1318.51, 0.30, 0.16, 0.0)
 
 
+func play_mantle_servo() -> void:
+	_play_tone(190.0, 460.0, 0.16, 0.22, 0.14)
+
+
+func play_jump_pad() -> void:
+	_play_tone(240.0, 1080.0, 0.26, 0.28, 0.10)
+
+
+func play_recharge_chime() -> void:
+	_play_tone(440.0, 660.0, 0.22, 0.24, 0.0)
+	_play_tone(660.0, 990.0, 0.28, 0.20, 0.0)
+
+
+func play_radar_scan() -> void:
+	_play_tone(680.0, 1360.0, 0.28, 0.24, 0.04)
+
+
 func play_biome_ambience(region: String) -> void:
 	if not _enabled or _ambience_player == null:
 		return

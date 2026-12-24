@@ -268,6 +268,7 @@ func apply_all() -> void:
 
 
 func apply_graphics_preset() -> void:
+	CombatJuice.set_quality_preset(graphics_preset)
 	if DisplayServer.get_name() == "headless":
 		return
 	var is_high := graphics_preset == "high"
@@ -277,8 +278,12 @@ func apply_graphics_preset() -> void:
 	var we := get_tree().root.find_child("WorldEnvironment", true, false) as WorldEnvironment
 	if we and we.environment:
 		we.environment.glow_enabled = is_high
-		we.environment.ssao_enabled = false
+		we.environment.ssao_enabled = is_high
 		we.environment.volumetric_fog_enabled = false
+	var sun_node := get_tree().root.find_child("Sun", true, false) as DirectionalLight3D
+	if sun_node:
+		sun_node.shadow_enabled = true
+		sun_node.directional_shadow_max_distance = 180.0 if is_high else 95.0
 
 
 func apply_display_mode() -> void:
