@@ -37,6 +37,38 @@ static func list_models(folder_path: String) -> Array[String]:
 	return results
 
 
+static func list_preferred_models(
+	folder_path: String,
+	preferred_patterns: Array[String],
+	exclude_patterns: Array[String] = []
+) -> Array[String]:
+	var all_models := list_models(folder_path)
+	if all_models.is_empty():
+		return all_models
+	var filtered: Array[String] = []
+	for path in all_models:
+		var fname := path.get_file().to_lower()
+		var excluded := false
+		for ex in exclude_patterns:
+			if fname.match(ex.to_lower()):
+				excluded = true
+				break
+		if not excluded:
+			filtered.append(path)
+	if filtered.is_empty():
+		filtered = all_models
+	var preferred: Array[String] = []
+	for pat in preferred_patterns:
+		var pat_lower := pat.to_lower()
+		for path in filtered:
+			if path.get_file().to_lower().match(pat_lower) and not preferred.has(path):
+				preferred.append(path)
+	for path in filtered:
+		if not preferred.has(path):
+			preferred.append(path)
+	return preferred
+
+
 static func instantiate_first_or_fallback(
 	folder_path: String,
 	fallback_callable: Callable,
@@ -44,7 +76,27 @@ static func instantiate_first_or_fallback(
 	accent_color: Color = Color.TRANSPARENT,
 	auto_animate: bool = false
 ) -> Node3D:
-	var models := list_models(folder_path)
+	return instantiate_preferred_or_fallback(
+		folder_path,
+		[],
+		fallback_callable,
+		target_height,
+		accent_color,
+		auto_animate,
+		[]
+	)
+
+
+static func instantiate_preferred_or_fallback(
+	folder_path: String,
+	preferred_patterns: Array[String],
+	fallback_callable: Callable,
+	target_height: float = -1.0,
+	accent_color: Color = Color.TRANSPARENT,
+	auto_animate: bool = false,
+	exclude_patterns: Array[String] = []
+) -> Node3D:
+	var models := list_preferred_models(folder_path, preferred_patterns, exclude_patterns)
 	if not models.is_empty():
 		var res := ResourceLoader.load(models[0])
 		if res is PackedScene:

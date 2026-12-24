@@ -15,25 +15,26 @@ sky_material = SubResource("ProceduralSkyMaterial_sky")
 
 [sub_resource type="Environment" id="Environment_wasteland"]
 background_mode = 2
+background_energy_multiplier = 0.65
 sky = SubResource("Sky_wasteland")
 tonemap_mode = 4
-tonemap_exposure = 1.05
+tonemap_exposure = 0.78
 sdfgi_enabled = true
 sdfgi_cascades = 3
 ssao_enabled = true
 ssao_radius = 1.2
 ssao_intensity = 1.4
 glow_enabled = true
-glow_intensity = 0.7
+glow_intensity = 0.6
 glow_bloom = 0.12
 glow_hdr_threshold = 1.1
 fog_enabled = true
-fog_light_color = Color(0.78, 0.6, 0.42, 1)
+fog_light_color = Color(0.78, 0.5, 0.3, 1)
 fog_density = 0.0015
 fog_sky_affect = 0.0
 volumetric_fog_enabled = true
 volumetric_fog_density = 0.004
-volumetric_fog_albedo = Color(0.82, 0.7, 0.56, 1)
+volumetric_fog_albedo = Color(0.82, 0.62, 0.42, 1)
 volumetric_fog_sky_affect = 0.0
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_spire"]
@@ -59,8 +60,8 @@ environment = SubResource("Environment_wasteland")
 
 [node name="Sun" type="DirectionalLight3D" parent="."]
 transform = Transform3D(0.866025, -0.321394, 0.383022, 0, 0.766044, 0.642788, -0.5, -0.55667, 0.663414, 0, 12, 0)
-light_color = Color(1, 0.96, 0.9, 1)
-light_energy = 1.4
+light_color = Color(1, 0.65, 0.35, 1)
+light_energy = 1.15
 shadow_enabled = true
 shadow_bias = 0.02
 directional_shadow_max_distance = 120.0

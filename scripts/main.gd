@@ -164,19 +164,23 @@ func _load_neon_megacity_plaza() -> void:
 		pillar.position = Vector3(px, 3.0, -34.0)
 		plaza.add_child(pillar)
 
-	# Ruined multi-story skyline buildings
+	# Ruined multi-story skyline buildings (clear 28m open-sky radius around spawn)
 	var building_specs := [
-		{"pos": Vector3(-34.0, 0.0, -48.0), "size": Vector3(14.0, 34.0, 12.0), "neon": StylizedMeshFactory.SUBVERTED_CYAN},
-		{"pos": Vector3(-16.0, 0.0, -56.0), "size": Vector3(12.0, 46.0, 12.0), "neon": StylizedMeshFactory.OMNI_AMBER},
-		{"pos": Vector3(6.0, 0.0, -60.0), "size": Vector3(16.0, 52.0, 14.0), "neon": StylizedMeshFactory.HOSTILE_RED},
-		{"pos": Vector3(28.0, 0.0, -50.0), "size": Vector3(14.0, 38.0, 12.0), "neon": StylizedMeshFactory.ARCHON_MAGENTA},
-		{"pos": Vector3(-42.0, 0.0, -18.0), "size": Vector3(10.0, 22.0, 16.0), "neon": StylizedMeshFactory.OMNI_AMBER},
-		{"pos": Vector3(40.0, 0.0, -18.0), "size": Vector3(10.0, 26.0, 16.0), "neon": StylizedMeshFactory.SUBVERTED_CYAN},
+		{"pos": Vector3(-38.0, 0.0, -52.0), "size": Vector3(14.0, 34.0, 12.0), "neon": StylizedMeshFactory.SUBVERTED_CYAN},
+		{"pos": Vector3(-18.0, 0.0, -58.0), "size": Vector3(12.0, 44.0, 12.0), "neon": StylizedMeshFactory.OMNI_AMBER},
+		{"pos": Vector3(18.0, 0.0, -58.0), "size": Vector3(14.0, 48.0, 14.0), "neon": StylizedMeshFactory.HOSTILE_RED},
+		{"pos": Vector3(38.0, 0.0, -52.0), "size": Vector3(14.0, 38.0, 12.0), "neon": StylizedMeshFactory.ARCHON_MAGENTA},
+		{"pos": Vector3(-52.0, 0.0, -18.0), "size": Vector3(10.0, 22.0, 16.0), "neon": StylizedMeshFactory.OMNI_AMBER},
+		{"pos": Vector3(52.0, 0.0, -18.0), "size": Vector3(10.0, 26.0, 16.0), "neon": StylizedMeshFactory.SUBVERTED_CYAN},
 	]
 	for idx in range(building_specs.size()):
 		var spec: Dictionary = building_specs[idx]
 		var b_size: Vector3 = spec["size"]
 		var b_neon: Color = spec["neon"]
+		var fmat := ShaderMaterial.new()
+		fmat.shader = URBAN_FACADE_SHADER
+		fmat.set_shader_parameter("neon_color", b_neon)
+		fmat.set_shader_parameter("window_density", 10.0)
 		var b_node := AssetResolver.instantiate_first_or_fallback(
 			AssetResolver.DIR_BUILDINGS,
 			func() -> Node3D:
@@ -184,10 +188,6 @@ func _load_neon_megacity_plaza() -> void:
 				var mi := MeshInstance3D.new()
 				var bm := BoxMesh.new()
 				bm.size = b_size
-				var fmat := ShaderMaterial.new()
-				fmat.shader = URBAN_FACADE_SHADER
-				fmat.set_shader_parameter("neon_color", b_neon)
-				fmat.set_shader_parameter("window_density", 10.0)
 				bm.material = fmat
 				mi.mesh = bm
 				root_b.add_child(mi)
@@ -196,8 +196,11 @@ func _load_neon_megacity_plaza() -> void:
 			b_neon,
 			false
 		)
+		_apply_shader_recursive(b_node, fmat)
 		b_node.name = "SkylineBuilding_%d" % idx
-		b_node.position = (spec["pos"] as Vector3) + Vector3(0.0, b_size.y * 0.5, 0.0)
+		var b_pos: Vector3 = spec["pos"]
+		b_node.position = Vector3(b_pos.x, 0.0, b_pos.z)
+		_ground_on_y0(b_node)
 		plaza.add_child(b_node)
 
 	# Concrete blast barriers for cover
@@ -219,11 +222,11 @@ func _load_neon_megacity_plaza() -> void:
 		barrier.position = cover_positions[c_idx] + Vector3(0.0, 0.6, 0.0)
 		plaza.add_child(barrier)
 
-	# Towering UplinkZone relay tower + live crashing OMNI stock billboard
+	# Towering UplinkZone relay tower + live crashing OMNI stock billboard (centered above overpass)
 	var uplink := UplinkZoneScript.new()
 	uplink.name = "UplinkZone"
 	uplink.add_to_group("uplink_zones")
-	uplink.position = Vector3(16.0, 0.0, -28.0)
+	uplink.position = Vector3(0.0, 0.0, -39.0)
 	plaza.add_child(uplink)
 
 	var tower_mesh := AssetResolver.build_stylized_box(Vector3(2.2, 18.0, 2.2), Color(0.14, 0.16, 0.20), StylizedMeshFactory.HOSTILE_RED)
@@ -232,7 +235,7 @@ func _load_neon_megacity_plaza() -> void:
 
 	_stock_billboard = HoloStockBillboardScript.new()
 	_stock_billboard.name = "HoloStockBillboard"
-	_stock_billboard.position = Vector3(0.0, 14.8, 1.8)
+	_stock_billboard.position = Vector3(0.0, 15.5, 1.8)
 	uplink.add_child(_stock_billboard)
 
 	# Cool cyan bounce fill light near the plaza center
@@ -305,10 +308,10 @@ func _load_neon_megacity_plaza() -> void:
 	plaza.add_child(convoy)
 	_convoy_ref = convoy
 
-	# 2 glowing 8.5m rarity loot beams on the plaza
+	# 2 glowing 8.5m rarity loot beams in clear view on the plaza
 	var loot_specs := [
-		{"pos": Vector3(-2.5, 0.05, -14.0), "rarity": ProceduralWeaponData.Rarity.LEGENDARY},
-		{"pos": Vector3(3.2, 0.05, -16.5), "rarity": ProceduralWeaponData.Rarity.EPIC},
+		{"pos": Vector3(-2.5, 0.05, -10.0), "rarity": ProceduralWeaponData.Rarity.LEGENDARY},
+		{"pos": Vector3(2.8, 0.05, -12.0), "rarity": ProceduralWeaponData.Rarity.EPIC},
 	]
 	for l_idx in range(loot_specs.size()):
 		var ls: Dictionary = loot_specs[l_idx]
@@ -331,20 +334,22 @@ func _apply_sunset_atmosphere() -> void:
 	if world_env != null and world_env.environment != null:
 		var env := world_env.environment
 		env.background_mode = Environment.BG_SKY
+		env.background_energy_multiplier = 0.62
 		env.tonemap_mode = Environment.TONE_MAPPER_ACES
+		env.tonemap_exposure = 0.78
 		env.sdfgi_enabled = true
 		env.ssao_enabled = true
 		env.glow_enabled = true
-		env.glow_intensity = 0.85
-		env.glow_bloom = 0.18
-		env.glow_hdr_threshold = 0.95
+		env.glow_intensity = 0.6
+		env.glow_bloom = 0.12
+		env.glow_hdr_threshold = 1.1
 		env.fog_enabled = true
-		env.fog_light_color = Color(1.0, 0.55, 0.26)
-		env.fog_density = 0.0068
+		env.fog_light_color = Color(1.0, 0.52, 0.24)
+		env.fog_density = 0.0055
 		env.fog_sky_affect = 0.0
 		env.volumetric_fog_enabled = true
-		env.volumetric_fog_density = 0.0085
-		env.volumetric_fog_albedo = Color(1.0, 0.58, 0.26)
+		env.volumetric_fog_density = 0.007
+		env.volumetric_fog_albedo = Color(1.0, 0.54, 0.24)
 		env.volumetric_fog_sky_affect = 0.0
 		if ResourceLoader.exists(SUNSET_HDRI_PATH):
 			var tex := ResourceLoader.load(SUNSET_HDRI_PATH)
@@ -356,7 +361,34 @@ func _apply_sunset_atmosphere() -> void:
 				env.sky = sky
 	if sun != null:
 		sun.light_color = Color(1.0, 0.549, 0.259) # #ff8c42
-		sun.light_energy = 2.0
+		sun.light_energy = 1.25
+
+
+func _apply_shader_recursive(node: Node, shader_mat: ShaderMaterial) -> void:
+	if node is MeshInstance3D:
+		(node as MeshInstance3D).material_override = shader_mat
+	for child in node.get_children():
+		_apply_shader_recursive(child, shader_mat)
+
+
+func _ground_on_y0(node: Node3D) -> void:
+	var has_bounds := false
+	var min_y := 0.0
+	var stack: Array[Node] = [node]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		if cur is MeshInstance3D:
+			var mi := cur as MeshInstance3D
+			if mi.mesh != null:
+				var aabb := mi.mesh.get_aabb()
+				var bottom := aabb.position.y + mi.position.y
+				if not has_bounds or bottom < min_y:
+					min_y = bottom
+					has_bounds = true
+		for child in cur.get_children():
+			stack.append(child)
+	if has_bounds:
+		node.position.y -= min_y * node.scale.y
 
 
 func _on_interaction_triggered(_target: Node, message: String) -> void:

@@ -36,15 +36,44 @@ var _reload_held: bool = false
 var _reload_dip: float = 0.0
 
 
+const PREFERRED_WEAPON_PATTERNS: Array[String] = [
+	"*AssaultRifle*",
+	"*Rifle*",
+	"*SMG*",
+	"*Shotgun*",
+	"*Pistol*",
+	"AR_*",
+	"Sniper_*",
+]
+const EXCLUDED_PART_PATTERNS: Array[String] = [
+	"*Accessory*",
+	"*Barrel*",
+	"*Body*",
+	"*Grip*",
+	"*Magazine*",
+	"*Mag*",
+	"*Scope*",
+	"*Sight*",
+	"*Stock*",
+	"*Suppressor*",
+	"*Muzzle*",
+	"*Rail*",
+]
+const TARGET_WEAPON_LENGTH: float = 0.75
+
+
 func _ready() -> void:
 	position = _base_pos
-	_model_root = AssetResolver.instantiate_first_or_fallback(
+	_model_root = AssetResolver.instantiate_preferred_or_fallback(
 		WEAPONS_DIR,
+		PREFERRED_WEAPON_PATTERNS,
 		_build_fallback_blaster,
-		0.32,
+		-1.0,
 		element_color,
-		true
+		true,
+		EXCLUDED_PART_PATTERNS
 	)
+	_orient_and_scale_weapon(_model_root, TARGET_WEAPON_LENGTH)
 	add_child(_model_root)
 	_collect_emissive_mats(_model_root)
 	_build_robotic_arms()
@@ -69,6 +98,37 @@ func _ready() -> void:
 	_tracer_mesh.position = Vector3(0.0, 0.03, -6.5)
 	_tracer_mesh.visible = false
 	add_child(_tracer_mesh)
+
+
+func _orient_and_scale_weapon(root: Node3D, target_length: float) -> void:
+	if root == null or target_length <= 0.0:
+		return
+	var has_bounds := false
+	var combined := AABB()
+	var stack: Array[Node] = [root]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		if cur is MeshInstance3D:
+			var mi := cur as MeshInstance3D
+			if mi.mesh != null:
+				var aabb := mi.mesh.get_aabb()
+				var moved := AABB(aabb.position + mi.position, aabb.size)
+				if not has_bounds:
+					combined = moved
+					has_bounds = true
+				else:
+					combined = combined.merge(moved)
+		for child in cur.get_children():
+			stack.append(child)
+	if not has_bounds:
+		return
+	var horizontal_len := maxf(combined.size.x, combined.size.z)
+	if horizontal_len <= 0.001:
+		return
+	if combined.size.x > combined.size.z:
+		root.rotation.y += PI * 0.5
+	var factor := target_length / horizontal_len
+	root.scale = root.scale * factor
 
 
 func _build_robotic_arms() -> void:
