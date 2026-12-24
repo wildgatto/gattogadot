@@ -420,7 +420,18 @@ func _fire_at_target() -> void:
 		_target.receive_damage(attack_damage, WeaponData.Element.KINETIC)
 
 
+func is_aggroed() -> bool:
+	return not _dead and faction == "HOSTILE" and (_aggro_forced or _target != null)
+
+
 func _damage_number(hit_pos: Vector3, amount: float, element: int = 0, is_crit: bool = false) -> void:
+	var hud := get_tree().get_first_node_in_group("combat_hud")
+	if hud != null and hud.has_method("spawn_floating_damage"):
+		var elem_name := "KINETIC"
+		if element >= 0 and element < ProceduralWeaponData.ELEMENT_NAMES.size():
+			elem_name = ProceduralWeaponData.ELEMENT_NAMES[element]
+		hud.call("spawn_floating_damage", hit_pos, amount, is_crit, elem_name)
+		return
 	var parent := get_tree().current_scene
 	if parent == null:
 		return

@@ -38,10 +38,13 @@ var _last_shield: float = -1.0
 var _main_objective_text: String = ""
 var _side_objective_text: String = ""
 var _hitmarker_timer: float = 0.0
+var _hitmarker_duration: float = 0.12
 var _hitmarker_crit: bool = false
+var _hitmarker_color: Color = Color.WHITE
 var _damage_arc_timer: float = 0.0
 var _damage_arc_angle: float = 0.0
 var _hitmarker_label: Label = null
+var _floating_damage_entries: Array[Dictionary] = []
 var _damage_arc_label: Label = null
 var _ability_bar: HBoxContainer = null
 var _ability_labels: Dictionary = {}
@@ -130,7 +133,12 @@ func _process(delta: float) -> void:
 		_hitmarker_timer = maxf(_hitmarker_timer - delta, 0.0)
 		if _hitmarker_label != null:
 			_hitmarker_label.visible = _hitmarker_timer > 0.0
-			_hitmarker_label.modulate = Color(1.0, 0.72, 0.12, _hitmarker_timer / 0.16) if _hitmarker_crit else Color(1.0, 1.0, 1.0, _hitmarker_timer / 0.12)
+			var frac := _hitmarker_timer / maxf(_hitmarker_duration, 0.01)
+			var base_col := Color(1.0, 0.82, 0.16) if _hitmarker_crit else _hitmarker_color
+			_hitmarker_label.modulate = Color(base_col.r, base_col.g, base_col.b, frac)
+			var target_scale := (1.65 if _hitmarker_crit else 1.18) * lerpf(0.92, 1.18, frac)
+			_hitmarker_label.scale = Vector2(target_scale, target_scale)
+	_tick_floating_damage(delta)
 	if _damage_arc_timer > 0.0:
 		_damage_arc_timer = maxf(_damage_arc_timer - delta, 0.0)
 		if _damage_arc_label != null:
@@ -155,10 +163,12 @@ func _build_milestone10_overlays() -> void:
 	_hitmarker_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hitmarker_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_hitmarker_label.set_anchors_preset(Control.PRESET_CENTER)
-	_hitmarker_label.offset_left = -20.0
-	_hitmarker_label.offset_right = 20.0
-	_hitmarker_label.offset_top = -20.0
-	_hitmarker_label.offset_bottom = 20.0
+	_hitmarker_label.offset_left = -24.0
+	_hitmarker_label.offset_right = 24.0
+	_hitmarker_label.offset_top = -24.0
+	_hitmarker_label.offset_bottom = 24.0
+	_hitmarker_label.pivot_offset = Vector2(24.0, 24.0)
+	_hitmarker_label.add_theme_font_size_override("font_size", 24)
 	_hitmarker_label.visible = false
 	add_child(_hitmarker_label)
 
@@ -369,12 +379,69 @@ func update_vehicle_hud(mounted: bool, boost_pct: float, jump_pct: float, shield
 		_vehicle_shield_lbl.text = "SHD %d%%" % int(round(clampf(shield_pct, 0.0, 100.0)))
 
 
-func show_hitmarker(is_crit: bool = false) -> void:
+func show_hitmarker(is_crit: bool = false, element_name: String = "KINETIC") -> void:
 	_hitmarker_crit = is_crit
-	_hitmarker_timer = 0.16 if is_crit else 0.12
+	_hitmarker_duration = 0.22 if is_crit else 0.13
+	_hitmarker_timer = _hitmarker_duration
+	_hitmarker_color = ELEMENT_COLORS.get(element_name.to_upper(), Color.WHITE)
 	if _hitmarker_label != null:
 		_hitmarker_label.visible = true
 		_hitmarker_label.text = "✦" if is_crit else "×"
+		var start_col := Color(1.0, 0.82, 0.16, 1.0) if is_crit else Color(_hitmarker_color.r, _hitmarker_color.g, _hitmarker_color.b, 1.0)
+		_hitmarker_label.modulate = start_col
+		var s := 1.85 if is_crit else 1.25
+		_hitmarker_label.scale = Vector2(s, s)
+
+
+## Projects a 3D hit location to screen space and floats a rising damage number.
+func spawn_floating_damage(world_pos: Vector3, amount: float, is_crit: bool = false, element_name: String = "KINETIC") -> void:
+	var vp := get_viewport()
+	if vp == null:
+		return
+	var cam := vp.get_camera_3d()
+	if cam == null or cam.is_position_behind(world_pos):
+		return
+	var screen_pos := cam.unproject_position(world_pos)
+	var lbl := Label.new()
+	lbl.text = ("%d!" % int(round(amount))) if is_crit else str(int(round(amount)))
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.add_theme_font_size_override("font_size", 24 if is_crit else 17)
+	lbl.add_theme_constant_override("outline_size", 4)
+	lbl.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.88))
+	var col: Color = Color(1.0, 0.84, 0.18) if is_crit else ELEMENT_COLORS.get(element_name.to_upper(), Color.WHITE)
+	lbl.modulate = col
+	lbl.position = screen_pos + Vector2(randf_range(-18.0, 18.0), -18.0)
+	add_child(lbl)
+	_floating_damage_entries.append({
+		"label": lbl,
+		"age": 0.0,
+		"lifetime": 0.78 if is_crit else 0.62,
+		"vel": Vector2(randf_range(-24.0, 24.0), -78.0 if is_crit else -62.0),
+		"color": col,
+	})
+
+
+func _tick_floating_damage(delta: float) -> void:
+	for i in range(_floating_damage_entries.size() - 1, -1, -1):
+		var entry: Dictionary = _floating_damage_entries[i]
+		var lbl := entry.get("label") as Label
+		if lbl == null or not is_instance_valid(lbl):
+			_floating_damage_entries.remove_at(i)
+			continue
+		var age := float(entry["age"]) + delta
+		var lifetime := float(entry["lifetime"])
+		if age >= lifetime:
+			lbl.queue_free()
+			_floating_damage_entries.remove_at(i)
+			continue
+		entry["age"] = age
+		var vel: Vector2 = entry["vel"]
+		lbl.position += vel * delta
+		entry["vel"] = Vector2(vel.x * 0.94, vel.y * 0.96)
+		var col: Color = entry["color"]
+		var alpha := clampf(1.0 - (age / lifetime), 0.0, 1.0)
+		lbl.modulate = Color(col.r, col.g, col.b, alpha)
 
 
 func show_damage_direction(angle_rad: float) -> void:

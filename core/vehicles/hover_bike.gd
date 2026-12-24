@@ -17,6 +17,13 @@ extends CharacterBody3D
 @export var model_y_offset: float = 0.0
 @export var model_yaw_offset_deg: float = 0.0
 
+const FP_CAM_POS: Vector3 = Vector3(0.0, 1.38, 0.28)
+const FP_CAM_FOV: float = 78.0
+const FREELOOK_SENSITIVITY: float = 0.0028
+const MAX_LOOK_YAW_DEG: float = 35.0
+const MAX_LOOK_PITCH_DEG: float = 15.0
+const MAX_BANK_DEG: float = 6.0
+
 @onready var bike_camera: Camera3D = $Camera3D
 @onready var hover_ray: RayCast3D = $HoverRay
 
@@ -24,7 +31,10 @@ var _rider: CharacterBody3D = null
 var _rider_camera: Camera3D = null
 var _rider_collision_layer: int = 0
 var _rider_collision_mask: int = 0
-var _base_fov: float = 75.0
+var _base_fov: float = FP_CAM_FOV
+var _look_yaw: float = 0.0
+var _look_pitch: float = 0.0
+var _pulse_time: float = 0.0
 var _boost_energy: float = 100.0
 var _jump_cooldown: float = 0.0
 var _mount_cooldown: float = 0.0
@@ -35,6 +45,8 @@ var _muzzle_timer: float = 0.0
 var _turbo_trail: GPUParticles3D = null
 var _shield_mesh: MeshInstance3D = null
 var _muzzle_light: OmniLight3D = null
+var _cockpit_rig: Node3D = null
+var _dash_bar_mat: StandardMaterial3D = null
 
 var tier_turbo_boost: int = 0
 var tier_jump_thrusters: int = 0
@@ -47,8 +59,12 @@ func _ready() -> void:
 	add_to_group("hover_bike")
 	add_to_group("interactables")
 	if bike_camera != null:
-		_base_fov = bike_camera.fov
-	if get_node_or_null("VisualRoot") == null:
+		bike_camera.position = FP_CAM_POS
+		bike_camera.rotation = Vector3.ZERO
+		bike_camera.fov = FP_CAM_FOV
+		_base_fov = FP_CAM_FOV
+	var visual_root := get_node_or_null("VisualRoot") as Node3D
+	if visual_root == null:
 		var has_custom_model := not AssetResolver.list_models(AssetResolver.DIR_HOVER_BIKE).is_empty()
 		var visual := AssetResolver.instantiate_first_or_fallback(
 			AssetResolver.DIR_HOVER_BIKE,
@@ -64,9 +80,159 @@ func _ready() -> void:
 			visual.rotation_degrees.y = model_yaw_offset_deg
 			_ensure_underglow()
 		add_child(visual)
+		visual_root = visual
+	if visual_root != null and is_zero_approx(model_yaw_offset_deg):
+		var bounds_state := {"has_aabb": false, "aabb": AABB()}
+		for child in visual_root.get_children():
+			_accumulate_mesh_aabb(child, Transform3D.IDENTITY, bounds_state)
+		if bool(bounds_state["has_aabb"]):
+			var bounds: AABB = bounds_state["aabb"]
+			if bounds.size.x > bounds.size.z:
+				visual_root.rotation_degrees.y = 90.0
+	_build_cockpit_rig()
 	_build_m11_modules()
 	_ensure_proximity_area()
 	sync_upgrades_from_save()
+
+
+func _accumulate_mesh_aabb(node: Node, parent_xform: Transform3D, state: Dictionary) -> void:
+	var local_xform := parent_xform
+	if node is Node3D:
+		local_xform = parent_xform * (node as Node3D).transform
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		if mi.mesh != null:
+			var mesh_aabb := local_xform * mi.get_aabb()
+			if not bool(state["has_aabb"]):
+				state["aabb"] = mesh_aabb
+				state["has_aabb"] = true
+			else:
+				state["aabb"] = (state["aabb"] as AABB).merge(mesh_aabb)
+	for child in node.get_children():
+		_accumulate_mesh_aabb(child, local_xform, state)
+
+
+func _build_cockpit_rig() -> void:
+	var existing := get_node_or_null("CockpitRig") as Node3D
+	if existing != null:
+		_cockpit_rig = existing
+		_cockpit_rig.visible = _rider != null
+		return
+	var rig := Node3D.new()
+	rig.name = "CockpitRig"
+	rig.visible = false
+
+	var frame_mat := StandardMaterial3D.new()
+	frame_mat.albedo_color = Color(0.09, 0.11, 0.15)
+	frame_mat.metallic = 0.75
+	frame_mat.roughness = 0.34
+
+	var grip_mat := StandardMaterial3D.new()
+	grip_mat.albedo_color = Color(0.04, 0.05, 0.07)
+	grip_mat.roughness = 0.85
+
+	var trim_mat := StandardMaterial3D.new()
+	trim_mat.albedo_color = Color(0.15, 0.9, 1.0)
+	trim_mat.emission_enabled = true
+	trim_mat.emission = Color(0.15, 0.9, 1.0)
+	trim_mat.emission_energy_multiplier = 1.8
+
+	_dash_bar_mat = StandardMaterial3D.new()
+	_dash_bar_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_dash_bar_mat.albedo_color = Color(0.15, 0.92, 1.0)
+	_dash_bar_mat.emission_enabled = true
+	_dash_bar_mat.emission = Color(0.15, 0.92, 1.0)
+	_dash_bar_mat.emission_energy_multiplier = 2.4
+
+	var visor_mat := StandardMaterial3D.new()
+	visor_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	visor_mat.albedo_color = Color(0.12, 0.85, 1.0, 0.12)
+	visor_mat.emission_enabled = true
+	visor_mat.emission = Color(0.12, 0.85, 1.0)
+	visor_mat.emission_energy_multiplier = 0.55
+	visor_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+
+	# Center console housing
+	var console := MeshInstance3D.new()
+	console.name = "DashConsole"
+	var console_mesh := BoxMesh.new()
+	console_mesh.size = Vector3(0.46, 0.09, 0.16)
+	console.mesh = console_mesh
+	console.material_override = frame_mat
+	console.position = Vector3(0.0, 1.08, -0.32)
+	console.rotation_degrees = Vector3(-18.0, 0.0, 0.0)
+	rig.add_child(console)
+
+	# Glowing cyan dash energy bar (pulses and scales with boost energy)
+	var dash_bar := MeshInstance3D.new()
+	dash_bar.name = "DashEnergyBar"
+	var bar_mesh := BoxMesh.new()
+	bar_mesh.size = Vector3(0.36, 0.022, 0.016)
+	dash_bar.mesh = bar_mesh
+	dash_bar.material_override = _dash_bar_mat
+	dash_bar.position = Vector3(0.0, 1.115, -0.255)
+	dash_bar.rotation_degrees = Vector3(-18.0, 0.0, 0.0)
+	rig.add_child(dash_bar)
+
+	# Subtle translucent holographic visor pane above the console
+	var visor := MeshInstance3D.new()
+	visor.name = "HoloVisor"
+	var visor_mesh := BoxMesh.new()
+	visor_mesh.size = Vector3(0.48, 0.13, 0.008)
+	visor.mesh = visor_mesh
+	visor.material_override = visor_mat
+	visor.position = Vector3(0.0, 1.19, -0.34)
+	visor.rotation_degrees = Vector3(-24.0, 0.0, 0.0)
+	rig.add_child(visor)
+
+	# Left & right angled handlebar arms and grips
+	for side in [-1.0, 1.0]:
+		var side_name := "Left" if side < 0.0 else "Right"
+		var arm := MeshInstance3D.new()
+		arm.name = "%sHandlebarArm" % side_name
+		var arm_mesh := BoxMesh.new()
+		arm_mesh.size = Vector3(0.24, 0.036, 0.042)
+		arm.mesh = arm_mesh
+		arm.material_override = frame_mat
+		arm.position = Vector3(side * 0.25, 1.055, -0.26)
+		arm.rotation_degrees = Vector3(0.0, side * -18.0, side * -10.0)
+		rig.add_child(arm)
+
+		var grip := MeshInstance3D.new()
+		grip.name = "%sGrip" % side_name
+		var grip_mesh := CylinderMesh.new()
+		grip_mesh.top_radius = 0.024
+		grip_mesh.bottom_radius = 0.026
+		grip_mesh.height = 0.18
+		grip.mesh = grip_mesh
+		grip.material_override = grip_mat
+		grip.position = Vector3(side * 0.37, 1.045, -0.19)
+		grip.rotation_degrees = Vector3(0.0, side * -26.0, 90.0 + side * -10.0)
+		rig.add_child(grip)
+
+		# Twin forward fork fins visible past the dash
+		var fin := MeshInstance3D.new()
+		fin.name = "%sForkFin" % side_name
+		var fin_mesh := BoxMesh.new()
+		fin_mesh.size = Vector3(0.055, 0.09, 0.92)
+		fin.mesh = fin_mesh
+		fin.material_override = frame_mat
+		fin.position = Vector3(side * 0.29, 0.96, -0.82)
+		fin.rotation_degrees = Vector3(-4.0, side * 5.0, side * -8.0)
+		rig.add_child(fin)
+
+		var fin_strip := MeshInstance3D.new()
+		fin_strip.name = "%sForkFinStrip" % side_name
+		var strip_mesh := BoxMesh.new()
+		strip_mesh.size = Vector3(0.016, 0.018, 0.84)
+		fin_strip.mesh = strip_mesh
+		fin_strip.material_override = trim_mat
+		fin_strip.position = Vector3(side * 0.275, 1.01, -0.82)
+		fin_strip.rotation_degrees = Vector3(-4.0, side * 5.0, side * -8.0)
+		rig.add_child(fin_strip)
+
+	add_child(rig)
+	_cockpit_rig = rig
 
 
 func _ensure_proximity_area() -> void:
@@ -215,8 +381,15 @@ func _mount(actor: CharacterBody3D) -> void:
 	_rider_camera = _rider.get_node_or_null("Head/Camera3D") as Camera3D
 	if _rider_camera:
 		_rider_camera.current = false
+	_look_yaw = 0.0
+	_look_pitch = 0.0
 	if bike_camera:
+		bike_camera.position = FP_CAM_POS
+		bike_camera.rotation = Vector3.ZERO
+		bike_camera.fov = _base_fov
 		bike_camera.current = true
+	if _cockpit_rig != null:
+		_cockpit_rig.visible = true
 
 
 func _dismount() -> void:
@@ -231,9 +404,14 @@ func _dismount() -> void:
 	_rider.visible = true
 	_rider.set_physics_process(true)
 	_rider.set_process_unhandled_input(true)
+	_look_yaw = 0.0
+	_look_pitch = 0.0
 	if bike_camera:
+		bike_camera.rotation = Vector3.ZERO
 		bike_camera.current = false
 		bike_camera.fov = _base_fov
+	if _cockpit_rig != null:
+		_cockpit_rig.visible = false
 	if _rider_camera:
 		_rider_camera.current = true
 	_rider = null
@@ -244,12 +422,26 @@ func _dismount() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _rider != null and event.is_action_pressed("interact"):
+	if _rider == null:
+		return
+	if event.is_action_pressed("interact"):
 		if _mount_cooldown > 0.0:
 			get_viewport().set_input_as_handled()
 			return
 		_dismount()
 		get_viewport().set_input_as_handled()
+	elif event is InputEventMouseMotion:
+		var motion := event as InputEventMouseMotion
+		_look_yaw = clampf(
+			_look_yaw - motion.relative.x * FREELOOK_SENSITIVITY,
+			deg_to_rad(-MAX_LOOK_YAW_DEG),
+			deg_to_rad(MAX_LOOK_YAW_DEG)
+		)
+		_look_pitch = clampf(
+			_look_pitch - motion.relative.y * FREELOOK_SENSITIVITY,
+			deg_to_rad(-MAX_LOOK_PITCH_DEG),
+			deg_to_rad(MAX_LOOK_PITCH_DEG)
+		)
 
 
 func _fire_plasma_turret() -> void:
@@ -290,6 +482,8 @@ func _apply_visual_bank(target_bank: float, delta: float, rate: float) -> void:
 	var visual_root := get_node_or_null("VisualRoot") as Node3D
 	if visual_root != null:
 		visual_root.rotation.z = lerp_angle(visual_root.rotation.z, target_bank, weight)
+	if _cockpit_rig != null:
+		_cockpit_rig.rotation.z = lerp_angle(_cockpit_rig.rotation.z, target_bank, weight)
 	var chassis := get_node_or_null("Chassis") as Node3D
 	if chassis != null:
 		chassis.rotation.z = lerp_angle(chassis.rotation.z, target_bank, weight)
@@ -324,9 +518,28 @@ func _physics_process(delta: float) -> void:
 		var throttle := Input.get_axis("move_back", "move_forward")
 		var steer := Input.get_axis("move_right", "move_left")
 		rotate_y(steer * turn_speed * delta)
-		# Subtle banking tilt on visual meshes only so HoverRay and Camera3D stay upright
-		var target_bank := steer * deg_to_rad(14.0)
+		# Subtle banking tilt on visual meshes & cockpit only so HoverRay and Camera3D stay upright
+		var target_bank := steer * deg_to_rad(MAX_BANK_DEG)
 		_apply_visual_bank(target_bank, delta, 8.0)
+		if throttle > 0.05:
+			var recenter_weight := minf(delta * 2.2 * throttle, 1.0)
+			_look_yaw = lerpf(_look_yaw, 0.0, recenter_weight)
+			_look_pitch = lerpf(_look_pitch, 0.0, recenter_weight)
+		if bike_camera != null:
+			bike_camera.rotation = Vector3(_look_pitch, _look_yaw, 0.0)
+		_pulse_time += delta
+		var energy_ratio := clampf(_boost_energy / 100.0, 0.0, 1.0)
+		if _dash_bar_mat != null:
+			var pulse := 0.85 + 0.15 * sin(_pulse_time * (3.0 + (1.0 - energy_ratio) * 5.0))
+			var bar_color := Color(0.15, 0.92, 1.0).lerp(Color(1.0, 0.35, 0.25), clampf((0.35 - energy_ratio) / 0.35, 0.0, 1.0))
+			_dash_bar_mat.albedo_color = bar_color
+			_dash_bar_mat.emission = bar_color
+			_dash_bar_mat.emission_energy_multiplier = (0.7 + 2.4 * energy_ratio) * pulse
+		if _cockpit_rig != null:
+			_cockpit_rig.visible = true
+			var dash_bar := _cockpit_rig.get_node_or_null("DashEnergyBar") as Node3D
+			if dash_bar != null:
+				dash_bar.scale.x = maxf(0.05, energy_ratio)
 		var wants_boost := Input.is_action_pressed("sprint") and _boost_energy > 4.0
 		var turbo_bonus := tier_turbo_boost * 4.5
 		var speed := (boost_speed + turbo_bonus) if wants_boost else cruise_speed

@@ -25,6 +25,9 @@ var _base_pos: Vector3 = Vector3(0.32, -0.26, -0.52)
 var _sway_offset: Vector2 = Vector2.ZERO
 var _bob_time: float = 0.0
 var _recoil: float = 0.0
+var _recoil_pitch: float = 0.0
+var _recoil_roll: float = 0.0
+var _strafe_tilt: float = 0.0
 var _muzzle_light: OmniLight3D = null
 var _flash_timer: float = 0.0
 var _tracer_mesh: MeshInstance3D = null
@@ -34,6 +37,7 @@ var _model_root: Node3D = null
 var _trim_mats: Array[StandardMaterial3D] = []
 var _reload_held: bool = false
 var _reload_dip: float = 0.0
+var _reload_tilt: float = 0.0
 
 
 const PREFERRED_WEAPON_PATTERNS: Array[String] = [
@@ -241,6 +245,8 @@ func add_sway(rel_motion: Vector2) -> void:
 
 func fire() -> void:
 	_recoil = recoil_kick
+	_recoil_pitch = 0.14
+	_recoil_roll = randf_range(-0.045, 0.045)
 	_flash_timer = 0.06
 	_tracer_timer = 0.045
 	if _muzzle_light:
@@ -251,9 +257,12 @@ func fire() -> void:
 
 func _process(delta: float) -> void:
 	_sway_offset = _sway_offset.lerp(Vector2.ZERO, 10.0 * delta)
-	_recoil = move_toward(_recoil, 0.0, 0.55 * delta)
+	_recoil = move_toward(_recoil, 0.0, 0.72 * delta)
+	_recoil_pitch = move_toward(_recoil_pitch, 0.0, 1.35 * delta)
+	_recoil_roll = move_toward(_recoil_roll, 0.0, 0.65 * delta)
 
-	var moving := Input.get_vector("move_left", "move_right", "move_forward", "move_back").length() > 0.1
+	var move_vec := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var moving := move_vec.length() > 0.1
 	if moving:
 		_bob_time += delta * bob_speed
 	else:
@@ -261,12 +270,16 @@ func _process(delta: float) -> void:
 
 	var bob_x := cos(_bob_time) * bob_amount * (1.0 if moving else 0.0)
 	var bob_y := absf(sin(_bob_time)) * bob_amount * (1.0 if moving else 0.0)
+	_strafe_tilt = lerpf(_strafe_tilt, -move_vec.x * 0.065, clampf(delta * 10.0, 0.0, 1.0))
 
-	var dip_target := 0.10 if _reload_held else 0.0
-	_reload_dip = move_toward(_reload_dip, dip_target, 0.6 * delta)
+	var dip_target := 0.12 if _reload_held else 0.0
+	var tilt_target := 1.0 if _reload_held else 0.0
+	_reload_dip = move_toward(_reload_dip, dip_target, 0.75 * delta)
+	_reload_tilt = lerpf(_reload_tilt, tilt_target, clampf(delta * 10.0, 0.0, 1.0))
 
 	position = _base_pos + Vector3(_sway_offset.x + bob_x, _sway_offset.y - bob_y - _reload_dip, _recoil)
-	rotation.x = _recoil * 1.4
+	rotation.x = _recoil_pitch - _reload_tilt * 0.34
+	rotation.z = _strafe_tilt + _recoil_roll - _reload_tilt * 0.48
 
 	if _flash_timer > 0.0:
 		_flash_timer -= delta

@@ -8,6 +8,10 @@ const GovernorNPCScene: PackedScene = preload("res://core/npcs/governor_npc.tscn
 const GLBModelLoader = preload("res://core/world/glb_model_loader.gd")
 const WorldProps = preload("res://core/world/world_interactive_prop.gd")
 const LootCrateScript = preload("res://core/world/loot_crate.gd")
+const BiomeAtmosphereControllerScript = preload("res://core/visuals/biome_atmosphere_controller.gd")
+const HackableTerminalScript = preload("res://core/world/hackable_terminal.gd")
+const JumpPadScript = preload("res://core/world/jump_pad.gd")
+const SupplyCacheScript = preload("res://core/world/supply_cache.gd")
 const TERRAIN_SHADER: Shader = preload("res://core/visuals/terrain_stylized.gdshader")
 const URBAN_FACADE_SHADER: Shader = preload("res://core/visuals/urban_facade.gdshader")
 const WATER_SHADER: Shader = preload("res://core/visuals/stylized_water.gdshader")
@@ -1443,6 +1447,10 @@ static func build_hub_set_piece(parent: Node3D, hub_id: String, anchor_y: float 
 	root.add_child(pad)
 
 	var theme_info := get_state_theme(hub_id)
+	var atmosphere := BiomeAtmosphereControllerScript.new()
+	atmosphere.name = "BiomeAtmosphereController"
+	root.add_child(atmosphere)
+	atmosphere.setup(hub_id, family, theme_info)
 	match family:
 		"florida_bay":
 			_build_florida_coast(root, hub_id == "tampa_bay_node")
@@ -1540,6 +1548,8 @@ static func build_hub_set_piece(parent: Node3D, hub_id: String, anchor_y: float 
 			"position": epos + Vector3(0.0, anchor_y, 0.0),
 		})
 
+	var encounter_props := _scatter_encounter_props(root, hub_id, anchor_y, geo)
+
 	var zones := {
 		"outpost": Vector3(0.0, sample_terrain_height(0.0, -28.0, hub_id), -28.0),
 		"relays": [
@@ -1560,11 +1570,76 @@ static func build_hub_set_piece(parent: Node3D, hub_id: String, anchor_y: float 
 		"theme": theme_info,
 		"terrain_family": family,
 		"terrain_mesh": terrain_mesh,
+		"atmosphere_controller": atmosphere,
+		"encounter_props": encounter_props,
 		"geography": geo,
 		"landmark_id": lm_id,
 		"landmark_name": lm_name,
 		"landmarks": landmark_positions,
 		"scheme_prop": scheme_prop,
+	}
+
+
+static func _scatter_encounter_props(root: Node3D, hub_id: String, anchor_y: float, geo: Dictionary) -> Dictionary:
+	var placed: Array[Vector2] = []
+	var terminals: Array[Node3D] = []
+	var jump_pads: Array[Node3D] = []
+	var caches: Array[Node3D] = []
+
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(hub_id.hash()) ^ 0x5EEDBEEF
+
+	var has_water := bool(geo.get("has_water", false))
+	var water_level := float(geo.get("water_level", -0.5))
+	var min_radius := PLATEAU_OUTER_RADIUS + 4.0
+	var max_radius := 96.0
+
+	var specs := [
+		{"kind": "terminal", "count": rng.randi_range(2, 3), "script": HackableTerminalScript, "prefix": "HackableTerminal", "target": terminals},
+		{"kind": "jump_pad", "count": rng.randi_range(2, 3), "script": JumpPadScript, "prefix": "JumpPad", "target": jump_pads},
+		{"kind": "cache", "count": rng.randi_range(2, 3), "script": SupplyCacheScript, "prefix": "SupplyCache", "target": caches},
+	]
+
+	for spec in specs:
+		var count: int = int(spec["count"])
+		var prop_script: GDScript = spec["script"] as GDScript
+		var prefix: String = str(spec["prefix"])
+		var target_list: Array = spec["target"] as Array
+		for i in range(count):
+			var chosen := Vector2.ZERO
+			var found := false
+			for _attempt in range(28):
+				var angle := rng.randf_range(0.0, TAU)
+				var radius := rng.randf_range(min_radius, max_radius)
+				var cand := Vector2(cos(angle) * radius, sin(angle) * radius)
+				var y_local := sample_terrain_height(cand.x, cand.y, hub_id) - anchor_y
+				if has_water and y_local < water_level + 0.35:
+					continue
+				var too_close := false
+				for prev in placed:
+					if prev.distance_to(cand) < 10.5:
+						too_close = true
+						break
+				if not too_close:
+					chosen = cand
+					found = true
+					break
+			if not found:
+				var fallback_angle := TAU * float(placed.size()) / 9.0
+				chosen = Vector2(cos(fallback_angle) * (min_radius + 8.0), sin(fallback_angle) * (min_radius + 8.0))
+			placed.append(chosen)
+			var y_ground := sample_terrain_height(chosen.x, chosen.y, hub_id) - anchor_y
+			var node := prop_script.new() as Node3D
+			node.name = "%s_%d" % [prefix, i]
+			node.position = Vector3(chosen.x, y_ground, chosen.y)
+			node.rotation.y = rng.randf_range(0.0, TAU)
+			root.add_child(node)
+			target_list.append(node)
+
+	return {
+		"terminals": terminals,
+		"jump_pads": jump_pads,
+		"supply_caches": caches,
 	}
 
 

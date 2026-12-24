@@ -17,7 +17,22 @@ const VO_CLIPS: Dictionary = {
 }
 
 const MUSIC_MAIN_MENU_PATH: String = "res://packs/base_campaign/assets/audio/music/music_main_menu.ogg"
+const MUSIC_EXPLORATION_PATH: String = "res://packs/base_campaign/assets/audio/music/music_exploration.ogg"
+const MUSIC_COMBAT_PATH: String = "res://packs/base_campaign/assets/audio/music/music_combat.ogg"
+const MUSIC_BOSS_PATH: String = "res://packs/base_campaign/assets/audio/music/music_boss.ogg"
+const MUSIC_CROSSFADE_DURATION: float = 1.5
+const MUSIC_SILENT_DB: float = -60.0
 const MUSIC_BUS_NAME: String = "Music"
+const ADAPTIVE_MUSIC_POLL_INTERVAL: float = 0.5
+const COMBAT_MUSIC_RANGE: float = 30.0
+const BOSS_MUSIC_RANGE: float = 65.0
+
+const ADAPTIVE_TRACK_PATHS: Dictionary = {
+	"menu": MUSIC_MAIN_MENU_PATH,
+	"exploration": MUSIC_EXPLORATION_PATH,
+	"combat": MUSIC_COMBAT_PATH,
+	"boss": MUSIC_BOSS_PATH,
+}
 
 const HARVESTER_TIER_VO: Array[String] = [
 	"res://packs/base_campaign/assets/audio/vo/vo_harvester_01_scrapper.wav",
@@ -281,38 +296,156 @@ func play_biome_ambience(region: String) -> void:
 
 
 var _music_player: AudioStreamPlayer = null
+var _music_player_a: AudioStreamPlayer = null
+var _music_player_b: AudioStreamPlayer = null
+var _active_music_player: AudioStreamPlayer = null
+var _music_crossfade_tween: Tween = null
+var _current_music_state: String = ""
+var _current_music_path: String = ""
+var _music_poll_accum: float = 0.0
+var _adaptive_music_enabled: bool = false
 var music_volume_db: float = -6.0
+
+
+func _ensure_music_players() -> void:
+	_ensure_music_bus()
+	if _music_player_a == null:
+		_music_player_a = AudioStreamPlayer.new()
+		_music_player_a.name = "MusicPlayerA"
+		_music_player_a.bus = MUSIC_BUS_NAME
+		_music_player_a.volume_db = music_volume_db
+		add_child(_music_player_a)
+	if _music_player_b == null:
+		_music_player_b = AudioStreamPlayer.new()
+		_music_player_b.name = "MusicPlayerB"
+		_music_player_b.bus = MUSIC_BUS_NAME
+		_music_player_b.volume_db = MUSIC_SILENT_DB
+		add_child(_music_player_b)
+	if _active_music_player == null:
+		_active_music_player = _music_player_a
+	_music_player = _active_music_player
 
 
 func set_music_volume_db(db: float) -> void:
 	music_volume_db = clampf(db, -60.0, 6.0)
-	if AudioServer.get_bus_index(MUSIC_BUS_NAME) == -1:
-		var idx := AudioServer.bus_count
-		AudioServer.add_bus(idx)
-		AudioServer.set_bus_name(idx, MUSIC_BUS_NAME)
-	AudioServer.set_bus_volume_db(AudioServer.get_bus_index(MUSIC_BUS_NAME), music_volume_db)
-	if _music_player != null:
+	var bus_idx := _ensure_music_bus()
+	AudioServer.set_bus_volume_db(bus_idx, music_volume_db)
+	if _active_music_player != null:
+		_active_music_player.volume_db = music_volume_db
+	elif _music_player != null:
 		_music_player.volume_db = music_volume_db
 
 
 func play_main_menu_music() -> bool:
+	_adaptive_music_enabled = false
 	if not _enabled or not ResourceLoader.exists(MUSIC_MAIN_MENU_PATH):
 		return false
-	if AudioServer.get_bus_index(MUSIC_BUS_NAME) == -1:
-		var idx := AudioServer.bus_count
-		AudioServer.add_bus(idx)
-		AudioServer.set_bus_name(idx, MUSIC_BUS_NAME)
-	if _music_player == null:
-		_music_player = AudioStreamPlayer.new()
-		_music_player.bus = MUSIC_BUS_NAME
-		_music_player.volume_db = music_volume_db
-		add_child(_music_player)
-	var stream := load(MUSIC_MAIN_MENU_PATH) as AudioStream
+	return crossfade_to_track("menu", 0.5)
+
+
+func set_adaptive_music_enabled(enabled: bool) -> void:
+	_adaptive_music_enabled = enabled
+	_music_poll_accum = 0.0
+
+
+func get_current_music_state() -> String:
+	return _current_music_state
+
+
+func set_adaptive_music_state(state: String) -> bool:
+	return crossfade_to_track(state, MUSIC_CROSSFADE_DURATION)
+
+
+## Dual-player 1.5s crossfade between exploration, combat, boss, and menu tracks.
+## Gracefully keeps the active track playing if the requested file is absent on disk.
+func crossfade_to_track(track_key: String, duration: float = MUSIC_CROSSFADE_DURATION) -> bool:
+	if not _enabled:
+		return false
+	var key := track_key.to_lower()
+	var path := str(ADAPTIVE_TRACK_PATHS.get(key, ""))
+	if path.is_empty() or not ResourceLoader.exists(path):
+		# Gracefully fall back to the active track without interrupting playback.
+		return false
+	if path == _current_music_path and _active_music_player != null and _active_music_player.playing:
+		_current_music_state = key
+		return true
+
+	_ensure_music_players()
+	var stream := load(path) as AudioStream
 	if stream == null:
 		return false
-	_music_player.stream = stream
-	_music_player.play()
+
+	var old_player := _active_music_player
+	var new_player := _music_player_b if old_player == _music_player_a else _music_player_a
+	new_player.stop()
+	new_player.stream = stream
+
+	if _music_crossfade_tween != null and _music_crossfade_tween.is_valid():
+		_music_crossfade_tween.kill()
+
+	var fade_time := maxf(duration, 0.05)
+	if old_player == null or not old_player.playing:
+		new_player.volume_db = music_volume_db
+		new_player.play()
+	else:
+		new_player.volume_db = MUSIC_SILENT_DB
+		new_player.play()
+		_music_crossfade_tween = create_tween()
+		_music_crossfade_tween.set_parallel(true)
+		_music_crossfade_tween.tween_property(new_player, "volume_db", music_volume_db, fade_time)
+		_music_crossfade_tween.tween_property(old_player, "volume_db", MUSIC_SILENT_DB, fade_time)
+		var stopping_player := old_player
+		_music_crossfade_tween.chain().tween_callback(func() -> void:
+			if is_instance_valid(stopping_player) and stopping_player != _active_music_player:
+				stopping_player.stop()
+		)
+
+	_active_music_player = new_player
+	_music_player = new_player
+	_current_music_state = key
+	_current_music_path = path
 	return true
+
+
+func _process(delta: float) -> void:
+	if not _enabled or not _adaptive_music_enabled:
+		return
+	_music_poll_accum += delta
+	if _music_poll_accum < ADAPTIVE_MUSIC_POLL_INTERVAL:
+		return
+	_music_poll_accum = 0.0
+	var desired := _detect_adaptive_music_state()
+	if desired != _current_music_state:
+		crossfade_to_track(desired, MUSIC_CROSSFADE_DURATION)
+
+
+func _detect_adaptive_music_state() -> String:
+	var tree := get_tree()
+	if tree == null:
+		return "exploration"
+	var player := tree.get_first_node_in_group("player") as Node3D
+	if player == null or not is_instance_valid(player):
+		return "exploration"
+	var ppos := player.global_position
+
+	for node in tree.get_nodes_in_group("evil_ai_harvesters"):
+		if not is_instance_valid(node) or not (node is Node3D):
+			continue
+		if ppos.distance_to((node as Node3D).global_position) <= BOSS_MUSIC_RANGE:
+			return "boss"
+
+	for node in tree.get_nodes_in_group("enemies"):
+		if not is_instance_valid(node) or not (node is Node3D):
+			continue
+		if str(node.get("faction")) != "HOSTILE":
+			continue
+		var is_aggro := false
+		if node.has_method("is_aggroed"):
+			is_aggro = bool(node.call("is_aggroed"))
+		if is_aggro or ppos.distance_to((node as Node3D).global_position) <= COMBAT_MUSIC_RANGE:
+			return "combat"
+
+	return "exploration"
 
 
 func play_harvester_tier_vo(tier: int) -> bool:

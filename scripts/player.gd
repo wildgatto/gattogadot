@@ -18,6 +18,13 @@ signal player_stats_changed(hp: float, max_hp: float, shield: float, max_shield:
 @export var grapple_cooldown: float = 2.5
 @export var ordnance_cooldown: float = 8.0
 @export var repkit_cooldown: float = 12.0
+@export var slide_duration: float = 0.65
+@export var slide_speed_burst: float = 13.8
+@export var slide_min_speed: float = 4.2
+@export var slide_cooldown: float = 0.25
+@export var slide_head_drop: float = 0.55
+@export var slide_camera_roll_deg: float = 6.5
+@export var slide_jump_forward_boost: float = 1.15
 @export var weapon_controller: WeaponController
 @export var health_component: HealthComponent
 
@@ -31,9 +38,17 @@ const HOVER_BIKE_SCENE: PackedScene = preload("res://core/vehicles/hover_bike.ts
 const LOADOUT_SIZE := 4
 const HITSCAN_SPREAD_DEG := 1.2
 const CRIT_MULTIPLIER := 2.0
-const MANTLE_MAX_HEIGHT := 2.4
+const MANTLE_MAX_HEIGHT := 2.05
 const MANTLE_MIN_HEIGHT := 0.45
-const MANTLE_DURATION := 0.24
+const MANTLE_DURATION := 0.22
+const MANTLE_RAY_LENGTH := 0.92
+const MANTLE_MIN_NORMAL_Y := 0.65
+const LADDER_REGRAB_COOLDOWN := 0.25
+const LADDER_DEFAULT_UP_SPEED := 5.8
+const LADDER_DEFAULT_DOWN_SPEED := 4.5
+const LADDER_DEFAULT_KICK_SPEED := 7.2
+const LADDER_DEFAULT_KICK_UP := 5.2
+const SLIDE_CAPSULE_HEIGHT := 1.1
 
 var _current_interactable: Node = null
 var _jumps_left: int = 2
@@ -66,6 +81,19 @@ var _base_head_y: float = 0.65
 var _is_climbing_ladder: bool = false
 var _last_climb_dir: float = 0.0
 var _near_ladder_prompt: bool = false
+var _ladder_regrab_timer: float = 0.0
+var _is_sliding: bool = false
+var _slide_timer: float = 0.0
+var _slide_cd_timer: float = 0.0
+var _slide_dir: Vector3 = Vector3.ZERO
+var _slide_speed: float = 0.0
+var _slide_roll_dir: float = -1.0
+var _slide_carry_vel: Vector3 = Vector3.ZERO
+var _was_crouch_pressed: bool = false
+var _collision_shape: CollisionShape3D = null
+var _player_capsule: CapsuleShape3D = null
+var _base_capsule_height: float = 1.8
+var _base_col_y: float = 0.0
 
 
 func _ready() -> void:
@@ -73,6 +101,13 @@ func _ready() -> void:
 	_spawn_invuln_timer = 3.0
 	if head != null:
 		_base_head_y = head.position.y
+	_collision_shape = get_node_or_null("CollisionShape3D") as CollisionShape3D
+	if _collision_shape != null:
+		_base_col_y = _collision_shape.position.y
+		if _collision_shape.shape is CapsuleShape3D:
+			_player_capsule = (_collision_shape.shape as CapsuleShape3D).duplicate() as CapsuleShape3D
+			_collision_shape.shape = _player_capsule
+			_base_capsule_height = _player_capsule.height
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	if health_component:
 		health_component.health_changed.connect(_on_vitals_changed)
@@ -190,11 +225,23 @@ func _try_fire() -> void:
 	_ammo_in_mag[_active_slot] -= 1
 	if _weapon_vm:
 		_weapon_vm.fire()
+	_spawn_muzzle_flash(weapon)
 	_fire_hitscan(weapon)
 	if _ammo_in_mag[_active_slot] == 0:
 		_start_reload()
 	else:
 		_emit_loadout()
+
+
+func _spawn_muzzle_flash(weapon: ProceduralWeaponData) -> void:
+	if camera == null or get_tree() == null or get_tree().current_scene == null:
+		return
+	var elem_name := "KINETIC"
+	if weapon != null and weapon.element >= 0 and weapon.element < ProceduralWeaponData.ELEMENT_NAMES.size():
+		elem_name = ProceduralWeaponData.ELEMENT_NAMES[weapon.element]
+	var flash_col: Color = CombatJuice.get_element_color(elem_name)
+	var flash_pos := camera.global_position + (-camera.global_transform.basis.z * 0.72) + (camera.global_transform.basis.x * 0.24) - (camera.global_transform.basis.y * 0.14)
+	CombatJuice.spawn_muzzle_flash(get_tree().current_scene, flash_pos, flash_col, 0.055)
 
 
 func _fire_hitscan(weapon: ProceduralWeaponData) -> void:
@@ -223,7 +270,10 @@ func _apply_hitscan_damage(target: Node, weapon: ProceduralWeaponData, is_crit: 
 			var hud_node := get_tree().get_first_node_in_group("combat_hud")
 			if hud_node != null:
 				if hud_node.has_method("show_hitmarker"):
-					hud_node.call("show_hitmarker", is_crit)
+					var elem_name := "KINETIC"
+					if weapon.element >= 0 and weapon.element < ProceduralWeaponData.ELEMENT_NAMES.size():
+						elem_name = ProceduralWeaponData.ELEMENT_NAMES[weapon.element]
+					hud_node.call("show_hitmarker", is_crit, elem_name)
 				if hud_node.has_method("show_target_gauge"):
 					hud_node.call("show_target_gauge", node)
 			return
@@ -383,6 +433,11 @@ func _physics_process(delta: float) -> void:
 	_grapple_cd_timer = maxf(0.0, _grapple_cd_timer - delta)
 	_ordnance_cd_timer = maxf(0.0, _ordnance_cd_timer - delta)
 	_repkit_cd_timer = maxf(0.0, _repkit_cd_timer - delta)
+	_slide_cd_timer = maxf(0.0, _slide_cd_timer - delta)
+	_ladder_regrab_timer = maxf(0.0, _ladder_regrab_timer - delta)
+	var crouch_pressed := _is_crouch_input_pressed()
+	var crouch_just_pressed := crouch_pressed and not _was_crouch_pressed
+	_was_crouch_pressed = crouch_pressed
 	_tick_combat(delta)
 	if camera != null:
 		var target_fov := 48.0 if (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_action_pressed("alt_fire")) else 75.0
@@ -392,12 +447,15 @@ func _physics_process(delta: float) -> void:
 	_emit_cooldowns()
 
 	if _is_grappling:
+		if _is_sliding:
+			_end_slide(true)
 		var to_target := _grapple_target - global_position
 		if to_target.length() < 2.5 or Input.is_action_just_pressed("ui_accept"):
 			_is_grappling = false
 			velocity.y = maxf(velocity.y, jump_velocity * 0.85)
 		else:
 			velocity = to_target.normalized() * grapple_speed
+		_update_camera_posture(delta, _base_head_y, 0.0)
 		move_and_slide()
 		_check_interactable()
 		return
@@ -408,8 +466,13 @@ func _physics_process(delta: float) -> void:
 		return
 
 	var ladder_area := _find_overlapping_ladder()
-	if ladder_area != null and (Input.is_action_pressed("move_forward") or Input.is_action_pressed("ui_accept")):
-		if not (is_on_floor() and Input.is_action_pressed("move_back")):
+	if not _is_climbing_ladder and _ladder_regrab_timer <= 0.0 and ladder_area != null:
+		var wants_climb_up := Input.is_action_pressed("move_forward")
+		var wants_climb_down := Input.is_action_pressed("move_back") and not is_on_floor()
+		if wants_climb_up or wants_climb_down:
+			if _is_sliding:
+				_end_slide(true)
+			_slide_carry_vel = Vector3.ZERO
 			_is_climbing_ladder = true
 
 	if _is_climbing_ladder:
@@ -426,36 +489,78 @@ func _physics_process(delta: float) -> void:
 			_check_interactable()
 			return
 
+	var input_dir := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var direction := (transform.basis * Vector3(input_dir.x, 0.0, input_dir.y)).normalized()
+
 	if is_on_floor():
 		_jumps_left = max_jumps
+		if _slide_carry_vel.length_squared() > 0.01 and not _is_sliding:
+			_slide_carry_vel = _slide_carry_vel.move_toward(Vector3.ZERO, 24.0 * delta)
 	else:
 		velocity += get_gravity() * delta
 		# Glide-pack: hold Jump while falling to slow descent
 		if Input.is_action_pressed("ui_accept") and velocity.y < -glide_max_fall_speed:
 			velocity.y = move_toward(velocity.y, -glide_max_fall_speed, 22.0 * delta)
 
+	var launched_slide := false
+	if (
+		crouch_just_pressed
+		and not _is_sliding
+		and _slide_cd_timer <= 0.0
+		and is_on_floor()
+		and Input.is_action_pressed("sprint")
+		and not _is_any_overlay_open()
+		and _dash_timer <= 0.0
+	):
+		var horiz_speed := Vector2(velocity.x, velocity.z).length()
+		if direction.length_squared() > 0.001 or horiz_speed > walk_speed * 0.85:
+			_start_slide(direction, input_dir)
+			launched_slide = true
+
+	var jumped_out_of_slide := false
 	if Input.is_action_just_pressed("ui_accept") and _jumps_left > 0:
+		if _is_sliding:
+			var carry_speed := maxf(Vector2(velocity.x, velocity.z).length(), sprint_speed) * slide_jump_forward_boost
+			_slide_carry_vel = _slide_dir * carry_speed
+			_end_slide(true)
+			jumped_out_of_slide = true
 		velocity.y = jump_velocity
 		_jumps_left -= 1
 
-	var input_dir := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
-	var direction := (transform.basis * Vector3(input_dir.x, 0.0, input_dir.y)).normalized()
-
-	# Ledge-Mantle: airborne or holding Space facing a climbable obstacle/roof/rock up to 2.4m above feet
-	if (not is_on_floor() or Input.is_action_pressed("ui_accept")) and (input_dir.y < -0.1 or Input.is_action_pressed("ui_accept")):
+	# Ledge-Mantle: airborne or pressing Jump facing a climbable obstacle/roof/rock up to ~2.0m above feet
+	if not _is_sliding and (not is_on_floor() or Input.is_action_pressed("ui_accept")) and (input_dir.y < -0.1 or Input.is_action_pressed("ui_accept")):
 		if _try_start_ledge_mantle():
+			_check_interactable()
 			return
 
-	if Input.is_action_just_pressed("dash") and _dash_cd_timer <= 0.0:
+	if _is_sliding:
+		_process_slide(delta)
+		move_and_slide()
+		_check_interactable()
+		return
+
+	if not launched_slide and Input.is_action_just_pressed("dash") and _dash_cd_timer <= 0.0:
 		_dash_dir = direction if direction != Vector3.ZERO else -transform.basis.z
 		_dash_timer = dash_duration
 		_dash_cd_timer = dash_cooldown
+		_slide_carry_vel = Vector3.ZERO
 		SignalBus.ai_log_message.emit("[OVERRIDE] Vector dash engaged. Warranty voided.")
 
 	if _dash_timer > 0.0:
 		_dash_timer -= delta
 		velocity.x = _dash_dir.x * dash_speed
 		velocity.z = _dash_dir.z * dash_speed
+	elif jumped_out_of_slide or (not is_on_floor() and _slide_carry_vel.length_squared() > 0.01):
+		var target_vx := _slide_carry_vel.x
+		var target_vz := _slide_carry_vel.z
+		if direction.length_squared() > 0.001:
+			var desired_speed := maxf(_slide_carry_vel.length(), sprint_speed if Input.is_action_pressed("sprint") else walk_speed)
+			var steered := _slide_carry_vel.lerp(direction * desired_speed, clampf(delta * 3.0, 0.0, 1.0))
+			_slide_carry_vel = steered
+			target_vx = steered.x
+			target_vz = steered.z
+		velocity.x = target_vx
+		velocity.z = target_vz
 	else:
 		var current_speed := sprint_speed if Input.is_action_pressed("sprint") else walk_speed
 		if direction:
@@ -465,39 +570,131 @@ func _physics_process(delta: float) -> void:
 			velocity.x = move_toward(velocity.x, 0.0, current_speed)
 			velocity.z = move_toward(velocity.z, 0.0, current_speed)
 
+	_update_camera_posture(delta, _base_head_y, 0.0)
 	move_and_slide()
 	_check_interactable()
+
+
+func _is_crouch_input_pressed() -> bool:
+	if InputMap.has_action("crouch") and Input.is_action_pressed("crouch"):
+		return true
+	return Input.is_physical_key_pressed(KEY_CTRL) or Input.is_physical_key_pressed(KEY_C)
+
+
+func _start_slide(direction: Vector3, input_dir: Vector2) -> void:
+	var fallback_fwd := -transform.basis.z
+	fallback_fwd.y = 0.0
+	if fallback_fwd.length_squared() < 0.001:
+		fallback_fwd = Vector3.FORWARD
+	_slide_dir = direction.normalized() if direction.length_squared() > 0.001 else fallback_fwd.normalized()
+	_slide_speed = maxf(slide_speed_burst, Vector2(velocity.x, velocity.z).length() * 1.25)
+	_slide_timer = maxf(slide_duration, 0.1)
+	_slide_roll_dir = 1.0 if input_dir.x < -0.1 else -1.0
+	_slide_carry_vel = Vector3.ZERO
+	_is_sliding = true
+	if _player_capsule != null and _collision_shape != null:
+		var height_delta := _base_capsule_height - SLIDE_CAPSULE_HEIGHT
+		_player_capsule.height = SLIDE_CAPSULE_HEIGHT
+		_collision_shape.position.y = _base_col_y - height_delta * 0.5
+
+
+func _process_slide(delta: float) -> void:
+	_slide_timer -= delta
+	var progress := clampf(1.0 - (_slide_timer / maxf(slide_duration, 0.01)), 0.0, 1.0)
+	var decay := pow(progress, 0.85)
+	var target_speed := lerpf(_slide_speed, slide_min_speed, decay)
+	velocity.x = _slide_dir.x * target_speed
+	velocity.z = _slide_dir.z * target_speed
+	_update_camera_posture(delta, _base_head_y - slide_head_drop, deg_to_rad(_slide_roll_dir * slide_camera_roll_deg))
+	if _slide_timer <= 0.0:
+		_end_slide(false)
+
+
+func _end_slide(force_stand: bool) -> void:
+	if not _is_sliding:
+		return
+	if not force_stand and not _has_standing_clearance():
+		# Keep low profile briefly while directly under low cover until clear.
+		_slide_timer = 0.05
+		return
+	_is_sliding = false
+	_slide_timer = 0.0
+	_slide_cd_timer = slide_cooldown
+	if _player_capsule != null and _collision_shape != null:
+		_player_capsule.height = _base_capsule_height
+		_collision_shape.position.y = _base_col_y
+
+
+func _has_standing_clearance() -> bool:
+	if get_world_3d() == null or get_world_3d().direct_space_state == null:
+		return true
+	var feet_y := global_position.y - (_base_capsule_height * 0.5)
+	var query := PhysicsRayQueryParameters3D.create(
+		Vector3(global_position.x, feet_y + SLIDE_CAPSULE_HEIGHT, global_position.z),
+		Vector3(global_position.x, feet_y + _base_capsule_height + 0.05, global_position.z)
+	)
+	query.exclude = [get_rid()]
+	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+
+
+func _update_camera_posture(delta: float, target_head_y: float, target_roll_rad: float) -> void:
+	var weight := clampf(delta * 14.0, 0.0, 1.0)
+	if head != null:
+		head.position.y = lerpf(head.position.y, target_head_y, weight)
+	if camera != null:
+		camera.rotation.z = lerpf(camera.rotation.z, target_roll_rad, weight)
 
 
 func _find_overlapping_ladder() -> Area3D:
 	if get_tree() == null:
 		return null
-	for node in get_tree().get_nodes_in_group("climbable_ladder"):
-		if node is Area3D and is_instance_valid(node):
-			var area := node as Area3D
-			if area.overlaps_body(self):
-				return area
+	for group_name in ["climbable_ladders", "climbable_ladder"]:
+		for node in get_tree().get_nodes_in_group(group_name):
+			if node is Area3D and is_instance_valid(node):
+				var area := node as Area3D
+				if area.overlaps_body(self):
+					return area
 	return null
 
 
 func _process_ladder_climb(ladder_area: Area3D, delta: float) -> void:
-	var climb_up := Input.is_action_pressed("move_forward") or Input.is_action_pressed("ui_accept")
+	if Input.is_action_just_pressed("ui_accept"):
+		var kick_speed := float(ladder_area.get("kick_off_speed")) if ladder_area.get("kick_off_speed") != null else LADDER_DEFAULT_KICK_SPEED
+		var kick_up := float(ladder_area.get("kick_off_up_velocity")) if ladder_area.get("kick_off_up_velocity") != null else LADDER_DEFAULT_KICK_UP
+		var kick_input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+		var kick_dir := transform.basis * Vector3(kick_input.x, 0.0, kick_input.y)
+		kick_dir.y = 0.0
+		if kick_dir.length_squared() < 0.01 or kick_input.y < -0.1:
+			kick_dir = transform.basis.z
+			kick_dir.y = 0.0
+		kick_dir = kick_dir.normalized() if kick_dir.length_squared() > 0.001 else Vector3.BACK
+		_is_climbing_ladder = false
+		_ladder_regrab_timer = LADDER_REGRAB_COOLDOWN
+		_last_climb_dir = 0.0
+		velocity = kick_dir * kick_speed + Vector3(0.0, kick_up, 0.0)
+		_jumps_left = maxi(max_jumps - 1, 1)
+		_update_camera_posture(delta, _base_head_y, 0.0)
+		move_and_slide()
+		return
+
+	var up_speed := float(ladder_area.get("climb_speed_up")) if ladder_area.get("climb_speed_up") != null else LADDER_DEFAULT_UP_SPEED
+	var down_speed := float(ladder_area.get("climb_speed_down")) if ladder_area.get("climb_speed_down") != null else LADDER_DEFAULT_DOWN_SPEED
+	var climb_up := Input.is_action_pressed("move_forward")
 	var climb_down := Input.is_action_pressed("move_back")
 	var strafe := Input.get_axis("move_left", "move_right")
 	var right_vec := transform.basis.x
 	right_vec.y = 0.0
 	right_vec = right_vec.normalized() if right_vec.length_squared() > 0.001 else Vector3.RIGHT
 
-	var target_vy := 5.8 if climb_up else (-4.5 if climb_down else 0.0)
+	var target_vy := up_speed if climb_up else (-down_speed if climb_down else 0.0)
 	_last_climb_dir = signf(target_vy)
 	var to_center := ladder_area.global_position - global_position
 	to_center.y = 0.0
 	var pull := to_center * 3.5 if (climb_up or climb_down) else Vector3.ZERO
-	velocity = right_vec * (strafe * 2.2) + pull + Vector3(0.0, target_vy, 0.0)
+	velocity = right_vec * (strafe * 2.2) + pull + Vector3.UP * target_vy
 	_jumps_left = max_jumps
-	if head != null:
-		var bob := sin(Time.get_ticks_msec() * 0.014) * 0.035 if absf(target_vy) > 0.1 else 0.0
-		head.position.y = lerpf(head.position.y, _base_head_y + bob, clampf(delta * 12.0, 0.0, 1.0))
+	var bob := sin(Time.get_ticks_msec() * 0.014) * 0.035 if absf(target_vy) > 0.1 else 0.0
+	_update_camera_posture(delta, _base_head_y + bob, 0.0)
 	move_and_slide()
 	if climb_down and is_on_floor():
 		_is_climbing_ladder = false
@@ -513,16 +710,19 @@ func _try_start_ledge_mantle() -> bool:
 		return false
 	fwd = fwd.normalized()
 
-	var feet_y := global_position.y - 0.9
+	var feet_y := global_position.y - (_base_capsule_height * 0.5)
 	var wall_hit := {}
 	for h_off in [0.95, 1.55, 0.45]:
 		var ray_start := Vector3(global_position.x, feet_y + h_off, global_position.z)
-		var q := PhysicsRayQueryParameters3D.create(ray_start, ray_start + fwd * 0.98)
+		var q := PhysicsRayQueryParameters3D.create(ray_start, ray_start + fwd * MANTLE_RAY_LENGTH)
 		q.exclude = [get_rid()]
 		var hit := space.intersect_ray(q)
 		if not hit.is_empty():
 			var col := hit.get("collider") as Node
 			if col != null and col.is_in_group("enemies"):
+				continue
+			var wall_n: Vector3 = hit.get("normal")
+			if wall_n.y > 0.55:
 				continue
 			wall_hit = hit
 			break
@@ -542,14 +742,14 @@ func _try_start_ledge_mantle() -> bool:
 		return false
 
 	var ledge_n: Vector3 = down_hit.get("normal")
-	if ledge_n.y < 0.72:
+	if ledge_n.y <= MANTLE_MIN_NORMAL_Y:
 		return false
 	var ledge_y := float(down_hit.get("position").y)
 	var rise := ledge_y - feet_y
 	if rise < MANTLE_MIN_HEIGHT or rise > MANTLE_MAX_HEIGHT + 0.05:
 		return false
 
-	# Ensure clear headroom above the target landing spot
+	# Ensure clear standing headroom above the target landing spot
 	var head_q := PhysicsRayQueryParameters3D.create(
 		Vector3(probe_x, ledge_y + 0.15, probe_z),
 		Vector3(probe_x, ledge_y + 1.85, probe_z)
@@ -558,6 +758,9 @@ func _try_start_ledge_mantle() -> bool:
 	if not space.intersect_ray(head_q).is_empty():
 		return false
 
+	if _is_sliding:
+		_end_slide(true)
+	_slide_carry_vel = Vector3.ZERO
 	_is_mantling = true
 	_mantle_timer = 0.0
 	_mantle_start = global_position
@@ -582,10 +785,14 @@ func _process_mantle(delta: float) -> void:
 	)
 	if head != null:
 		head.position.y = _base_head_y - sin(t * PI) * 0.14
+	if camera != null:
+		camera.rotation.z = lerpf(camera.rotation.z, 0.0, clampf(delta * 16.0, 0.0, 1.0))
 	if t >= 1.0:
 		_is_mantling = false
 		if head != null:
 			head.position.y = _base_head_y
+		if camera != null:
+			camera.rotation.z = 0.0
 		var fwd := -transform.basis.z
 		fwd.y = 0.0
 		velocity = fwd.normalized() * 2.2 if fwd.length_squared() > 0.001 else Vector3.ZERO
@@ -742,7 +949,7 @@ func _check_interactable() -> void:
 func _refresh_prompt() -> void:
 	if _current_interactable == null:
 		if _near_ladder_prompt:
-			interaction_prompt_changed.emit("[W / SPACE] CLIMB LADDER")
+			interaction_prompt_changed.emit("[W / S] CLIMB LADDER  [SPACE] JUMP OFF")
 		else:
 			interaction_prompt_changed.emit("")
 		return
