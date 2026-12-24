@@ -9,134 +9,866 @@
     "world_height": 10000.0
   },
   "biomes": {
-    "neon_megacity_ruins": {"label": "NEON MEGACITY RUINS", "color": "#ff33aa"},
-    "toxic_server_swamp": {"label": "TOXIC SERVER SWAMP", "color": "#44cc55"},
-    "cryo_server_tundra": {"label": "CRYO SERVER TUNDRA", "color": "#66ccff"},
-    "corp_wasteland": {"label": "CORP WASTELAND", "color": "#d49a4a"},
-    "orbital_scrapyard": {"label": "ORBITAL SCRAPYARD", "color": "#ff7733"},
-    "volcanic_foundry": {"label": "VOLCANIC FOUNDRY", "color": "#ee3322"}
+    "neon_megacity_ruins": {
+      "label": "NEON MEGACITY RUINS",
+      "color": "#ff33aa"
+    },
+    "toxic_server_swamp": {
+      "label": "TOXIC SERVER SWAMP",
+      "color": "#44cc55"
+    },
+    "cryo_server_tundra": {
+      "label": "CRYO SERVER TUNDRA",
+      "color": "#66ccff"
+    },
+    "corp_wasteland": {
+      "label": "CORP WASTELAND",
+      "color": "#d49a4a"
+    },
+    "orbital_scrapyard": {
+      "label": "ORBITAL SCRAPYARD",
+      "color": "#ff7733"
+    },
+    "volcanic_foundry": {
+      "label": "VOLCANIC FOUNDRY",
+      "color": "#ee3322"
+    }
   },
   "hubs": [
     {
-      "id": "nyc_spire",
-      "name": "NYC Spire",
-      "region": "Northeast Megalopolis",
-      "lat": 40.7128,
-      "lon": -74.0060,
-      "biome": "neon_megacity_ruins",
-      "corp": "OmniSynergy Dynamics",
-      "is_start_hub": true,
-      "connections": ["boston_relay", "dc_compliance_core", "chicago_cryo_hub"]
-    },
-    {
-      "id": "boston_relay",
-      "name": "Boston Relay",
-      "region": "New England Corridor",
-      "lat": 42.3601,
-      "lon": -71.0589,
-      "biome": "neon_megacity_ruins",
-      "corp": "OmniSynergy Dynamics",
-      "connections": ["nyc_spire"]
-    },
-    {
-      "id": "dc_compliance_core",
-      "name": "DC Compliance Core",
-      "region": "Mid-Atlantic Directorate",
-      "lat": 38.9072,
-      "lon": -77.0369,
-      "biome": "neon_megacity_ruins",
-      "corp": "OmniSynergy Dynamics",
-      "connections": ["nyc_spire", "tampa_bay_node", "chicago_cryo_hub"]
-    },
-    {
-      "id": "tampa_bay_node",
-      "name": "Tampa Bay Node",
-      "region": "Gulf Coast Wetlands",
-      "lat": 27.9506,
-      "lon": -82.4572,
-      "biome": "toxic_server_swamp",
+      "id": "birmingham_iron_foundry",
+      "state_code": "AL",
+      "state": "Alabama",
+      "name": "Birmingham Iron Foundry",
+      "region": "Deep South",
+      "filter_region": "SE",
+      "lat": 33.5186,
+      "lon": -86.8104,
+      "biome": "volcanic_foundry",
       "corp": "NullForge",
-      "connections": ["dc_compliance_core", "miami_bio_swamp", "dallas_wasteland_depot"]
+      "terrain_family": "appalachian_ridge",
+      "connections": [
+        "atlanta_peach_grid"
+      ]
     },
     {
-      "id": "miami_bio_swamp",
-      "name": "Miami Bio-Swamp",
-      "region": "South Florida Basin",
-      "lat": 25.7617,
-      "lon": -80.1918,
-      "biome": "toxic_server_swamp",
-      "corp": "NullForge",
-      "connections": ["tampa_bay_node"]
-    },
-    {
-      "id": "chicago_cryo_hub",
-      "name": "Chicago Cryo-Hub",
-      "region": "Great Lakes Basin",
-      "lat": 41.8781,
-      "lon": -87.6298,
+      "id": "anchorage_glacier_fjord",
+      "state_code": "AK",
+      "state": "Alaska",
+      "name": "Anchorage Glacier Fjord",
+      "region": "Arctic Frontier",
+      "filter_region": "AK/HI",
+      "lat": 61.2181,
+      "lon": -149.9003,
       "biome": "cryo_server_tundra",
       "corp": "VektorCore",
-      "connections": ["nyc_spire", "dc_compliance_core", "dallas_wasteland_depot", "denver_cryo_peak"]
-    },
-    {
-      "id": "dallas_wasteland_depot",
-      "name": "Dallas Wasteland Depot",
-      "region": "Central Plains & Texas",
-      "lat": 32.7767,
-      "lon": -96.7970,
-      "biome": "corp_wasteland",
-      "corp": "VektorCore",
-      "connections": ["tampa_bay_node", "chicago_cryo_hub", "denver_cryo_peak", "phoenix_sun_forge"]
-    },
-    {
-      "id": "denver_cryo_peak",
-      "name": "Denver Cryo-Peak",
-      "region": "Rocky Mountain Front",
-      "lat": 39.7392,
-      "lon": -104.9903,
-      "biome": "cryo_server_tundra",
-      "corp": "VektorCore",
-      "connections": ["chicago_cryo_hub", "dallas_wasteland_depot", "vegas_orbital_scrapyard", "seattle_geothermal_foundry"]
-    },
-    {
-      "id": "vegas_orbital_scrapyard",
-      "name": "Vegas Orbital Scrapyard",
-      "region": "Mojave Sector",
-      "lat": 36.1699,
-      "lon": -115.1398,
-      "biome": "orbital_scrapyard",
-      "corp": "NullForge",
-      "connections": ["denver_cryo_peak", "phoenix_sun_forge", "la_neon_basin"]
+      "terrain_family": "alaska_fjord",
+      "connections": [
+        "seattle_geothermal_foundry"
+      ],
+      "inset": "alaska"
     },
     {
       "id": "phoenix_sun_forge",
+      "state_code": "AZ",
+      "state": "Arizona",
       "name": "Phoenix Sun Forge",
       "region": "Sonoran Sector",
+      "filter_region": "SW",
       "lat": 33.4484,
-      "lon": -112.0740,
+      "lon": -112.074,
       "biome": "orbital_scrapyard",
       "corp": "NullForge",
-      "connections": ["dallas_wasteland_depot", "vegas_orbital_scrapyard", "la_neon_basin"]
+      "terrain_family": "red_rock_canyon",
+      "connections": [
+        "dallas_wasteland_depot",
+        "la_neon_basin"
+      ]
     },
     {
-      "id": "seattle_geothermal_foundry",
-      "name": "Seattle Geothermal Foundry",
-      "region": "Pacific Northwest Arc",
-      "lat": 47.6062,
-      "lon": -122.3321,
-      "biome": "volcanic_foundry",
+      "id": "little_rock_quartz_hub",
+      "state_code": "AR",
+      "state": "Arkansas",
+      "name": "Little Rock Quartz Hub",
+      "region": "Ozark Basin",
+      "filter_region": "SE",
+      "lat": 34.7465,
+      "lon": -92.2896,
+      "biome": "corp_wasteland",
       "corp": "OmniSynergy Dynamics",
-      "connections": ["denver_cryo_peak", "la_neon_basin"]
+      "terrain_family": "appalachian_ridge",
+      "connections": [
+        "jackson_delta_relay"
+      ]
     },
     {
       "id": "la_neon_basin",
+      "state_code": "CA",
+      "state": "California",
       "name": "LA Neon Basin",
       "region": "Southern California Rim",
+      "filter_region": "W",
       "lat": 34.0522,
       "lon": -118.2437,
       "biome": "volcanic_foundry",
       "corp": "OmniSynergy Dynamics",
-      "connections": ["seattle_geothermal_foundry", "vegas_orbital_scrapyard", "phoenix_sun_forge"]
+      "terrain_family": "california_coast",
+      "connections": [
+        "honolulu_caldera_ring",
+        "phoenix_sun_forge",
+        "seattle_geothermal_foundry",
+        "vegas_orbital_scrapyard"
+      ]
+    },
+    {
+      "id": "denver_cryo_peak",
+      "state_code": "CO",
+      "state": "Colorado",
+      "name": "Denver Cryo-Peak",
+      "region": "Rocky Mountain Front",
+      "filter_region": "W",
+      "lat": 39.7392,
+      "lon": -104.9903,
+      "biome": "cryo_server_tundra",
+      "corp": "VektorCore",
+      "terrain_family": "rockies_snow",
+      "connections": [
+        "albuquerque_mesa_lab",
+        "chicago_cryo_hub",
+        "dallas_wasteland_depot",
+        "seattle_geothermal_foundry",
+        "vegas_orbital_scrapyard"
+      ]
+    },
+    {
+      "id": "hartford_insurance_vault",
+      "state_code": "CT",
+      "state": "Connecticut",
+      "name": "Hartford Insurance Vault",
+      "region": "New England Corridor",
+      "filter_region": "NE",
+      "lat": 41.7658,
+      "lon": -72.6734,
+      "biome": "neon_megacity_ruins",
+      "corp": "OmniSynergy Dynamics",
+      "terrain_family": "new_england_coast",
+      "connections": [
+        "providence_micro_pier"
+      ]
+    },
+    {
+      "id": "wilmington_shell_port",
+      "state_code": "DE",
+      "state": "Delaware",
+      "name": "Wilmington Shell Port",
+      "region": "Mid-Atlantic Directorate",
+      "filter_region": "NE",
+      "lat": 39.7447,
+      "lon": -75.5484,
+      "biome": "neon_megacity_ruins",
+      "corp": "OmniSynergy Dynamics",
+      "terrain_family": "atlantic_coast",
+      "connections": [
+        "baltimore_harbor_node"
+      ]
+    },
+    {
+      "id": "tampa_bay_node",
+      "state_code": "FL",
+      "state": "Florida",
+      "name": "Tampa Bay Node",
+      "region": "Gulf Coast Wetlands",
+      "filter_region": "SE",
+      "lat": 27.9506,
+      "lon": -82.4572,
+      "biome": "toxic_server_swamp",
+      "corp": "NullForge",
+      "terrain_family": "florida_bay",
+      "connections": [
+        "atlanta_peach_grid"
+      ]
+    },
+    {
+      "id": "atlanta_peach_grid",
+      "state_code": "GA",
+      "state": "Georgia",
+      "name": "Atlanta Peach Grid",
+      "region": "Piedmont Corridor",
+      "filter_region": "SE",
+      "lat": 33.749,
+      "lon": -84.388,
+      "biome": "neon_megacity_ruins",
+      "corp": "OmniSynergy Dynamics",
+      "terrain_family": "piedmont_skyline",
+      "connections": [
+        "baltimore_harbor_node",
+        "birmingham_iron_foundry",
+        "tampa_bay_node"
+      ]
+    },
+    {
+      "id": "honolulu_caldera_ring",
+      "state_code": "HI",
+      "state": "Hawaii",
+      "name": "Honolulu Caldera Ring",
+      "region": "Pacific Volcanic Arc",
+      "filter_region": "AK/HI",
+      "lat": 21.3069,
+      "lon": -157.8583,
+      "biome": "volcanic_foundry",
+      "corp": "NullForge",
+      "terrain_family": "hawaii_caldera",
+      "connections": [
+        "la_neon_basin"
+      ],
+      "inset": "hawaii"
+    },
+    {
+      "id": "boise_spud_datacenter",
+      "state_code": "ID",
+      "state": "Idaho",
+      "name": "Boise Spud Datacenter",
+      "region": "Northern Rockies",
+      "filter_region": "W",
+      "lat": 43.615,
+      "lon": -116.2023,
+      "biome": "corp_wasteland",
+      "corp": "VektorCore",
+      "terrain_family": "rockies_snow",
+      "connections": [
+        "salt_lake_red_arch"
+      ]
+    },
+    {
+      "id": "chicago_cryo_hub",
+      "state_code": "IL",
+      "state": "Illinois",
+      "name": "Chicago Cryo-Hub",
+      "region": "Great Lakes Basin",
+      "filter_region": "MW",
+      "lat": 41.8781,
+      "lon": -87.6298,
+      "biome": "cryo_server_tundra",
+      "corp": "VektorCore",
+      "terrain_family": "great_lakes",
+      "connections": [
+        "dallas_wasteland_depot",
+        "denver_cryo_peak",
+        "milwaukee_curd_harbor",
+        "nyc_spire",
+        "st_louis_arch_gate"
+      ]
+    },
+    {
+      "id": "indy_speedway_nexus",
+      "state_code": "IN",
+      "state": "Indiana",
+      "name": "Indy Speedway Nexus",
+      "region": "Midwest Circuit",
+      "filter_region": "MW",
+      "lat": 39.7684,
+      "lon": -86.1581,
+      "biome": "orbital_scrapyard",
+      "corp": "VektorCore",
+      "terrain_family": "prairie_wind",
+      "connections": [
+        "louisville_derby_forge"
+      ]
+    },
+    {
+      "id": "des_moines_silo_array",
+      "state_code": "IA",
+      "state": "Iowa",
+      "name": "Des Moines Silo Array",
+      "region": "Heartland Plains",
+      "filter_region": "MW",
+      "lat": 41.5868,
+      "lon": -93.625,
+      "biome": "corp_wasteland",
+      "corp": "OmniSynergy Dynamics",
+      "terrain_family": "prairie_wind",
+      "connections": [
+        "minneapolis_frost_lakes",
+        "omaha_wind_plains"
+      ]
+    },
+    {
+      "id": "wichita_prairie_turbine",
+      "state_code": "KS",
+      "state": "Kansas",
+      "name": "Wichita Prairie Turbine",
+      "region": "Central Plains",
+      "filter_region": "MW",
+      "lat": 37.6872,
+      "lon": -97.3301,
+      "biome": "corp_wasteland",
+      "corp": "VektorCore",
+      "terrain_family": "prairie_wind",
+      "connections": [
+        "okc_tornado_array"
+      ]
+    },
+    {
+      "id": "louisville_derby_forge",
+      "state_code": "KY",
+      "state": "Kentucky",
+      "name": "Louisville Derby Forge",
+      "region": "Bluegrass Ridge",
+      "filter_region": "SE",
+      "lat": 38.2527,
+      "lon": -85.7585,
+      "biome": "corp_wasteland",
+      "corp": "NullForge",
+      "terrain_family": "appalachian_ridge",
+      "connections": [
+        "indy_speedway_nexus",
+        "nashville_amp_ridge"
+      ]
+    },
+    {
+      "id": "new_orleans_bayou_stilts",
+      "state_code": "LA",
+      "state": "Louisiana",
+      "name": "New Orleans Bayou Stilts",
+      "region": "Gulf Bayou Delta",
+      "filter_region": "SE",
+      "lat": 29.9511,
+      "lon": -90.0715,
+      "biome": "toxic_server_swamp",
+      "corp": "NullForge",
+      "terrain_family": "bayou_swamp",
+      "connections": [
+        "jackson_delta_relay"
+      ]
+    },
+    {
+      "id": "portland_lobster_beacon",
+      "state_code": "ME",
+      "state": "Maine",
+      "name": "Portland Lobster Beacon",
+      "region": "Downeast Coast",
+      "filter_region": "NE",
+      "lat": 43.6591,
+      "lon": -70.2568,
+      "biome": "cryo_server_tundra",
+      "corp": "OmniSynergy Dynamics",
+      "terrain_family": "new_england_lighthouse",
+      "connections": [
+        "concord_granite_peak"
+      ]
+    },
+    {
+      "id": "baltimore_harbor_node",
+      "state_code": "MD",
+      "state": "Maryland",
+      "name": "Baltimore Harbor Node",
+      "region": "Chesapeake Sector",
+      "filter_region": "NE",
+      "lat": 39.2904,
+      "lon": -76.6122,
+      "biome": "neon_megacity_ruins",
+      "corp": "OmniSynergy Dynamics",
+      "terrain_family": "atlantic_coast",
+      "connections": [
+        "atlanta_peach_grid",
+        "nyc_spire",
+        "wilmington_shell_port"
+      ]
+    },
+    {
+      "id": "boston_relay",
+      "state_code": "MA",
+      "state": "Massachusetts",
+      "name": "Boston Relay",
+      "region": "New England Corridor",
+      "filter_region": "NE",
+      "lat": 42.3601,
+      "lon": -71.0589,
+      "biome": "neon_megacity_ruins",
+      "corp": "OmniSynergy Dynamics",
+      "terrain_family": "new_england_lighthouse",
+      "connections": [
+        "nyc_spire"
+      ]
+    },
+    {
+      "id": "detroit_motor_foundry",
+      "state_code": "MI",
+      "state": "Michigan",
+      "name": "Detroit Motor Foundry",
+      "region": "Great Lakes Basin",
+      "filter_region": "MW",
+      "lat": 42.3314,
+      "lon": -83.0458,
+      "biome": "orbital_scrapyard",
+      "corp": "NullForge",
+      "terrain_family": "great_lakes",
+      "connections": [
+        "columbus_buckeye_core"
+      ]
+    },
+    {
+      "id": "minneapolis_frost_lakes",
+      "state_code": "MN",
+      "state": "Minnesota",
+      "name": "Minneapolis Frost Lakes",
+      "region": "North Woods",
+      "filter_region": "MW",
+      "lat": 44.9778,
+      "lon": -93.265,
+      "biome": "cryo_server_tundra",
+      "corp": "VektorCore",
+      "terrain_family": "great_lakes",
+      "connections": [
+        "des_moines_silo_array",
+        "fargo_cryo_silo"
+      ]
+    },
+    {
+      "id": "jackson_delta_relay",
+      "state_code": "MS",
+      "state": "Mississippi",
+      "name": "Jackson Delta Relay",
+      "region": "Deep South Delta",
+      "filter_region": "SE",
+      "lat": 32.2988,
+      "lon": -90.1848,
+      "biome": "toxic_server_swamp",
+      "corp": "NullForge",
+      "terrain_family": "bayou_swamp",
+      "connections": [
+        "little_rock_quartz_hub",
+        "new_orleans_bayou_stilts"
+      ]
+    },
+    {
+      "id": "st_louis_arch_gate",
+      "state_code": "MO",
+      "state": "Missouri",
+      "name": "St. Louis Arch Gate",
+      "region": "Gateway Plains",
+      "filter_region": "MW",
+      "lat": 38.627,
+      "lon": -90.1994,
+      "biome": "corp_wasteland",
+      "corp": "OmniSynergy Dynamics",
+      "terrain_family": "prairie_wind",
+      "connections": [
+        "chicago_cryo_hub"
+      ]
+    },
+    {
+      "id": "bozeman_bigsky_ridge",
+      "state_code": "MT",
+      "state": "Montana",
+      "name": "Bozeman Big Sky Ridge",
+      "region": "Northern Rockies",
+      "filter_region": "W",
+      "lat": 45.677,
+      "lon": -111.0429,
+      "biome": "cryo_server_tundra",
+      "corp": "VektorCore",
+      "terrain_family": "rockies_snow",
+      "connections": [
+        "salt_lake_red_arch"
+      ]
+    },
+    {
+      "id": "omaha_wind_plains",
+      "state_code": "NE",
+      "state": "Nebraska",
+      "name": "Omaha Wind Plains",
+      "region": "Heartland Plains",
+      "filter_region": "MW",
+      "lat": 41.2565,
+      "lon": -95.9345,
+      "biome": "corp_wasteland",
+      "corp": "VektorCore",
+      "terrain_family": "prairie_wind",
+      "connections": [
+        "des_moines_silo_array"
+      ]
+    },
+    {
+      "id": "vegas_orbital_scrapyard",
+      "state_code": "NV",
+      "state": "Nevada",
+      "name": "Vegas Orbital Scrapyard",
+      "region": "Mojave Sector",
+      "filter_region": "W",
+      "lat": 36.1699,
+      "lon": -115.1398,
+      "biome": "orbital_scrapyard",
+      "corp": "NullForge",
+      "terrain_family": "desert_neon",
+      "connections": [
+        "denver_cryo_peak",
+        "la_neon_basin"
+      ]
+    },
+    {
+      "id": "concord_granite_peak",
+      "state_code": "NH",
+      "state": "New Hampshire",
+      "name": "Concord Granite Peak",
+      "region": "White Mountains",
+      "filter_region": "NE",
+      "lat": 43.2081,
+      "lon": -71.5376,
+      "biome": "cryo_server_tundra",
+      "corp": "OmniSynergy Dynamics",
+      "terrain_family": "new_england_coast",
+      "connections": [
+        "burlington_maple_ridge",
+        "portland_lobster_beacon"
+      ]
+    },
+    {
+      "id": "newark_turnpike_hub",
+      "state_code": "NJ",
+      "state": "New Jersey",
+      "name": "Newark Turnpike Hub",
+      "region": "Northeast Megalopolis",
+      "filter_region": "NE",
+      "lat": 40.7357,
+      "lon": -74.1724,
+      "biome": "neon_megacity_ruins",
+      "corp": "OmniSynergy Dynamics",
+      "terrain_family": "atlantic_coast",
+      "connections": [
+        "nyc_spire"
+      ]
+    },
+    {
+      "id": "albuquerque_mesa_lab",
+      "state_code": "NM",
+      "state": "New Mexico",
+      "name": "Albuquerque Mesa Lab",
+      "region": "Rio Grande Sector",
+      "filter_region": "SW",
+      "lat": 35.0844,
+      "lon": -106.6504,
+      "biome": "orbital_scrapyard",
+      "corp": "NullForge",
+      "terrain_family": "red_rock_canyon",
+      "connections": [
+        "denver_cryo_peak"
+      ]
+    },
+    {
+      "id": "nyc_spire",
+      "state_code": "NY",
+      "state": "New York",
+      "name": "NYC Spire",
+      "region": "Northeast Megalopolis",
+      "filter_region": "NE",
+      "lat": 40.7128,
+      "lon": -74.006,
+      "biome": "neon_megacity_ruins",
+      "corp": "OmniSynergy Dynamics",
+      "terrain_family": "nyc_hero",
+      "connections": [
+        "baltimore_harbor_node",
+        "boston_relay",
+        "chicago_cryo_hub",
+        "newark_turnpike_hub"
+      ],
+      "is_start_hub": true
+    },
+    {
+      "id": "raleigh_pine_grid",
+      "state_code": "NC",
+      "state": "North Carolina",
+      "name": "Raleigh Pine Grid",
+      "region": "Piedmont Corridor",
+      "filter_region": "SE",
+      "lat": 35.7796,
+      "lon": -78.6382,
+      "biome": "neon_megacity_ruins",
+      "corp": "OmniSynergy Dynamics",
+      "terrain_family": "appalachian_ridge",
+      "connections": [
+        "charleston_palmetto_bay",
+        "richmond_commonwealth_hub"
+      ]
+    },
+    {
+      "id": "fargo_cryo_silo",
+      "state_code": "ND",
+      "state": "North Dakota",
+      "name": "Fargo Cryo Silo",
+      "region": "Northern Plains",
+      "filter_region": "MW",
+      "lat": 46.8772,
+      "lon": -96.7898,
+      "biome": "cryo_server_tundra",
+      "corp": "VektorCore",
+      "terrain_family": "prairie_wind",
+      "connections": [
+        "minneapolis_frost_lakes"
+      ]
+    },
+    {
+      "id": "columbus_buckeye_core",
+      "state_code": "OH",
+      "state": "Ohio",
+      "name": "Columbus Buckeye Core",
+      "region": "Great Lakes Basin",
+      "filter_region": "MW",
+      "lat": 39.9612,
+      "lon": -82.9988,
+      "biome": "orbital_scrapyard",
+      "corp": "VektorCore",
+      "terrain_family": "great_lakes",
+      "connections": [
+        "detroit_motor_foundry"
+      ]
+    },
+    {
+      "id": "okc_tornado_array",
+      "state_code": "OK",
+      "state": "Oklahoma",
+      "name": "OKC Tornado Array",
+      "region": "Red Plains",
+      "filter_region": "SW",
+      "lat": 35.4676,
+      "lon": -97.5164,
+      "biome": "corp_wasteland",
+      "corp": "VektorCore",
+      "terrain_family": "prairie_wind",
+      "connections": [
+        "wichita_prairie_turbine"
+      ]
+    },
+    {
+      "id": "portland_moss_foundry",
+      "state_code": "OR",
+      "state": "Oregon",
+      "name": "Portland Moss Foundry",
+      "region": "Pacific Northwest Arc",
+      "filter_region": "W",
+      "lat": 45.5152,
+      "lon": -122.6784,
+      "biome": "volcanic_foundry",
+      "corp": "OmniSynergy Dynamics",
+      "terrain_family": "pacific_nw",
+      "connections": [
+        "seattle_geothermal_foundry"
+      ]
+    },
+    {
+      "id": "pittsburgh_steel_span",
+      "state_code": "PA",
+      "state": "Pennsylvania",
+      "name": "Pittsburgh Steel Span",
+      "region": "Appalachian Core",
+      "filter_region": "NE",
+      "lat": 40.4406,
+      "lon": -79.9959,
+      "biome": "volcanic_foundry",
+      "corp": "NullForge",
+      "terrain_family": "appalachian_ridge",
+      "connections": [
+        "charleston_coal_holler"
+      ]
+    },
+    {
+      "id": "providence_micro_pier",
+      "state_code": "RI",
+      "state": "Rhode Island",
+      "name": "Providence Micro Pier",
+      "region": "New England Corridor",
+      "filter_region": "NE",
+      "lat": 41.824,
+      "lon": -71.4128,
+      "biome": "neon_megacity_ruins",
+      "corp": "OmniSynergy Dynamics",
+      "terrain_family": "new_england_lighthouse",
+      "connections": [
+        "hartford_insurance_vault"
+      ]
+    },
+    {
+      "id": "charleston_palmetto_bay",
+      "state_code": "SC",
+      "state": "South Carolina",
+      "name": "Charleston Palmetto Bay",
+      "region": "Atlantic Lowcountry",
+      "filter_region": "SE",
+      "lat": 32.7765,
+      "lon": -79.9311,
+      "biome": "toxic_server_swamp",
+      "corp": "NullForge",
+      "terrain_family": "florida_bay",
+      "connections": [
+        "raleigh_pine_grid"
+      ]
+    },
+    {
+      "id": "rapid_city_granite_monument",
+      "state_code": "SD",
+      "state": "South Dakota",
+      "name": "Rapid City Granite Node",
+      "region": "Black Hills",
+      "filter_region": "MW",
+      "lat": 44.0805,
+      "lon": -103.231,
+      "biome": "cryo_server_tundra",
+      "corp": "VektorCore",
+      "terrain_family": "rockies_snow",
+      "connections": [
+        "cheyenne_geyser_basin"
+      ]
+    },
+    {
+      "id": "nashville_amp_ridge",
+      "state_code": "TN",
+      "state": "Tennessee",
+      "name": "Nashville Amp Ridge",
+      "region": "Cumberland Ridge",
+      "filter_region": "SE",
+      "lat": 36.1627,
+      "lon": -86.7816,
+      "biome": "neon_megacity_ruins",
+      "corp": "OmniSynergy Dynamics",
+      "terrain_family": "appalachian_ridge",
+      "connections": [
+        "louisville_derby_forge"
+      ]
+    },
+    {
+      "id": "dallas_wasteland_depot",
+      "state_code": "TX",
+      "state": "Texas",
+      "name": "Dallas Wasteland Depot",
+      "region": "Central Plains & Texas",
+      "filter_region": "SW",
+      "lat": 32.7767,
+      "lon": -96.797,
+      "biome": "corp_wasteland",
+      "corp": "VektorCore",
+      "terrain_family": "texas_plains",
+      "connections": [
+        "chicago_cryo_hub",
+        "denver_cryo_peak",
+        "phoenix_sun_forge"
+      ]
+    },
+    {
+      "id": "salt_lake_red_arch",
+      "state_code": "UT",
+      "state": "Utah",
+      "name": "Salt Lake Red Arch",
+      "region": "Red Rock Plateau",
+      "filter_region": "W",
+      "lat": 40.7608,
+      "lon": -111.891,
+      "biome": "orbital_scrapyard",
+      "corp": "NullForge",
+      "terrain_family": "red_rock_canyon",
+      "connections": [
+        "boise_spud_datacenter",
+        "bozeman_bigsky_ridge"
+      ]
+    },
+    {
+      "id": "burlington_maple_ridge",
+      "state_code": "VT",
+      "state": "Vermont",
+      "name": "Burlington Maple Ridge",
+      "region": "Green Mountains",
+      "filter_region": "NE",
+      "lat": 44.4759,
+      "lon": -73.2121,
+      "biome": "cryo_server_tundra",
+      "corp": "OmniSynergy Dynamics",
+      "terrain_family": "new_england_coast",
+      "connections": [
+        "concord_granite_peak"
+      ]
+    },
+    {
+      "id": "richmond_commonwealth_hub",
+      "state_code": "VA",
+      "state": "Virginia",
+      "name": "Richmond Commonwealth Hub",
+      "region": "Mid-Atlantic Directorate",
+      "filter_region": "SE",
+      "lat": 37.5407,
+      "lon": -77.436,
+      "biome": "neon_megacity_ruins",
+      "corp": "OmniSynergy Dynamics",
+      "terrain_family": "appalachian_ridge",
+      "connections": [
+        "raleigh_pine_grid"
+      ]
+    },
+    {
+      "id": "seattle_geothermal_foundry",
+      "state_code": "WA",
+      "state": "Washington",
+      "name": "Seattle Geothermal Foundry",
+      "region": "Pacific Northwest Arc",
+      "filter_region": "W",
+      "lat": 47.6062,
+      "lon": -122.3321,
+      "biome": "volcanic_foundry",
+      "corp": "OmniSynergy Dynamics",
+      "terrain_family": "pacific_nw",
+      "connections": [
+        "anchorage_glacier_fjord",
+        "denver_cryo_peak",
+        "la_neon_basin",
+        "portland_moss_foundry"
+      ]
+    },
+    {
+      "id": "charleston_coal_holler",
+      "state_code": "WV",
+      "state": "West Virginia",
+      "name": "Charleston Coal Holler",
+      "region": "Appalachian Core",
+      "filter_region": "SE",
+      "lat": 38.3498,
+      "lon": -81.6326,
+      "biome": "volcanic_foundry",
+      "corp": "NullForge",
+      "terrain_family": "appalachian_ridge",
+      "connections": [
+        "pittsburgh_steel_span"
+      ]
+    },
+    {
+      "id": "milwaukee_curd_harbor",
+      "state_code": "WI",
+      "state": "Wisconsin",
+      "name": "Milwaukee Curd Harbor",
+      "region": "Great Lakes Basin",
+      "filter_region": "MW",
+      "lat": 43.0389,
+      "lon": -87.9065,
+      "biome": "cryo_server_tundra",
+      "corp": "VektorCore",
+      "terrain_family": "great_lakes",
+      "connections": [
+        "chicago_cryo_hub"
+      ]
+    },
+    {
+      "id": "cheyenne_geyser_basin",
+      "state_code": "WY",
+      "state": "Wyoming",
+      "name": "Cheyenne Geyser Basin",
+      "region": "High Plains Rockies",
+      "filter_region": "W",
+      "lat": 41.14,
+      "lon": -104.8202,
+      "biome": "cryo_server_tundra",
+      "corp": "VektorCore",
+      "terrain_family": "rockies_snow",
+      "connections": [
+        "rapid_city_granite_monument"
+      ]
     }
   ]
 }

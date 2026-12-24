@@ -53,27 +53,42 @@ static func build_hub_set_piece(parent: Node3D, hub_id: String, anchor_y: float 
 	root.add_child(pad)
 
 	var theme_info := get_state_theme(hub_id)
-	match hub_id:
-		"tampa_bay_node", "miami_bio_swamp":
+	var family := get_state_terrain_family(hub_id)
+	match family:
+		"florida_bay":
 			_build_florida_coast(root, hub_id == "tampa_bay_node")
-		"denver_cryo_peak":
+		"alaska_fjord":
+			_build_alaska_fjord(root)
+		"hawaii_caldera":
+			_build_hawaii_caldera(root)
+		"rockies_snow":
 			_build_rockies(root)
-		"seattle_geothermal_foundry":
+		"pacific_nw":
 			_build_pacific_nw(root)
-		"vegas_orbital_scrapyard", "phoenix_sun_forge":
-			_build_desert_canyon(root, hub_id == "vegas_orbital_scrapyard")
-		"la_neon_basin":
+		"red_rock_canyon", "desert_neon":
+			_build_desert_canyon(root, family == "desert_neon")
+		"california_coast":
 			_build_california_coast(root)
-		"chicago_cryo_hub":
+		"great_lakes":
 			_build_great_lakes_skyline(root)
-		"dallas_wasteland_depot":
+		"texas_plains":
 			_build_texas_plains(root)
-		"boston_relay":
+		"bayou_swamp":
+			_build_bayou_swamp(root)
+		"prairie_wind":
+			_build_prairie_wind(root)
+		"new_england_lighthouse":
+			_build_new_england_lighthouse(root)
+		"new_england_coast", "atlantic_coast":
 			_build_new_england_harbor(root)
-		"dc_compliance_core":
+		"appalachian_ridge":
+			_build_appalachian_ridge(root)
+		"piedmont_skyline":
 			_build_capitol_plaza(root)
-		_:
+		"nyc_hero":
 			pass
+		_:
+			_build_prairie_wind(root)
 
 	var gov_pos := Vector3(0.0, anchor_y, -4.2)
 	var zones := {
@@ -93,25 +108,68 @@ static func build_hub_set_piece(parent: Node3D, hub_id: String, anchor_y: float 
 		"governor_pos": gov_pos,
 		"zones": zones,
 		"theme": theme_info,
+		"terrain_family": family,
 	}
 
 
-static func get_state_theme(hub_id: String) -> Dictionary:
+static func get_state_terrain_family(hub_id: String) -> String:
+	var h := USWorldMap.get_hub(hub_id)
+	if not h.is_empty():
+		var tf := str(h.get("terrain_family", ""))
+		if not tf.is_empty():
+			return tf
 	match hub_id:
 		"tampa_bay_node", "miami_bio_swamp":
-			return {"sky_top": Color(0.18, 0.58, 0.88), "sky_horizon": Color(0.85, 0.90, 0.78), "fog": Color(0.65, 0.88, 0.86), "fog_density": 0.0028}
+			return "florida_bay"
 		"denver_cryo_peak":
-			return {"sky_top": Color(0.22, 0.52, 0.85), "sky_horizon": Color(0.80, 0.92, 1.0), "fog": Color(0.75, 0.88, 0.98), "fog_density": 0.0022}
+			return "rockies_snow"
 		"seattle_geothermal_foundry":
-			return {"sky_top": Color(0.32, 0.40, 0.46), "sky_horizon": Color(0.62, 0.68, 0.70), "fog": Color(0.55, 0.64, 0.66), "fog_density": 0.0045}
-		"vegas_orbital_scrapyard", "phoenix_sun_forge":
-			return {"sky_top": Color(0.72, 0.40, 0.20), "sky_horizon": Color(0.95, 0.74, 0.46), "fog": Color(0.90, 0.62, 0.35), "fog_density": 0.0026}
+			return "pacific_nw"
+		"vegas_orbital_scrapyard":
+			return "desert_neon"
+		"phoenix_sun_forge":
+			return "red_rock_canyon"
 		"la_neon_basin":
-			return {"sky_top": Color(0.38, 0.48, 0.78), "sky_horizon": Color(0.98, 0.66, 0.44), "fog": Color(0.92, 0.62, 0.45), "fog_density": 0.0024}
+			return "california_coast"
 		"chicago_cryo_hub":
-			return {"sky_top": Color(0.28, 0.42, 0.62), "sky_horizon": Color(0.70, 0.80, 0.90), "fog": Color(0.62, 0.74, 0.86), "fog_density": 0.0032}
+			return "great_lakes"
 		"dallas_wasteland_depot":
+			return "texas_plains"
+		"boston_relay":
+			return "new_england_lighthouse"
+		"nyc_spire":
+			return "nyc_hero"
+		_:
+			return "prairie_wind"
+
+
+static func get_state_theme(hub_id: String) -> Dictionary:
+	var family := get_state_terrain_family(hub_id)
+	match family:
+		"florida_bay":
+			return {"sky_top": Color(0.18, 0.58, 0.88), "sky_horizon": Color(0.85, 0.90, 0.78), "fog": Color(0.65, 0.88, 0.86), "fog_density": 0.0028}
+		"alaska_fjord":
+			return {"sky_top": Color(0.05, 0.14, 0.28), "sky_horizon": Color(0.16, 0.68, 0.58), "fog": Color(0.55, 0.80, 0.90), "fog_density": 0.0024}
+		"hawaii_caldera":
+			return {"sky_top": Color(0.12, 0.50, 0.86), "sky_horizon": Color(0.95, 0.62, 0.42), "fog": Color(0.86, 0.72, 0.64), "fog_density": 0.0024}
+		"rockies_snow":
+			return {"sky_top": Color(0.22, 0.52, 0.85), "sky_horizon": Color(0.80, 0.92, 1.0), "fog": Color(0.75, 0.88, 0.98), "fog_density": 0.0022}
+		"pacific_nw":
+			return {"sky_top": Color(0.32, 0.40, 0.46), "sky_horizon": Color(0.62, 0.68, 0.70), "fog": Color(0.55, 0.64, 0.66), "fog_density": 0.0045}
+		"red_rock_canyon", "desert_neon":
+			return {"sky_top": Color(0.72, 0.40, 0.20), "sky_horizon": Color(0.95, 0.74, 0.46), "fog": Color(0.90, 0.62, 0.35), "fog_density": 0.0026}
+		"california_coast":
+			return {"sky_top": Color(0.38, 0.48, 0.78), "sky_horizon": Color(0.98, 0.66, 0.44), "fog": Color(0.92, 0.62, 0.45), "fog_density": 0.0024}
+		"great_lakes":
+			return {"sky_top": Color(0.28, 0.42, 0.62), "sky_horizon": Color(0.70, 0.80, 0.90), "fog": Color(0.62, 0.74, 0.86), "fog_density": 0.0032}
+		"bayou_swamp":
+			return {"sky_top": Color(0.24, 0.36, 0.32), "sky_horizon": Color(0.62, 0.72, 0.58), "fog": Color(0.52, 0.66, 0.54), "fog_density": 0.0052}
+		"prairie_wind":
+			return {"sky_top": Color(0.32, 0.56, 0.86), "sky_horizon": Color(0.94, 0.86, 0.64), "fog": Color(0.86, 0.82, 0.68), "fog_density": 0.0020}
+		"texas_plains":
 			return {"sky_top": Color(0.45, 0.52, 0.68), "sky_horizon": Color(0.92, 0.76, 0.56), "fog": Color(0.86, 0.68, 0.48), "fog_density": 0.0020}
+		"appalachian_ridge":
+			return {"sky_top": Color(0.26, 0.42, 0.62), "sky_horizon": Color(0.72, 0.80, 0.86), "fog": Color(0.58, 0.68, 0.76), "fog_density": 0.0036}
 		_:
 			return {"sky_top": Color(0.26, 0.36, 0.54), "sky_horizon": Color(0.74, 0.72, 0.68), "fog": Color(0.66, 0.68, 0.72), "fog_density": 0.0026}
 
@@ -220,6 +278,67 @@ static func _build_capitol_plaza(root: Node3D) -> void:
 	_add_box(root, Vector3(0.0, 22.0, -64.0), Vector3(6.0, 44.0, 6.0), Color(0.90, 0.90, 0.92), false)
 	for cx in [-18.0, -9.0, 9.0, 18.0]:
 		_add_box(root, Vector3(cx, 5.5, -52.0), Vector3(2.0, 11.0, 2.0), Color(0.86, 0.86, 0.88), false)
+
+
+static func _build_alaska_fjord(root: Node3D) -> void:
+	_add_water_plane(root, Vector3(0.0, -0.6, -54.0), Vector2(220.0, 150.0), Color(0.08, 0.34, 0.52, 0.88))
+	var glacier_peaks := [
+		{"pos": Vector3(-52.0, 26.0, -72.0), "r": 28.0, "h": 62.0},
+		{"pos": Vector3(0.0, 32.0, -82.0), "r": 32.0, "h": 76.0},
+		{"pos": Vector3(52.0, 24.0, -68.0), "r": 26.0, "h": 58.0},
+	]
+	for pk in glacier_peaks:
+		_add_mountain_peak(root, pk["pos"], float(pk["r"]), float(pk["h"]), Color(0.42, 0.62, 0.78), Color(0.94, 0.98, 1.0))
+	for px in [-20.0, 20.0]:
+		_add_emissive_pillar(root, Vector3(px, 18.0, -66.0), Color(0.22, 0.95, 0.62))
+
+
+static func _build_hawaii_caldera(root: Node3D) -> void:
+	_add_water_plane(root, Vector3(0.0, -0.8, -48.0), Vector2(240.0, 180.0), Color(0.06, 0.52, 0.76, 0.86))
+	_add_mountain_peak(root, Vector3(0.0, 20.0, -66.0), 36.0, 44.0, Color(0.22, 0.18, 0.16), Color(0.96, 0.36, 0.10))
+	_add_emissive_pillar(root, Vector3(0.0, 28.0, -66.0), Color(1.0, 0.38, 0.08))
+	for p in [Vector3(-18.0, 0.0, -14.0), Vector3(18.0, 0.0, -14.0), Vector3(-24.0, 0.0, -24.0), Vector3(24.0, 0.0, -24.0)]:
+		_add_palm(root, p)
+
+
+static func _build_bayou_swamp(root: Node3D) -> void:
+	_add_water_plane(root, Vector3(0.0, -0.45, -36.0), Vector2(200.0, 140.0), Color(0.14, 0.32, 0.22, 0.82))
+	for sx in [-22.0, 22.0]:
+		_add_box(root, Vector3(sx, 2.2, -26.0), Vector3(9.0, 0.8, 7.0), Color(0.42, 0.28, 0.16), true)
+		_add_box(root, Vector3(sx - 3.5, 0.8, -26.0), Vector3(0.6, 2.8, 0.6), Color(0.32, 0.20, 0.10), false)
+		_add_box(root, Vector3(sx + 3.5, 0.8, -26.0), Vector3(0.6, 2.8, 0.6), Color(0.32, 0.20, 0.10), false)
+	for p in [Vector3(-14.0, 0.0, -18.0), Vector3(14.0, 0.0, -18.0)]:
+		_add_pine(root, p)
+
+
+static func _build_prairie_wind(root: Node3D) -> void:
+	_add_box(root, Vector3(0.0, -0.35, -36.0), Vector3(140.0, 0.4, 90.0), Color(0.76, 0.66, 0.34), true)
+	# Grain silos & wind turbine masts
+	for sx in [-30.0, 30.0]:
+		_add_box(root, Vector3(sx, 6.0, -48.0), Vector3(5.0, 12.0, 5.0), Color(0.82, 0.84, 0.86), false)
+	for tx in [-16.0, 16.0]:
+		_add_box(root, Vector3(tx, 11.0, -56.0), Vector3(0.9, 22.0, 0.9), Color(0.92, 0.94, 0.96), false)
+		_add_box(root, Vector3(tx, 22.0, -55.0), Vector3(10.0, 0.7, 0.5), Color(0.96, 0.98, 1.0), false)
+
+
+static func _build_new_england_lighthouse(root: Node3D) -> void:
+	_add_water_plane(root, Vector3(44.0, -0.5, -44.0), Vector2(130.0, 150.0), Color(0.10, 0.28, 0.44, 0.86))
+	# Red & white striped lighthouse
+	_add_box(root, Vector3(24.0, 7.0, -48.0), Vector3(4.5, 14.0, 4.5), Color(0.92, 0.92, 0.94), false)
+	_add_box(root, Vector3(24.0, 11.0, -48.0), Vector3(4.7, 3.0, 4.7), Color(0.82, 0.16, 0.16), false)
+	_add_emissive_pillar(root, Vector3(24.0, 15.5, -48.0), Color(1.0, 0.92, 0.45))
+
+
+static func _build_appalachian_ridge(root: Node3D) -> void:
+	var ridges := [
+		{"pos": Vector3(-48.0, 14.0, -64.0), "r": 26.0, "h": 34.0},
+		{"pos": Vector3(0.0, 18.0, -72.0), "r": 32.0, "h": 42.0},
+		{"pos": Vector3(48.0, 13.0, -62.0), "r": 24.0, "h": 32.0},
+	]
+	for rg in ridges:
+		_add_mountain_peak(root, rg["pos"], float(rg["r"]), float(rg["h"]), Color(0.22, 0.36, 0.28), Color(0.32, 0.48, 0.36))
+	for p in [Vector3(-18.0, 0.0, -20.0), Vector3(18.0, 0.0, -20.0), Vector3(-28.0, 0.0, -34.0), Vector3(28.0, 0.0, -34.0)]:
+		_add_pine(root, p)
 
 
 static func _add_box(parent: Node3D, pos: Vector3, sz: Vector3, col: Color, with_collision: bool) -> void:

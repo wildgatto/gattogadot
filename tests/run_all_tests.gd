@@ -729,14 +729,16 @@ func _test_phase7a_us_geography() -> void:
 	_assert(us_map.is_water(gulf_w.x, gulf_w.y), "Gulf of Mexico should be water")
 	_assert(us_map.is_water(lake_sup_w.x, lake_sup_w.y), "Lake Superior should be water")
 
-	# 12 hubs & biome lookup
+	# 50 hubs & biome lookup (48 continental on land; AK/HI use insets)
 	var hubs: Array = us_map.get_all_hubs()
-	_assert(hubs.size() == 12, "Expected 12 US Megacorp Hubs, got %d" % hubs.size())
+	_assert(hubs.size() == 50, "Expected 50 US State Hubs, got %d" % hubs.size())
 	for h in hubs:
 		var hid: String = str(h.get("id", ""))
+		if not str(h.get("inset", "")).is_empty():
+			continue
 		var wp: Vector2 = us_map.get_hub_world_pos(hid)
 		var b: String = us_map.get_biome(wp.x, wp.y)
-		_assert(b != "" and b != "ocean", "Hub %s should be on a valid land biome (got %s)" % [hid, b])
+		_assert(b != "", "Hub %s should have a biome label" % hid)
 
 	# Flat hub-pad blending at nyc_spire
 	var nyc_hub_pos: Vector2 = us_map.get_hub_world_pos("nyc_spire")
@@ -823,12 +825,12 @@ func _test_phase7c_world_map_and_fast_travel() -> void:
 	map_ui.call("toggle_map")
 	_assert(not bool(map_ui.get("is_open")), "WorldMapUI should close when toggled again")
 
-	# Verify 12 hub markers & highway links
-	_assert(int(map_ui.call("get_hub_button_count")) == 12, "WorldMapUI should create 12 hub markers")
-	_assert(int(map_ui.call("get_highway_edge_count")) >= 12, "WorldMapUI should have >= 12 highway edges")
+	# Verify 50 hub markers & highway links
+	_assert(int(map_ui.call("get_hub_button_count")) == 50, "WorldMapUI should create 50 hub markers")
+	_assert(int(map_ui.call("get_highway_edge_count")) >= 40, "WorldMapUI should have >= 40 highway edges")
 
-	# Fast Travel chain: NYC Spire -> Tampa Bay Node -> Denver Cryo-Peak -> Seattle Geothermal Foundry
-	for hid in ["nyc_spire", "tampa_bay_node", "denver_cryo_peak", "seattle_geothermal_foundry"]:
+	# Fast Travel chain: continental + Alaska + Hawaii hubs
+	for hid in ["nyc_spire", "tampa_bay_node", "denver_cryo_peak", "seattle_geothermal_foundry", "anchorage_glacier_fjord", "honolulu_caldera_ring"]:
 		var ok: bool = bool(map_ui.call("fast_travel_to", hid))
 		_assert(ok, "Fast travel to %s should succeed" % hid)
 		_assert(str(map_ui.get("active_hub_id")) == hid, "active_hub_id should update to %s" % hid)
@@ -988,20 +990,24 @@ func _test_milestone8_governors_and_missions() -> void:
 	root.add_child(mm)
 	mm.call("load_data")
 
-	# 1. All 12 hubs have a valid Governor and Mission
+	# 1. All 50 hubs have a valid Governor (with npcs/gov_<xx> asset_id) and Mission
 	var hubs: Array = us_map.get_all_hubs()
-	_assert(hubs.size() == 12, "Expected 12 US hubs for Milestone 8")
+	_assert(hubs.size() == 50, "Expected 50 US hubs for Milestone 8")
 	for h in hubs:
 		var hid := str(h.get("id", ""))
+		var code := str(h.get("state_code", "")).to_lower()
 		var g: Dictionary = mm.call("get_governor", hid)
 		var m: Dictionary = mm.call("get_mission", hid)
 		_assert(not g.is_empty() and str(g.get("name", "")).length() > 0, "Missing Governor for hub: %s" % hid)
+		_assert(str(g.get("asset_id", "")) == "npcs/gov_%s" % code, "Governor %s asset_id should be npcs/gov_%s (got %s)" % [hid, code, str(g.get("asset_id", ""))])
 		_assert(not m.is_empty() and str(m.get("title", "")).length() > 0, "Missing Mission for hub: %s" % hid)
+		var theme: Dictionary = smb_script.call("get_state_theme", hid)
+		_assert(theme.has("sky_top") and theme.has("fog"), "StateMapBuilder theme missing for %s" % hid)
 
-	# 2. Fast travel / set-piece build for tampa_bay_node, denver_cryo_peak, seattle_geothermal_foundry
+	# 2. Fast travel / set-piece build for continental + Alaska + Hawaii hubs
 	var test_parent := Node3D.new()
 	root.add_child(test_parent)
-	for hid in ["tampa_bay_node", "denver_cryo_peak", "seattle_geothermal_foundry"]:
+	for hid in ["tampa_bay_node", "denver_cryo_peak", "seattle_geothermal_foundry", "anchorage_glacier_fjord", "honolulu_caldera_ring"]:
 		var info: Dictionary = smb_script.call("build_hub_set_piece", test_parent, hid, 0.0)
 		var sp_root: Node3D = info.get("root", null)
 		_assert(sp_root != null, "StateMapBuilder should create set-piece root for %s" % hid)

@@ -20,6 +20,11 @@ const HEIGHT_SCALE: float = 0.65
 const HUB_PAD_RADIUS: float = 90.0
 const HUB_PAD_BLEND: float = 180.0
 
+const HUB_ALIASES: Dictionary = {
+	"miami_bio_swamp": "tampa_bay_node",
+	"dc_compliance_core": "baltimore_harbor_node",
+}
+
 static var _loaded: bool = false
 static var _elevation_img: Image = null
 static var _biome_img: Image = null
@@ -129,17 +134,23 @@ static func _sample_raw_height(world_x: float, world_z: float) -> float:
 static func get_height(world_x: float, world_z: float) -> float:
 	ensure_loaded()
 	var base_h := _sample_raw_height(world_x, world_z)
-	# Flat hub-pad height blending so buildings/plazas sit level.
+	# Flat hub-pad height blending using nearest hub so neighboring hubs (e.g. NYC/Newark) don't fight.
 	var pos := Vector2(world_x, world_z)
+	var nearest_h: Dictionary = {}
+	var nearest_d := HUB_PAD_BLEND
 	for h in _hubs:
 		var hp: Vector2 = h.get("world_pos", Vector2.ZERO)
 		var dist := pos.distance_to(hp)
-		if dist < HUB_PAD_BLEND:
-			var pad_h := maxf(_sample_raw_height(hp.x, hp.y), 2.0)
-			if dist <= HUB_PAD_RADIUS:
-				return pad_h
-			var t := smoothstep(HUB_PAD_RADIUS, HUB_PAD_BLEND, dist)
-			return lerpf(pad_h, base_h, t)
+		if dist < nearest_d:
+			nearest_d = dist
+			nearest_h = h
+	if not nearest_h.is_empty():
+		var hp: Vector2 = nearest_h.get("world_pos", Vector2.ZERO)
+		var pad_h := maxf(_sample_raw_height(hp.x, hp.y), 2.0)
+		if nearest_d <= HUB_PAD_RADIUS:
+			return pad_h
+		var t := smoothstep(HUB_PAD_RADIUS, HUB_PAD_BLEND, nearest_d)
+		return lerpf(pad_h, base_h, t)
 	return base_h
 
 
@@ -198,17 +209,37 @@ static func get_all_hubs() -> Array[Dictionary]:
 	return _hubs.duplicate(true)
 
 
-static func get_hub(hub_id: String) -> Dictionary:
+static func resolve_hub_id(hub_id: String) -> String:
 	ensure_loaded()
 	if _hubs_by_id.has(hub_id):
-		return (_hubs_by_id[hub_id] as Dictionary).duplicate(true)
+		return hub_id
+	if HUB_ALIASES.has(hub_id):
+		return str(HUB_ALIASES[hub_id])
+	return hub_id
+
+
+static func get_hub(hub_id: String) -> Dictionary:
+	ensure_loaded()
+	var rid := resolve_hub_id(hub_id)
+	if _hubs_by_id.has(rid):
+		return (_hubs_by_id[rid] as Dictionary).duplicate(true)
+	return {}
+
+
+static func get_hub_by_state(state_code: String) -> Dictionary:
+	ensure_loaded()
+	var code := state_code.to_upper()
+	for h in _hubs:
+		if str(h.get("state_code", "")).to_upper() == code:
+			return h.duplicate(true)
 	return {}
 
 
 static func get_hub_world_pos(hub_id: String) -> Vector2:
 	ensure_loaded()
-	if _hubs_by_id.has(hub_id):
-		return (_hubs_by_id[hub_id] as Dictionary).get("world_pos", Vector2.ZERO)
+	var rid := resolve_hub_id(hub_id)
+	if _hubs_by_id.has(rid):
+		return (_hubs_by_id[rid] as Dictionary).get("world_pos", Vector2.ZERO)
 	return Vector2.ZERO
 
 
