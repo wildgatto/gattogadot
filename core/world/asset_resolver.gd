@@ -147,6 +147,7 @@ static func _apply_cel_recursive(node: Node, accent_color: Color) -> void:
 						cel.set_shader_parameter("albedo_texture", albedo_tex)
 					if normal_tex != null:
 						cel.set_shader_parameter("normal_texture", normal_tex)
+						cel.set_shader_parameter("use_normal_map", true)
 					cel.set_shader_parameter("albedo_color", base_col)
 					cel.set_shader_parameter("rim_color", accent_color)
 					cel.set_shader_parameter("rim_strength", 0.55)
@@ -183,22 +184,25 @@ static func normalize_bounds(root: Node3D, target_height: float) -> void:
 static func _compute_aabb(root: Node) -> AABB:
 	var has_bounds := false
 	var combined := AABB()
-	var stack: Array[Node] = [root]
+	var stack: Array = [[root, Transform3D.IDENTITY]]
 	while not stack.is_empty():
-		var cur: Node = stack.pop_back()
+		var item: Array = stack.pop_back()
+		var cur: Node = item[0]
+		var parent_xform: Transform3D = item[1]
+		var cur_xform := parent_xform
+		if cur is Node3D:
+			cur_xform = parent_xform * (cur as Node3D).transform
 		if cur is MeshInstance3D:
 			var mi := cur as MeshInstance3D
 			if mi.mesh != null:
-				var local_aabb := mi.mesh.get_aabb()
-				var pos := mi.position
-				var moved := AABB(local_aabb.position + pos, local_aabb.size)
+				var transformed := cur_xform * mi.mesh.get_aabb()
 				if not has_bounds:
-					combined = moved
+					combined = transformed
 					has_bounds = true
 				else:
-					combined = combined.merge(moved)
+					combined = combined.merge(transformed)
 		for child in cur.get_children():
-			stack.append(child)
+			stack.append([child, cur_xform])
 	return combined
 
 

@@ -43,11 +43,8 @@ func _build_billboard() -> void:
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.albedo_color = Color(1.6, 1.6, 1.6, 1.0)
 	mat.albedo_texture = _viewport.get_texture()
-	mat.emission_enabled = true
-	mat.emission_texture = _viewport.get_texture()
-	mat.emission = Color(1.0, 0.25, 0.25)
-	mat.emission_energy_multiplier = 2.8
 	quad.material = mat
 
 	var mesh := MeshInstance3D.new()
@@ -91,7 +88,8 @@ class _HoloChartControl extends Control:
 
 		# Price label
 		var bb = get_meta("billboard") if has_meta("billboard") else null
+		var ticker := String(bb.ticker_symbol) if bb != null else "OMNI"
 		var price := float(bb.stock_price) if bb != null else 94.20
 		var font := ThemeDB.fallback_font
 		if font != null:
-			draw_string(font, Vector2(28, 52), "OMNI  $%.2f  ▼" % price, HORIZONTAL_ALIGNMENT_LEFT, -1, 34, Color(1.0, 0.28, 0.28, 1.0))
+			draw_string(font, Vector2(28, 52), "%s  $%.2f  ▼" % [ticker, price], HORIZONTAL_ALIGNMENT_LEFT, -1, 34, Color(1.0, 0.28, 0.28, 1.0))

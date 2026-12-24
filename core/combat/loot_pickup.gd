@@ -54,7 +54,8 @@ func set_highlighted(enabled: bool) -> void:
 		return
 	var mat := _beam.material_override as StandardMaterial3D
 	if mat:
-		mat.emission_energy_multiplier = _beam_highlight_emission if enabled else _beam_base_emission
+		var mult := 1.8 if enabled else 1.25
+		mat.albedo_color = Color(_current_rarity_color.r * mult, _current_rarity_color.g * mult, _current_rarity_color.b * mult, 0.7)
 
 
 func interact(interactor: Node) -> String:
@@ -92,10 +93,7 @@ func _apply_rarity_visuals() -> void:
 	var beam_mat := StandardMaterial3D.new()
 	beam_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	beam_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	beam_mat.albedo_color = Color(_current_rarity_color.r, _current_rarity_color.g, _current_rarity_color.b, 0.7)
-	beam_mat.emission_enabled = true
-	beam_mat.emission = _current_rarity_color
-	beam_mat.emission_energy_multiplier = _beam_base_emission
+	beam_mat.albedo_color = Color(_current_rarity_color.r * 1.25, _current_rarity_color.g * 1.25, _current_rarity_color.b * 1.25, 0.7)
 	beam_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	beam_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_beam.material_override = beam_mat
@@ -103,10 +101,7 @@ func _apply_rarity_visuals() -> void:
 		var ring_mat := StandardMaterial3D.new()
 		ring_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		ring_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-		ring_mat.albedo_color = Color(_current_rarity_color.r, _current_rarity_color.g, _current_rarity_color.b, 0.55)
-		ring_mat.emission_enabled = true
-		ring_mat.emission = _current_rarity_color
-		ring_mat.emission_energy_multiplier = 1.5
+		ring_mat.albedo_color = Color(_current_rarity_color.r * 1.2, _current_rarity_color.g * 1.2, _current_rarity_color.b * 1.2, 0.6)
 		ring_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		ring_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 		_ground_ring.material_override = ring_mat
