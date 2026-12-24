@@ -54,10 +54,12 @@ var _active_slot: int = 0
 var _fire_cd_timer: float = 0.0
 var _reload_timer: float = -1.0  # -1 = not reloading
 var _shot_rng := RandomNumberGenerator.new()
+var _spawn_invuln_timer: float = 3.0
 
 
 func _ready() -> void:
 	add_to_group("player")
+	_spawn_invuln_timer = 3.0
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	if health_component:
 		health_component.health_changed.connect(_on_vitals_changed)
@@ -356,6 +358,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	_spawn_invuln_timer = maxf(0.0, _spawn_invuln_timer - delta)
 	_dash_cd_timer = maxf(0.0, _dash_cd_timer - delta)
 	_grapple_cd_timer = maxf(0.0, _grapple_cd_timer - delta)
 	_ordnance_cd_timer = maxf(0.0, _ordnance_cd_timer - delta)
@@ -496,7 +499,13 @@ func pickup_weapon(weapon: WeaponData) -> void:
 		weapon_controller.add_weapon(weapon)
 
 
+func reset_spawn_invulnerability(duration: float = 3.0) -> void:
+	_spawn_invuln_timer = maxf(_spawn_invuln_timer, duration)
+
+
 func receive_damage(amount: float, element: WeaponData.Element = WeaponData.Element.KINETIC) -> void:
+	if _spawn_invuln_timer > 0.0:
+		return
 	if health_component:
 		# The player's $HealthComponent is the legacy scripts/health_component.gd
 		# (4-arg apply_damage, WeaponData.Element enum); RADIATION has no legacy

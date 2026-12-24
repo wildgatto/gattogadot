@@ -40,6 +40,8 @@ var federal_core_unlocked: bool = false
 var overmind_defeated: bool = false
 var chaos_tier: int = 0
 var max_chaos_tier_unlocked: int = 0
+var pending_start_mode: String = "normal" # "normal" | "tutorial" | "state_select"
+var pending_starting_hub_id: String = ""
 
 
 func _ready() -> void:

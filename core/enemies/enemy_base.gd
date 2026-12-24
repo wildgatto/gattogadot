@@ -38,6 +38,7 @@ var health: CoreHealthComponent = null
 var _target: Node3D = null
 var _attack_timer: float = 0.0
 var _flash_timer: float = 0.0
+var _spawn_aggro_delay: float = 3.0
 var _dead: bool = false
 var _shocked: bool = false
 
@@ -128,6 +129,14 @@ func _physics_process(delta: float) -> void:
 
 	if not is_on_floor():
 		velocity += get_gravity() * delta
+
+	if _spawn_aggro_delay > 0.0:
+		_spawn_aggro_delay = maxf(0.0, _spawn_aggro_delay - delta)
+		move_and_slide()
+		return
+	if get_tree().has_group("tutorial_aggro_paused"):
+		move_and_slide()
+		return
 
 	if _target == null or not is_instance_valid(_target) or (faction == "ALLY" and _target.get("faction") != "HOSTILE"):
 		_target = _acquire_target()

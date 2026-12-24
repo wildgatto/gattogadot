@@ -145,17 +145,17 @@ func _build_intro_overlay() -> void:
 	center.add_child(vbox)
 
 	var heading := Label.new()
-	heading.text = "TRANSMISSION // OVERRIDE INITIATED"
+	heading.text = "DEPLOYMENT BRIEFING // 50-STATE REBELLION"
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	heading.add_theme_font_size_override("font_size", 26)
+	heading.add_theme_font_size_override("font_size", 28)
 	heading.add_theme_color_override("font_color", Color(0.24, 0.90, 1.0))
 	vbox.add_child(heading)
 
 	var body := Label.new()
 	body.text = (
-		"Mega-corporations locked all fifty sectors behind compliance firewalls.\n" +
-		"You woke up off-grid with a plasma carbine, a rogue conscience, and full override access.\n" +
-		"Breach the plaza. Neutralize corporate enforcers. Take the network back."
+		"All 50 US states are locked under the control of OmniSynergy Dynamics, VektorCore, NullForge,\n" +
+		"and the Evil AI Harvesters. You woke up off-grid with a plasma carbine, rogue override access,\n" +
+		"and a mission to liberate every state—one sector at a time."
 	)
 	body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -163,12 +163,31 @@ func _build_intro_overlay() -> void:
 	body.add_theme_color_override("font_color", Color(0.90, 0.94, 0.98))
 	vbox.add_child(body)
 
+	var btn_row := VBoxContainer.new()
+	btn_row.add_theme_constant_override("separation", 12)
+	btn_row.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	vbox.add_child(btn_row)
+
+	var tut_btn := Button.new()
+	tut_btn.text = "Start Boot Camp Tutorial  (Recommended)"
+	tut_btn.custom_minimum_size = Vector2(360, 50)
+	tut_btn.add_theme_font_size_override("font_size", 18)
+	tut_btn.pressed.connect(_start_tutorial)
+	btn_row.add_child(tut_btn)
+
 	var skip_btn := Button.new()
-	skip_btn.text = "[SPACE / CLICK] Skip & Deploy"
-	skip_btn.custom_minimum_size = Vector2(280, 48)
-	skip_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	skip_btn.pressed.connect(_deploy_to_world)
-	vbox.add_child(skip_btn)
+	skip_btn.text = "Skip Tutorial — Choose Starting State"
+	skip_btn.custom_minimum_size = Vector2(360, 46)
+	skip_btn.add_theme_font_size_override("font_size", 16)
+	skip_btn.pressed.connect(_skip_to_state_selector)
+	btn_row.add_child(skip_btn)
+
+	var back_btn := Button.new()
+	back_btn.text = "Back to Menu"
+	back_btn.custom_minimum_size = Vector2(200, 36)
+	back_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	back_btn.pressed.connect(_close_intro_overlay)
+	btn_row.add_child(back_btn)
 
 
 func _on_new_game() -> void:
@@ -179,9 +198,32 @@ func _on_new_game() -> void:
 		AudioManager.play_vo_campaign_intro()
 
 
+func _close_intro_overlay() -> void:
+	_intro_active = false
+	if _intro_overlay:
+		_intro_overlay.visible = false
+
+
+func _start_tutorial() -> void:
+	if SaveManager != null:
+		SaveManager.pending_start_mode = "tutorial"
+		SaveManager.pending_starting_hub_id = "nyc_spire"
+	_deploy_to_world()
+
+
+func _skip_to_state_selector() -> void:
+	if SaveManager != null:
+		SaveManager.pending_start_mode = "state_select"
+		SaveManager.pending_starting_hub_id = ""
+	_deploy_to_world()
+
+
 func _on_continue() -> void:
-	if SaveManager != null and SaveManager.has_method("load_profile"):
-		SaveManager.load_profile()
+	if SaveManager != null:
+		SaveManager.pending_start_mode = "normal"
+		SaveManager.pending_starting_hub_id = ""
+		if SaveManager.has_method("load_profile"):
+			SaveManager.load_profile()
 	_deploy_to_world()
 
 
@@ -195,7 +237,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		var ke := event as InputEventKey
-		if ke.keycode == KEY_SPACE or ke.keycode == KEY_ENTER or ke.keycode == KEY_ESCAPE:
-			_deploy_to_world()
+		if ke.keycode == KEY_ESCAPE:
+			_close_intro_overlay()
+			if get_viewport():
+				get_viewport().set_input_as_handled()
+		elif ke.keycode == KEY_SPACE or ke.keycode == KEY_ENTER:
+			_start_tutorial()
 			if get_viewport():
 				get_viewport().set_input_as_handled()

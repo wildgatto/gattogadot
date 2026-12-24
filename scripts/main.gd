@@ -11,6 +11,7 @@ const WorkbenchUIScene: PackedScene = preload("res://core/ui/workbench_ui.tscn")
 const WeaponWorkbenchScript = preload("res://core/combat/weapon_workbench.gd")
 const DialogueUIScene: PackedScene = preload("res://core/ui/dialogue_ui.tscn")
 const PauseMenuScript = preload("res://core/ui/pause_menu.gd")
+const TutorialHUDScript = preload("res://core/ui/tutorial_hud.gd")
 const MissionManagerScript = preload("res://core/missions/mission_manager.gd")
 const GovernorNPCScene: PackedScene = preload("res://core/npcs/governor_npc.tscn")
 const StateMapBuilderScript = preload("res://core/world/state_map_builder.gd")
@@ -42,6 +43,8 @@ var workbench_ui: CanvasLayer = null
 var mission_manager: MissionManager = null
 var dialogue_ui: DialogueUI = null
 var pause_menu: CanvasLayer = null
+var tutorial_hud: CanvasLayer = null
+var _tutorial_aggro_pause_node: Node = null
 var _active_governor: GovernorNPC = null
 var _active_zones: Dictionary = {}
 var _active_hub_id: String = "nyc_spire"
@@ -122,9 +125,17 @@ func _ready() -> void:
 	pause_menu.name = "PauseMenu"
 	add_child(pause_menu)
 
+	tutorial_hud = TutorialHUDScript.new()
+	tutorial_hud.name = "TutorialHUD"
+	add_child(tutorial_hud)
+	tutorial_hud.connect("skip_to_state_selector_requested", _open_starting_state_selector)
+	tutorial_hud.connect("tutorial_step_completed", _on_tutorial_step_completed)
+	tutorial_hud.connect("tutorial_completed", _open_starting_state_selector)
+
 	AssetResolver.print_model_diagnostics()
 	_load_neon_megacity_plaza()
 	_sync_hud_from_player()
+	_apply_pending_start_mode()
 
 
 func _process(delta: float) -> void:
@@ -230,6 +241,8 @@ func _toggle_world_map() -> void:
 	var will_open := not _is_world_map_open()
 	_close_overlay_set()
 	if will_open:
+		if tutorial_hud != null and tutorial_hud.has_method("mark_map_opened"):
+			tutorial_hud.call("mark_map_opened")
 		if world_map_ui.has_method("set_open"):
 			world_map_ui.call("set_open", true)
 		else:
@@ -237,6 +250,56 @@ func _toggle_world_map() -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	else:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _apply_pending_start_mode() -> void:
+	if player != null and player.has_method("reset_spawn_invulnerability"):
+		player.call("reset_spawn_invulnerability", 3.0)
+	if SaveManager == null:
+		return
+	var mode: String = str(SaveManager.pending_start_mode)
+	SaveManager.pending_start_mode = "normal"
+	SaveManager.pending_starting_hub_id = ""
+	if mode == "state_select":
+		_open_starting_state_selector()
+	elif mode == "tutorial":
+		_start_boot_camp_tutorial()
+
+
+func _start_boot_camp_tutorial() -> void:
+	if _tutorial_aggro_pause_node == null:
+		_tutorial_aggro_pause_node = Node.new()
+		_tutorial_aggro_pause_node.name = "TutorialAggroPause"
+		_tutorial_aggro_pause_node.add_to_group("tutorial_aggro_paused")
+		add_child(_tutorial_aggro_pause_node)
+	if tutorial_hud != null and tutorial_hud.has_method("start_tutorial"):
+		tutorial_hud.call("start_tutorial")
+
+
+func _release_tutorial_aggro_pause() -> void:
+	if _tutorial_aggro_pause_node != null:
+		_tutorial_aggro_pause_node.queue_free()
+		_tutorial_aggro_pause_node = null
+
+
+func _on_tutorial_step_completed(step_index: int) -> void:
+	if step_index >= 0:
+		_release_tutorial_aggro_pause()
+
+
+func _open_starting_state_selector() -> void:
+	_release_tutorial_aggro_pause()
+	if tutorial_hud != null and tutorial_hud.has_method("stop_tutorial"):
+		tutorial_hud.call("stop_tutorial")
+	_close_overlay_set()
+	if world_map_ui != null:
+		if world_map_ui.has_method("set_starting_state_mode"):
+			world_map_ui.call("set_starting_state_mode", true)
+		if world_map_ui.has_method("set_open"):
+			world_map_ui.call("set_open", true)
+		else:
+			world_map_ui.visible = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
 func _toggle_workbench() -> void:
@@ -254,6 +317,11 @@ func _toggle_workbench() -> void:
 
 
 func _on_fast_travel_requested(hub_id: String) -> void:
+	_release_tutorial_aggro_pause()
+	if tutorial_hud != null and tutorial_hud.has_method("stop_tutorial"):
+		tutorial_hud.call("stop_tutorial")
+	if player != null and player.has_method("reset_spawn_invulnerability"):
+		player.call("reset_spawn_invulnerability", 3.0)
 	if hub_id == "nyc_spire":
 		_active_hub_id = "nyc_spire"
 		_active_region_banner = "BREACH PLAZA // INTERCEPT CONVOY"

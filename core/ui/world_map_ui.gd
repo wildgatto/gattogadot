@@ -12,9 +12,12 @@ signal federal_core_selected()
 signal chaos_tier_selected(tier: int)
 
 const GOVERNORS_PATH: String = "res://packs/base_campaign/data/governors.json"
+const STATE_GEOGRAPHY_PATH: String = "res://packs/base_campaign/data/state_geography.json"
+const RECOMMENDED_STARTER_HUB: String = "nyc_spire"
 const REGION_FILTERS: Array[String] = ["ALL", "NE", "SE", "MW", "SW", "W", "AK/HI"]
 
 var is_open: bool = false
+var starting_state_mode: bool = false
 var handle_hotkey_internally: bool = true
 var selected_hub_id: String = "nyc_spire"
 var player_us_pos: Vector2 = Vector2.ZERO
@@ -27,16 +30,19 @@ var _map_rect: TextureRect = null
 var _highway_layer: Control = null
 var _hub_buttons: Dictionary = {} # hub_id -> Button
 var _sidebar_list: VBoxContainer = null
+var _header_label: Label = null
 var _liberated_label: Label = null
 var _detail_title: Label = null
 var _detail_meta: Label = null
 var _travel_btn: Button = null
+var _quick_start_btn: Button = null
 var _federal_core_btn: Button = null
 var _chaos_box: HBoxContainer = null
 var _endgame_manager: Node = null
 var _sector_generator: Node = null
 var _player_node: Node3D = null
 var _governors_by_hub: Dictionary = {}
+var _landmarks_by_hub: Dictionary = {}
 
 
 func _ready() -> void:
@@ -44,10 +50,56 @@ func _ready() -> void:
 	visible = is_open
 	player_us_pos = USWorldMap.get_hub_world_pos("nyc_spire")
 	_load_governor_names()
+	_load_state_landmarks()
 	_build_ui()
 	_refresh_hub_badges()
 	_rebuild_sidebar_list()
 	select_hub("nyc_spire")
+
+
+func _load_state_landmarks() -> void:
+	_landmarks_by_hub.clear()
+	if not FileAccess.file_exists(STATE_GEOGRAPHY_PATH):
+		return
+	var f := FileAccess.open(STATE_GEOGRAPHY_PATH, FileAccess.READ)
+	if f == null:
+		return
+	var parsed: Variant = JSON.parse_string(f.get_as_text())
+	if parsed is Dictionary:
+		var states_v: Variant = (parsed as Dictionary).get("states", {})
+		var entries: Array = []
+		if states_v is Dictionary:
+			entries = (states_v as Dictionary).values()
+		elif states_v is Array:
+			entries = states_v as Array
+		for s in entries:
+			if s is Dictionary:
+				var sd: Dictionary = s
+				var hid := str(sd.get("hub_id", ""))
+				if hid.is_empty():
+					continue
+				var names: Array[String] = []
+				var lm_list: Variant = sd.get("landmarks", [])
+				if lm_list is Array:
+					for lm in (lm_list as Array):
+						if lm is Dictionary:
+							var n := str((lm as Dictionary).get("landmark_name", ""))
+							if not n.is_empty():
+								names.append(n)
+				_landmarks_by_hub[hid] = names
+
+
+func set_starting_state_mode(enabled: bool) -> void:
+	starting_state_mode = enabled
+	if _header_label != null:
+		_header_label.text = (
+			"CHOOSE YOUR STARTING STATE  —  50-STATE LIBERATION MAP"
+			if starting_state_mode
+			else "UNITED STATES TACTICAL NETWORK  [N TO CLOSE]"
+		)
+	if _quick_start_btn != null:
+		_quick_start_btn.visible = starting_state_mode
+	_refresh_detail_card()
 
 
 func _load_governor_names() -> void:
@@ -292,12 +344,12 @@ func _build_ui() -> void:
 	_panel.add_theme_stylebox_override("panel", style)
 	add_child(_panel)
 
-	var header := Label.new()
-	header.text = "UNITED STATES TACTICAL NETWORK  [N TO CLOSE]"
-	header.position = Vector2(20.0, 12.0)
-	header.add_theme_color_override("font_color", Color(0.25, 0.92, 1.0))
-	header.add_theme_font_size_override("font_size", 18)
-	_panel.add_child(header)
+	_header_label = Label.new()
+	_header_label.text = "UNITED STATES TACTICAL NETWORK  [N TO CLOSE]"
+	_header_label.position = Vector2(20.0, 12.0)
+	_header_label.add_theme_color_override("font_color", Color(0.25, 0.92, 1.0))
+	_header_label.add_theme_font_size_override("font_size", 18)
+	_panel.add_child(_header_label)
 
 	_liberated_label = Label.new()
 	_liberated_label.text = "STATES LIBERATED: 0 / 50"
@@ -374,23 +426,31 @@ func _build_ui() -> void:
 	card.add_child(_detail_title)
 
 	_detail_meta = Label.new()
-	_detail_meta.position = Vector2(14.0, 42.0)
-	_detail_meta.size = Vector2(332.0, 122.0)
+	_detail_meta.position = Vector2(14.0, 38.0)
+	_detail_meta.size = Vector2(332.0, 128.0)
 	_detail_meta.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_detail_meta.add_theme_color_override("font_color", Color(0.75, 0.90, 0.98))
-	_detail_meta.add_theme_font_size_override("font_size", 13)
+	_detail_meta.add_theme_font_size_override("font_size", 12)
 	card.add_child(_detail_meta)
 
 	_travel_btn = Button.new()
 	_travel_btn.text = "FAST TRAVEL"
 	_travel_btn.position = Vector2(14.0, 170.0)
 	_travel_btn.size = Vector2(332.0, 38.0)
-	_travel_btn.pressed.connect(func() -> void: fast_travel_to(selected_hub_id))
+	_travel_btn.pressed.connect(func() -> void: _on_deploy_or_travel_pressed(selected_hub_id))
 	card.add_child(_travel_btn)
+
+	_quick_start_btn = Button.new()
+	_quick_start_btn.text = "Quick Start (Recommended: NY)"
+	_quick_start_btn.position = Vector2(816.0, 274.0)
+	_quick_start_btn.size = Vector2(360.0, 30.0)
+	_quick_start_btn.visible = starting_state_mode
+	_quick_start_btn.pressed.connect(func() -> void: _on_deploy_or_travel_pressed(RECOMMENDED_STARTER_HUB))
+	_panel.add_child(_quick_start_btn)
 
 	# Region filter bar
 	var filter_bar := HBoxContainer.new()
-	filter_bar.position = Vector2(816.0, 276.0)
+	filter_bar.position = Vector2(816.0, 310.0)
 	filter_bar.size = Vector2(360.0, 28.0)
 	_panel.add_child(filter_bar)
 	for rc in REGION_FILTERS:
@@ -404,8 +464,8 @@ func _build_ui() -> void:
 
 	# Scrollable 50-state directory
 	var scroll := ScrollContainer.new()
-	scroll.position = Vector2(816.0, 308.0)
-	scroll.size = Vector2(360.0, 160.0)
+	scroll.position = Vector2(816.0, 342.0)
+	scroll.size = Vector2(360.0, 126.0)
 	_panel.add_child(scroll)
 
 	_sidebar_list = VBoxContainer.new()
@@ -458,6 +518,28 @@ func _on_draw_highways() -> void:
 		_highway_layer.draw_arc(pm, 9.0, 0.0, TAU, 24, Color(1.0, 0.92, 0.25, 0.8), 1.8)
 
 
+func _on_deploy_or_travel_pressed(hub_id: String) -> void:
+	if starting_state_mode:
+		set_starting_state_mode(false)
+		if SaveManager != null and SaveManager.has_method("discover_hub"):
+			SaveManager.call("discover_hub", hub_id)
+		if SaveManager != null and SaveManager.has_method("save_profile"):
+			SaveManager.call("save_profile", "user://savegame.json")
+	fast_travel_to(hub_id)
+
+
+func _recommended_tier_label(region: String) -> String:
+	match region:
+		"NE", "SE":
+			return "Tier I (Starter)"
+		"MW":
+			return "Tier II (Moderate)"
+		"SW", "W":
+			return "Tier III (Veteran)"
+		_:
+			return "Tier IV (Frontier)"
+
+
 func _refresh_detail_card() -> void:
 	if _detail_title == null or _detail_meta == null:
 		return
@@ -465,24 +547,30 @@ func _refresh_detail_card() -> void:
 	if h.is_empty():
 		return
 	var hid := str(h.get("id", selected_hub_id))
+	var state_code := str(h.get("state_code", ""))
+	var state_name := str(h.get("name", hid))
 	var gov: Dictionary = _governors_by_hub.get(hid, {})
 	var gov_name := str(gov.get("name", "Governor"))
 	var hp: Vector2 = h.get("world_pos", Vector2.ZERO)
 	var dist_km := player_us_pos.distance_to(hp) * 0.25
 	var biome_id := str(h.get("biome", "corp_wasteland"))
+	var region := str(h.get("filter_region", ""))
 	var is_lib := _get_liberated_hubs().has(hid)
-	var sc_prefix := "side_%s_" % str(h.get("state_code", "")).to_lower()
+	var sc_prefix := "side_%s_" % state_code.to_lower()
 	var saved_lm := 0
 	if SaveManager != null and SaveManager.get("completed_side_mission_ids") is Array:
 		for mid in (SaveManager.get("completed_side_mission_ids") as Array):
 			if str(mid).begins_with(sc_prefix):
 				saved_lm += 1
-	_detail_title.text = "%s — %s" % [str(h.get("state_code", "")), str(h.get("name", hid)).to_upper()]
+	var lm_names: Array = _landmarks_by_hub.get(hid, [])
+	var lm_line := ", ".join(lm_names.slice(0, 3)) if not lm_names.is_empty() else "3 Sector Landmarks"
+	_detail_title.text = "%s — %s" % [state_code, state_name.to_upper()]
 	_detail_meta.text = (
-		"GOVERNOR: %s\n" % gov_name +
-		"STATUS: %s  |  Landmarks Saved: %d/3\n" % [("LIBERATED ✓" if is_lib else "CONTESTED"), saved_lm] +
-		"REGION: %s\n" % str(h.get("region", "")) +
-		"BIOME: %s\n" % USWorldMap.get_biome_label(biome_id) +
+		"BIOME: %s  |  %s\n" % [USWorldMap.get_biome_label(biome_id), _recommended_tier_label(region)] +
 		"CORP: %s\n" % str(h.get("corp", "")) +
-		"DISTANCE: %.1f km" % dist_km
+		"GOVERNOR: %s\n" % gov_name +
+		"LANDMARKS: %s\n" % lm_line +
+		"STATUS: %s  |  Saved: %d/3  |  %.1f km" % [("LIBERATED ✓" if is_lib else "CONTESTED"), saved_lm, dist_km]
 	)
+	if _travel_btn != null:
+		_travel_btn.text = ("DEPLOY TO %s" % state_name.to_upper()) if starting_state_mode else "FAST TRAVEL"
