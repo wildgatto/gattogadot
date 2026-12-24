@@ -1,4 +1,8 @@
 # Recent Git Commits
+- 2026-12-24 | 7b0954e | content packs
+- 2026-12-24 | 2ca8158 | fix(m6): HUD anchor clipping, textured asphalt/windows, sunset bloom, holo chart & loot beams
+- 2026-12-24 | 46409a4 | feat(m6): Phase 6B - replace live main.tscn with sunset megacity plaza, CombatHUD & auto-equipped loadout
+- 2026-12-24 | 0e93811 | feat(m6): Phase 6A - full AssetResolver wiring, auto-cel-shading & glb animation binder
 - 2026-12-24 | 3a6178c | updates
 - 2026-12-24 | 820a78d | chore: merge Milestone 5 visuals & HUD (220/220 QA green)
 - 2026-12-24 | ce69668 | feat(m5): Phase 5C - modular weapon workbench, endless escalation mode & campaign schema sync
@@ -10,7 +14,3 @@
 - 2026-12-24 | 4ee09b1 | feat(m4): Phase 4C - ARCHON-9 adaptive mirror boss & boardroom_mirror campaign
 - 2026-12-24 | 6ae9414 | feat(m4): Phase 4B - hover-bike convoy interception & hostile_supply_chain campaign
 - 2026-12-24 | 465d289 | feat(m4): Phase 4A - drone subversion mechanic & friendly_fire_protocol campaign
-- 2026-12-24 | 81d4ac5 | chore: merge Milestone 2 & 3 (108/108 QA green)
-- 2026-12-24 | e13abc8 | feat(m3): hostile_merger & thermal_runaway campaigns + 108/108 QA suite
-- 2026-12-24 | 642c293 | feat(m3): Mission Engine v2, uplink hold zones, branching choices, and BountyGenerator
-- 2026-12-24 | 96ae81f | docs(marathon): T20 - close out Milestone 2 (T01-T20 complete)
