@@ -42,6 +42,7 @@ var _dead: bool = false
 var _shocked: bool = false
 
 var _body_mesh: MeshInstance3D = null
+var _visual_root: Node3D = null
 var _flash_mat: StandardMaterial3D = null
 var _ally_mat: StandardMaterial3D = null
 
@@ -62,22 +63,37 @@ func _ready() -> void:
 	_build_health()
 
 
+func _get_model_folder() -> String:
+	if enemy_id.contains("enforcer"):
+		return AssetResolver.DIR_CORP_ENFORCER
+	return AssetResolver.DIR_CORP_DRONE
+
+
+func _build_fallback_visual() -> Node3D:
+	if enemy_id.contains("enforcer"):
+		return StylizedMeshFactory.build_corp_enforcer()
+	return StylizedMeshFactory.build_corp_drone(faction == "ALLY")
+
+
 func _build_body() -> void:
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = body_color
-	mat.metallic = 0.4
-	mat.roughness = 0.5
+	var accent := StylizedMeshFactory.SUBVERTED_CYAN if faction == "ALLY" else body_color
+	_visual_root = AssetResolver.instantiate_first_or_fallback(
+		_get_model_folder(),
+		_build_fallback_visual,
+		body_height,
+		accent,
+		true
+	)
+	_visual_root.name = "VisualRoot"
+	if enemy_id.contains("enforcer"):
+		_visual_root.rotation.y += PI
+	add_child(_visual_root)
 
-	var capsule := CapsuleMesh.new()
-	capsule.radius = body_radius
-	capsule.height = body_height
-	capsule.material = mat
-
-	_body_mesh = MeshInstance3D.new()
-	_body_mesh.name = "BodyMesh"
-	_body_mesh.mesh = capsule
-	_body_mesh.position = Vector3(0.0, body_height * 0.5, 0.0)
-	add_child(_body_mesh)
+	# Keep a reference to the first MeshInstance3D for legacy hit-flash compatibility
+	for child in _visual_root.get_children():
+		if child is MeshInstance3D:
+			_body_mesh = child as MeshInstance3D
+			break
 
 	var col := CollisionShape3D.new()
 	col.name = "CollisionShape3D"

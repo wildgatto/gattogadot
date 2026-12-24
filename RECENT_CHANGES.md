@@ -1,16 +1,16 @@
 # Recent Git Commits
-- 2026-12-23 | 99bef01 | updated gitinore
-- 2026-12-23 | 44cb949 | updates
-- 2026-12-23 | dee7a44 | removed branding
-- 2026-12-23 | 8238b00 | local
-- 2026-12-24 | 74d8f70 | updates
-- 2026-12-24 | df07d16 | updates
-- 2026-12-24 | eb28c7b | Oasis scale
-- 2026-12-23 | dc944a6 | added looter shooter
-- 2026-12-01 | c86fab8 | refactor: migrate handoff workflow to skill structure
-- 2026-12-01 | 5f804c5 | refactor: add explicit Array[Vector3] typing to tree and fern anchor positions in woodland props
-- 2026-12-01 | 4bb43f9 | Auto-sync from Google Drive (2026-12-01T17:16:57-05:00)
-- 2026-12-01 | d9c8eab | Auto-sync from Google Drive (2026-12-01T16:31:50-05:00)
-- 2026-12-01 | b3046d9 | Auto-sync from Google Drive (2026-12-01T16:17:02-05:00)
-- 2026-12-01 | 7ca0fb5 | feat: add initial scenes, player, cat, and game assets
-- 2026-12-01 | 86eb490 | Auto-sync from Google Drive (2026-12-01T15:51:05-05:00)
+- 2026-12-24 | 7b0954e | content packs
+- 2026-12-24 | 2ca8158 | fix(m6): HUD anchor clipping, textured asphalt/windows, sunset bloom, holo chart & loot beams
+- 2026-12-24 | 46409a4 | feat(m6): Phase 6B - replace live main.tscn with sunset megacity plaza, CombatHUD & auto-equipped loadout
+- 2026-12-24 | 0e93811 | feat(m6): Phase 6A - full AssetResolver wiring, auto-cel-shading & glb animation binder
+- 2026-12-24 | 3a6178c | updates
+- 2026-12-24 | 820a78d | chore: merge Milestone 5 visuals & HUD (220/220 QA green)
+- 2026-12-24 | ce69668 | feat(m5): Phase 5C - modular weapon workbench, endless escalation mode & campaign schema sync
+- 2026-12-24 | 76e55a6 | feat(m5): Phase 5B - floating damage numbers, weapon feel, tactical minimap & polished HUD
+- 2026-12-24 | 2601a43 | feat(m5): Phase 5A - comic ink outline shader, cel-shading, loot beams & stylized silhouettes
+- 2026-12-24 | a3132e9 | chore: merge Milestone 4 missions & mechanics (151/151 QA green)
+- 2026-12-24 | 031575a | feat(m4): Phase 4E - alignment persistence, singularity_audit finale & updated modding schemas
+- 2026-12-24 | fb6341a | feat(m4): Phase 4D - synchronized relay chain hack & quarterly_earnings_sabotage campaign
+- 2026-12-24 | 4ee09b1 | feat(m4): Phase 4C - ARCHON-9 adaptive mirror boss & boardroom_mirror campaign
+- 2026-12-24 | 6ae9414 | feat(m4): Phase 4B - hover-bike convoy interception & hostile_supply_chain campaign
+- 2026-12-24 | 465d289 | feat(m4): Phase 4A - drone subversion mechanic & friendly_fire_protocol campaign

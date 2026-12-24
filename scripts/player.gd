@@ -25,7 +25,7 @@ signal player_stats_changed(hp: float, max_hp: float, shield: float, max_shield:
 @onready var camera: Camera3D = $Head/Camera3D
 @onready var interact_ray: RayCast3D = $Head/Camera3D/InteractRay
 
-const OUTLINE_SHADER: Shader = preload("res://core/shaders/ink_outline.gdshader")
+const OUTLINE_SHADER: Shader = preload("res://core/visuals/ink_outline.gdshader")
 const WEAPON_VM_SCRIPT: Script = preload("res://core/combat/weapon_viewmodel.gd")
 const HOVER_BIKE_SCENE: PackedScene = preload("res://core/vehicles/hover_bike.tscn")
 const LOADOUT_SIZE := 4
@@ -99,14 +99,47 @@ func _setup_weapon_viewmodel() -> void:
 
 func _setup_loadout() -> void:
 	_shot_rng.randomize()
-	_loadout = ProceduralWeaponGenerator.generate_many(LOADOUT_SIZE)
+	var starter_elements: Array[int] = [
+		DamageTypes.Element.SHOCK,
+		DamageTypes.Element.INCENDIARY,
+		DamageTypes.Element.RADIATION,
+		DamageTypes.Element.CORROSIVE,
+	]
+	_loadout.clear()
 	_ammo_in_mag.clear()
-	for weapon in _loadout:
-		_ammo_in_mag.append(weapon.magazine_size)
+	for i in range(LOADOUT_SIZE):
+		var w := ProceduralWeaponGenerator.generate(_shot_rng)
+		if w == null:
+			w = ProceduralWeaponGenerator.generate()
+		w.element = starter_elements[i]
+		if w.magazine_size <= 0:
+			w.magazine_size = 24
+		_loadout.append(w)
+		_ammo_in_mag.append(w.magazine_size)
 	_active_slot = 0
 	_reload_timer = -1.0
 	_apply_active_weapon()
 	_emit_loadout()
+
+
+func get_loadout_snapshot() -> Array[Dictionary]:
+	var snap: Array[Dictionary] = []
+	for i in range(_loadout.size()):
+		var w := _loadout[i]
+		var elem_name := "KINETIC"
+		if w != null and w.element >= 0 and w.element < ProceduralWeaponData.ELEMENT_NAMES.size():
+			elem_name = ProceduralWeaponData.ELEMENT_NAMES[w.element]
+		snap.append({
+			"name": w.display_name if w != null else "EMPTY",
+			"element": elem_name,
+			"ammo": _ammo_in_mag[i] if i < _ammo_in_mag.size() else 0,
+			"reserve": (w.magazine_size * 4) if w != null else 0,
+		})
+	return snap
+
+
+func get_active_slot() -> int:
+	return _active_slot
 
 
 func _current_weapon() -> ProceduralWeaponData:

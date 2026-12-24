@@ -24,11 +24,22 @@ var slots: Array[Dictionary] = [
 	{"name": "EMPTY", "element": "KINETIC", "ammo": 0, "reserve": 0},
 ]
 
+const ELEMENT_SHORT: Dictionary = {
+	"KINETIC": "KIN",
+	"INCENDIARY": "FIRE",
+	"SHOCK": "SHOCK",
+	"CORROSIVE": "CORR",
+	"CRYO": "CRYO",
+	"RADIATION": "RAD",
+}
+
 var _shield_break_flash: float = 0.0
 var _last_shield: float = -1.0
 
 @onready var _hp_bar: ProgressBar = get_node_or_null("%HpBar") as ProgressBar
 @onready var _shield_bar: ProgressBar = get_node_or_null("%ShieldBar") as ProgressBar
+@onready var _hp_text: Label = get_node_or_null("%HpText") as Label
+@onready var _shield_text: Label = get_node_or_null("%ShieldText") as Label
 @onready var _ammo_label: Label = get_node_or_null("%AmmoLabel") as Label
 @onready var _mission_label: Label = get_node_or_null("%MissionLabel") as Label
 @onready var _stock_label: Label = get_node_or_null("%StockLabel") as Label
@@ -38,6 +49,40 @@ var _last_shield: float = -1.0
 	get_node_or_null("%Slot3") as Label,
 	get_node_or_null("%Slot4") as Label,
 ]
+
+
+func _ready() -> void:
+	_apply_hud_styles()
+
+
+func _make_panel_style(border_color: Color = Color(0.18, 0.85, 1.0, 0.65)) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.05, 0.08, 0.14, 0.72)
+	sb.border_color = border_color
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(4)
+	sb.set_content_margin_all(10)
+	return sb
+
+
+func _make_bar_style(fill_color: Color) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = fill_color
+	sb.set_corner_radius_all(2)
+	return sb
+
+
+func _apply_hud_styles() -> void:
+	for panel_name in ["MissionBackdrop", "VitalsBackdrop", "LoadoutBackdrop"]:
+		var p := get_node_or_null(panel_name) as PanelContainer
+		if p != null:
+			p.add_theme_stylebox_override("panel", _make_panel_style())
+	if _hp_bar != null:
+		_hp_bar.add_theme_stylebox_override("background", _make_bar_style(Color(0.06, 0.14, 0.08, 0.85)))
+		_hp_bar.add_theme_stylebox_override("fill", _make_bar_style(Color(0.18, 0.92, 0.42, 0.95)))
+	if _shield_bar != null:
+		_shield_bar.add_theme_stylebox_override("background", _make_bar_style(Color(0.05, 0.12, 0.18, 0.85)))
+		_shield_bar.add_theme_stylebox_override("fill", _make_bar_style(Color(0.16, 0.86, 1.0, 0.95)))
 
 
 func _process(delta: float) -> void:
@@ -54,9 +99,13 @@ func update_vitals(hp: float, max_hp: float, shield: float, max_shield: float) -
 	if _hp_bar:
 		_hp_bar.max_value = maxf(max_hp, 1.0)
 		_hp_bar.value = clampf(hp, 0.0, _hp_bar.max_value)
+	if _hp_text:
+		_hp_text.text = "HP  %d / %d" % [int(round(hp)), int(round(max_hp))]
 	if _shield_bar:
 		_shield_bar.max_value = maxf(max_shield, 1.0)
 		_shield_bar.value = clampf(shield, 0.0, _shield_bar.max_value)
+	if _shield_text:
+		_shield_text.text = "SHD  %d / %d" % [int(round(shield)), int(round(max_shield))]
 
 
 func sync_loadout(slot_list: Array, current_index: int) -> void:
@@ -95,10 +144,33 @@ func _refresh_slot_ui() -> void:
 			continue
 		var s: Dictionary = slots[i]
 		var elem := str(s.get("element", "KINETIC")).to_upper()
+		var short_name: String = str(ELEMENT_SHORT.get(elem, elem.left(4)))
 		var col: Color = ELEMENT_COLORS.get(elem, Color.WHITE)
-		var prefix := "▶ " if i == active_slot else "  "
-		lbl.text = "%s[%d] %s" % [prefix, i + 1, elem.left(4)]
-		lbl.modulate = col if i == active_slot else Color(col.r, col.g, col.b, 0.55)
+		lbl.text = "[%d] %s" % [i + 1, short_name]
+		var card := StyleBoxFlat.new()
+		card.bg_color = Color(0.08, 0.13, 0.22, 0.92) if i == active_slot else Color(0.04, 0.06, 0.11, 0.65)
+		card.border_color = col if i == active_slot else Color(col.r, col.g, col.b, 0.35)
+		card.set_border_width_all(2 if i == active_slot else 1)
+		card.set_corner_radius_all(3)
+		card.set_content_margin_all(5)
+		lbl.add_theme_stylebox_override("normal", card)
+		lbl.modulate = col if i == active_slot else Color(col.r, col.g, col.b, 0.68)
 	if _ammo_label:
 		var cur: Dictionary = slots[active_slot]
 		_ammo_label.text = "%d / %d" % [int(cur.get("ammo", 0)), int(cur.get("reserve", 0))]
+
+
+func set_prompt(_prompt_text: String) -> void:
+	pass
+
+
+func show_log(_message: String) -> void:
+	pass
+
+
+func set_mission(mission_title: String, objective_text: String) -> void:
+	update_mission_tracker("%s — %s" % [mission_title, objective_text])
+
+
+func get_minimap() -> TacticalMinimap:
+	return get_node_or_null("TacticalMinimap") as TacticalMinimap

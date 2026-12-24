@@ -80,6 +80,12 @@
 - Updated `docs/modding/schemas/campaign.schema.json` with all Milestone 3 & 4 objective types and fields.
 - Headless QA: 220 passed, 0 failed (all 8+ built-in campaigns validated).
 
+## Milestone 6 — Visual Parity Pass Matching Target Mockup
+- Disabled heavy SDFGI, SSAO, and volumetric fog in `scenes/main.tscn` and `scripts/main.gd` for Intel Iris Xe friendliness while keeping rich ACES orange-red sunset exposure (`tonemap_exposure = 0.72`, `background_energy_multiplier = 0.55`).
+- Updated `core/combat/weapon_viewmodel.gd` to prioritize `*AssaultRifle*`, `*Rifle*`, `*SciFi*` models and added glowing cyan shock coils on the foreground robotic arms and receiver.
+- Refined plaza asphalt reflectivity (`roughness = 0.28`, `metallic = 0.42`), enlarged `HoloStockBillboard` to `14.0 x 8.5` centered above the overpass, and positioned hero entities (`ReadyHoverBike`, `SubvertedCorpDrone` upper-right, 3 `CorpEnforcer` mechs, and gold/violet loot beams) to match the target mockup composition.
+- Headless QA: 239 passed, 0 failed; `--quit-after 5` exited cleanly.
+
 ## Milestone 7 — Phase 7A (US Continental Geography Model, Heightmap & 12 Megacorp Hubs)
 - Created `packs/base_campaign/world/us_hubs.json` defining 12 US Megacorp Hubs with real lat/lon, biomes, controlling corps (`OmniSynergy Dynamics`, `VektorCore`, `NullForge`), and interstate highway connections.
 - Generated deterministic 512×256 `core/world/data/us_elevation.png` and `core/world/data/us_biomes.png` representing the contiguous US coastline silhouette, Great Lakes basins, Appalachian/Rockies/Sierra topography, and 6 regional biomes.

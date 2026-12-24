@@ -36,11 +36,50 @@ var _reload_held: bool = false
 var _reload_dip: float = 0.0
 
 
+const PREFERRED_WEAPON_PATTERNS: Array[String] = [
+	"*AssaultRifle*",
+	"*Rifle*",
+	"*SciFi*",
+	"AR_*",
+	"Sniper_*",
+	"*SMG*",
+	"*Shotgun*",
+	"*Pistol*",
+]
+const EXCLUDED_PART_PATTERNS: Array[String] = [
+	"*Accessory*",
+	"*Barrel*",
+	"*Body*",
+	"*Grip*",
+	"*Magazine*",
+	"*Mag*",
+	"*Scope*",
+	"*Sight*",
+	"*Stock*",
+	"*Suppressor*",
+	"*Muzzle*",
+	"*Rail*",
+]
+const TARGET_WEAPON_LENGTH: float = 0.75
+
+
 func _ready() -> void:
 	position = _base_pos
-	_model_root = AssetResolver.instantiate_first_or_fallback(WEAPONS_DIR, _build_fallback_blaster)
+	var has_glb := not AssetResolver.list_preferred_models(WEAPONS_DIR, PREFERRED_WEAPON_PATTERNS, EXCLUDED_PART_PATTERNS).is_empty()
+	_model_root = AssetResolver.instantiate_preferred_or_fallback(
+		WEAPONS_DIR,
+		PREFERRED_WEAPON_PATTERNS,
+		_build_fallback_blaster,
+		-1.0,
+		element_color,
+		true,
+		EXCLUDED_PART_PATTERNS
+	)
+	_orient_and_scale_weapon(_model_root, TARGET_WEAPON_LENGTH)
 	add_child(_model_root)
 	_collect_emissive_mats(_model_root)
+	if not has_glb:
+		_build_robotic_arms()
 
 	_muzzle_light = OmniLight3D.new()
 	_muzzle_light.position = Vector3(0.0, 0.04, -0.45)
@@ -62,6 +101,89 @@ func _ready() -> void:
 	_tracer_mesh.position = Vector3(0.0, 0.03, -6.5)
 	_tracer_mesh.visible = false
 	add_child(_tracer_mesh)
+
+
+func _orient_and_scale_weapon(root: Node3D, target_length: float) -> void:
+	if root == null or target_length <= 0.0:
+		return
+	var has_bounds := false
+	var combined := AABB()
+	var stack: Array[Node] = [root]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		if cur is MeshInstance3D:
+			var mi := cur as MeshInstance3D
+			if mi.mesh != null:
+				var aabb := mi.mesh.get_aabb()
+				var moved := AABB(aabb.position + mi.position, aabb.size)
+				if not has_bounds:
+					combined = moved
+					has_bounds = true
+				else:
+					combined = combined.merge(moved)
+		for child in cur.get_children():
+			stack.append(child)
+	if not has_bounds:
+		return
+	var horizontal_len := maxf(combined.size.x, combined.size.z)
+	if horizontal_len <= 0.001:
+		return
+	if combined.size.x > combined.size.z:
+		root.rotation.y += PI * 0.5
+	root.rotation.y += PI
+	var factor := target_length / horizontal_len
+	root.scale = root.scale * factor
+
+
+func _build_robotic_arms() -> void:
+	var arm_mat := StylizedMeshFactory.make_cel_material(Color(0.22, 0.25, 0.30), Color.BLACK, 0.0, element_color, 0.4)
+	var joint_mat := StylizedMeshFactory.make_cel_material(element_color, element_color, 1.4, element_color, 0.5)
+	var right_arm := MeshInstance3D.new()
+	right_arm.name = "RightRoboticArm"
+	var r_mesh := BoxMesh.new()
+	r_mesh.size = Vector3(0.09, 0.09, 0.38)
+	right_arm.mesh = r_mesh
+	right_arm.material_override = arm_mat
+	right_arm.position = Vector3(0.06, -0.09, 0.20)
+	right_arm.rotation_degrees = Vector3(-8.0, 12.0, 0.0)
+	add_child(right_arm)
+
+	var left_arm := MeshInstance3D.new()
+	left_arm.name = "LeftRoboticArm"
+	var l_mesh := BoxMesh.new()
+	l_mesh.size = Vector3(0.08, 0.08, 0.34)
+	left_arm.mesh = l_mesh
+	left_arm.material_override = arm_mat
+	left_arm.position = Vector3(-0.14, -0.10, 0.04)
+	left_arm.rotation_degrees = Vector3(-6.0, -34.0, 0.0)
+	add_child(left_arm)
+
+	var wrist_ring := MeshInstance3D.new()
+	wrist_ring.name = "RightWristGlow"
+	var w_mesh := BoxMesh.new()
+	w_mesh.size = Vector3(0.098, 0.098, 0.03)
+	wrist_ring.mesh = w_mesh
+	wrist_ring.material_override = joint_mat
+	wrist_ring.position = Vector3(0.05, -0.08, 0.08)
+	add_child(wrist_ring)
+
+	var left_coil := MeshInstance3D.new()
+	left_coil.name = "LeftShockCoil"
+	var lc_mesh := BoxMesh.new()
+	lc_mesh.size = Vector3(0.09, 0.09, 0.028)
+	left_coil.mesh = lc_mesh
+	left_coil.material_override = joint_mat
+	left_coil.position = Vector3(-0.11, -0.09, -0.06)
+	add_child(left_coil)
+
+	var receiver_coil := MeshInstance3D.new()
+	receiver_coil.name = "ReceiverShockCoil"
+	var rc_mesh := BoxMesh.new()
+	rc_mesh.size = Vector3(0.11, 0.045, 0.16)
+	receiver_coil.mesh = rc_mesh
+	receiver_coil.material_override = joint_mat
+	receiver_coil.position = Vector3(-0.02, 0.03, -0.10)
+	add_child(receiver_coil)
 
 
 func _build_fallback_blaster() -> Node3D:

@@ -7,88 +7,140 @@
 script = ExtResource("1_hud")
 
 [node name="TacticalMinimap" type="Control" parent="."]
-offset_left = 18.0
-offset_top = 18.0
-offset_right = 166.0
-offset_bottom = 166.0
+offset_left = 20.0
+offset_top = 20.0
+offset_right = 168.0
+offset_bottom = 168.0
 script = ExtResource("2_map")
 
-[node name="MissionPanel" type="VBoxContainer" parent="."]
+[node name="MissionBackdrop" type="PanelContainer" parent="."]
 anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -280.0
-offset_top = 18.0
-offset_right = -18.0
-offset_bottom = 110.0
+offset_left = -336.0
+offset_top = 20.0
+offset_right = -24.0
+offset_bottom = 112.0
+grow_horizontal = 0
 
-[node name="MissionLabel" type="Label" parent="MissionPanel"]
+[node name="MissionPanel" type="VBoxContainer" parent="MissionBackdrop"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="MissionLabel" type="Label" parent="MissionBackdrop/MissionPanel"]
 unique_name_in_owner = true
+layout_mode = 2
 text = "OBJECTIVE: ACTIVE"
 horizontal_alignment = 2
 
-[node name="StockLabel" type="Label" parent="MissionPanel"]
+[node name="StockLabel" type="Label" parent="MissionBackdrop/MissionPanel"]
 unique_name_in_owner = true
 visible = false
-modulate = Color(1, 0.35, 0.35, 1)
-text = "OMNI  $100.00  ▼"
+layout_mode = 2
+modulate = Color(1, 0.32, 0.32, 1)
+text = "OMNI  $94.20  ▼"
 horizontal_alignment = 2
 
-[node name="VitalsPanel" type="VBoxContainer" parent="."]
+[node name="VitalsBackdrop" type="PanelContainer" parent="."]
 anchors_preset = 2
 anchor_top = 1.0
 anchor_bottom = 1.0
-offset_left = 18.0
-offset_top = -96.0
-offset_right = 278.0
-offset_bottom = -18.0
+offset_left = 20.0
+offset_top = -118.0
+offset_right = 310.0
+offset_bottom = -20.0
+grow_vertical = 0
 
-[node name="UnitTag" type="Label" parent="VitalsPanel"]
+[node name="VitalsPanel" type="VBoxContainer" parent="VitalsBackdrop"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="UnitTag" type="Label" parent="VitalsBackdrop/VitalsPanel"]
+layout_mode = 2
+modulate = Color(0.28, 0.92, 1, 1)
 text = "AI-UNIT // ROGUE"
 
-[node name="ShieldBar" type="ProgressBar" parent="VitalsPanel"]
+[node name="ShieldBar" type="ProgressBar" parent="VitalsBackdrop/VitalsPanel"]
 unique_name_in_owner = true
-max_value = 100.0
-value = 100.0
+custom_minimum_size = Vector2(250, 18)
+layout_mode = 2
+max_value = 450.0
+value = 412.0
 show_percentage = false
 
-[node name="HpBar" type="ProgressBar" parent="VitalsPanel"]
+[node name="ShieldText" type="Label" parent="VitalsBackdrop/VitalsPanel/ShieldBar"]
 unique_name_in_owner = true
-max_value = 100.0
-value = 100.0
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+text = "SHD  412 / 450"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="HpBar" type="ProgressBar" parent="VitalsBackdrop/VitalsPanel"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(250, 18)
+layout_mode = 2
+max_value = 200.0
+value = 168.0
 show_percentage = false
 
-[node name="LoadoutPanel" type="VBoxContainer" parent="."]
+[node name="HpText" type="Label" parent="VitalsBackdrop/VitalsPanel/HpBar"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+text = "HP   168 / 200"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="LoadoutBackdrop" type="PanelContainer" parent="."]
 anchors_preset = 3
 anchor_left = 1.0
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -260.0
-offset_top = -110.0
-offset_right = -18.0
-offset_bottom = -18.0
+offset_left = -384.0
+offset_top = -124.0
+offset_right = -24.0
+offset_bottom = -20.0
+grow_horizontal = 0
+grow_vertical = 0
 
-[node name="AmmoLabel" type="Label" parent="LoadoutPanel"]
+[node name="LoadoutPanel" type="VBoxContainer" parent="LoadoutBackdrop"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="AmmoLabel" type="Label" parent="LoadoutBackdrop/LoadoutPanel"]
 unique_name_in_owner = true
-text = "30 / 180"
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "30 / 120"
 horizontal_alignment = 2
 
-[node name="SlotsRow" type="HBoxContainer" parent="LoadoutPanel"]
+[node name="SlotsRow" type="HBoxContainer" parent="LoadoutBackdrop/LoadoutPanel"]
+layout_mode = 2
+theme_override_constants/separation = 6
 alignment = 2
 
-[node name="Slot1" type="Label" parent="LoadoutPanel/SlotsRow"]
+[node name="Slot1" type="Label" parent="LoadoutBackdrop/LoadoutPanel/SlotsRow"]
 unique_name_in_owner = true
-text = "▶ [1] KINE"
+layout_mode = 2
+text = "[1] SHOCK"
 
-[node name="Slot2" type="Label" parent="LoadoutPanel/SlotsRow"]
+[node name="Slot2" type="Label" parent="LoadoutBackdrop/LoadoutPanel/SlotsRow"]
 unique_name_in_owner = true
-text = "  [2] SHOC"
+layout_mode = 2
+text = "[2] FIRE"
 
-[node name="Slot3" type="Label" parent="LoadoutPanel/SlotsRow"]
+[node name="Slot3" type="Label" parent="LoadoutBackdrop/LoadoutPanel/SlotsRow"]
 unique_name_in_owner = true
-text = "  [3] INCE"
+text = "[3] RAD"
+layout_mode = 2
 
-[node name="Slot4" type="Label" parent="LoadoutPanel/SlotsRow"]
+[node name="Slot4" type="Label" parent="LoadoutBackdrop/LoadoutPanel/SlotsRow"]
 unique_name_in_owner = true
-text = "  [4] CORR"
+layout_mode = 2
+text = "[4] CORR"

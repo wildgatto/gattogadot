@@ -39,6 +39,14 @@ func _ready() -> void:
 	_adapt_timer = adapt_interval
 
 
+func _get_model_folder() -> String:
+	return AssetResolver.DIR_MIRROR_BOSS
+
+
+func _build_fallback_visual() -> Node3D:
+	return StylizedMeshFactory.build_mirror_boss(StylizedMeshFactory.ARCHON_MAGENTA)
+
+
 func _physics_process(delta: float) -> void:
 	super._physics_process(delta)
 	if _dead:
