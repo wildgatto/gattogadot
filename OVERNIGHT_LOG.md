@@ -27,3 +27,4 @@
 - **Task 16 (T16)**: Built `core/autoloads/audio_manager.gd` (`AudioStreamGenerator` pooled sci-fi synth SFX, headless-safe), registered `AudioManager` autoload in `project.godot`, and hooked `play_mission_complete()` into `CampaignRunner`.
 - **Task 17 (T17)**: Built `core/vfx/vfx_factory.gd` (`class_name VFXFactory`) providing auto-freed `GPUParticles3D` elemental hit bursts, explosions, dash speed bursts, and a glowing grapple tether beam.
 - **Task 18 (T18)**: Built `tests/run_all_tests.gd` (`SceneTree` headless QA suite) validating 9/9 JSONs, 500/500 rolled weapons, 18/18 elemental matrix multipliers, 30 sectors + 10 dungeons with `orphan delta = 0`, `SaveManager` round-trip, and `CampaignRunner` progression. Result: **94 passed, 0 failed, exit 0**.
+- **Task 19 (T19)**: Audited `core/` and `scripts/` with clean headless boot (`godot4 --headless --quit-after 5`) and `tests/run_all_tests.gd` (94/94 green, zero errors/warnings, clean signal disconnects verified).
