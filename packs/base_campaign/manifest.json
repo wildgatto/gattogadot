@@ -12,6 +12,22 @@
     {
       "id": "base:cryo_server_tundra",
       "resource_path": "res://packs/base_campaign/biomes/cryo_server_tundra.tres"
+    },
+    {
+      "id": "base:neon_megacity_ruins",
+      "resource_path": "res://packs/base_campaign/biomes/neon_megacity_ruins.tres"
+    },
+    {
+      "id": "base:toxic_server_swamp",
+      "resource_path": "res://packs/base_campaign/biomes/toxic_server_swamp.tres"
+    },
+    {
+      "id": "base:orbital_scrapyard",
+      "resource_path": "res://packs/base_campaign/biomes/orbital_scrapyard.tres"
+    },
+    {
+      "id": "base:volcanic_foundry",
+      "resource_path": "res://packs/base_campaign/biomes/volcanic_foundry.tres"
     }
   ],
   "maps": [
