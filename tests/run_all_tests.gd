@@ -51,6 +51,7 @@ func _run_all() -> void:
 	_test_phase7b_us_terrain_streaming()
 	_test_phase7c_world_map_and_fast_travel()
 	_test_phase7d_live_overlays_and_hotkeys()
+	_test_milestone8_governors_and_missions()
 
 
 func _collect_json_files(dir_path: String, out: Array[String]) -> void:
@@ -970,3 +971,72 @@ func _test_phase7d_live_overlays_and_hotkeys() -> void:
 	root.remove_child(inst)
 	inst.free()
 	print("[OK] Phase 7D: live main.tscn overlays (N/B/Esc), HoverBike (V), Weapon Cycle (Tab) & Fast Travel verified")
+
+
+func _test_milestone8_governors_and_missions() -> void:
+	var us_map := load("res://core/world/us_world_map.gd")
+	var mm_script := load("res://core/missions/mission_manager.gd")
+	var smb_script := load("res://core/world/state_map_builder.gd")
+	var sm_script := load("res://core/autoloads/save_manager.gd")
+	var gov_scene: PackedScene = load("res://core/npcs/governor_npc.tscn")
+
+	_assert(mm_script != null and smb_script != null and gov_scene != null, "Milestone 8 scripts/scenes should load")
+	if mm_script == null or smb_script == null or gov_scene == null:
+		return
+
+	var mm: Node = mm_script.new()
+	root.add_child(mm)
+	mm.call("load_data")
+
+	# 1. All 12 hubs have a valid Governor and Mission
+	var hubs: Array = us_map.get_all_hubs()
+	_assert(hubs.size() == 12, "Expected 12 US hubs for Milestone 8")
+	for h in hubs:
+		var hid := str(h.get("id", ""))
+		var g: Dictionary = mm.call("get_governor", hid)
+		var m: Dictionary = mm.call("get_mission", hid)
+		_assert(not g.is_empty() and str(g.get("name", "")).length() > 0, "Missing Governor for hub: %s" % hid)
+		_assert(not m.is_empty() and str(m.get("title", "")).length() > 0, "Missing Mission for hub: %s" % hid)
+
+	# 2. Fast travel / set-piece build for tampa_bay_node, denver_cryo_peak, seattle_geothermal_foundry
+	var test_parent := Node3D.new()
+	root.add_child(test_parent)
+	for hid in ["tampa_bay_node", "denver_cryo_peak", "seattle_geothermal_foundry"]:
+		var info: Dictionary = smb_script.call("build_hub_set_piece", test_parent, hid, 0.0)
+		var sp_root: Node3D = info.get("root", null)
+		_assert(sp_root != null, "StateMapBuilder should create set-piece root for %s" % hid)
+		_assert(sp_root.get_node_or_null("ArrivalPad") != null, "Set-piece for %s should have ArrivalPad" % hid)
+		var npc: Node3D = gov_scene.instantiate()
+		test_parent.add_child(npc)
+		npc.call("setup", mm.call("get_governor", hid))
+		_assert(npc.get_node_or_null("NameLabel") != null, "GovernorNPC for %s should have NameLabel" % hid)
+		_assert(npc.get_node_or_null("MissionMarker") != null, "GovernorNPC for %s should have MissionMarker" % hid)
+		npc.free()
+		sp_root.free()
+	root.remove_child(test_parent)
+	test_parent.free()
+
+	# 3. Accept mission, advance/complete, turn in, save & reload via SaveManager
+	var accepted: bool = bool(mm.call("accept_mission", "tampa_bay_node"))
+	_assert(accepted, "accept_mission('tampa_bay_node') should succeed")
+	_assert(str(mm.call("get_hub_mission_state", "tampa_bay_node")) == "in_progress", "State should be in_progress")
+	mm.call("advance_progress", 1)
+	_assert(not bool(mm.get("is_ready_to_turn_in")), "1/3 relays should not be ready to turn in")
+	mm.call("advance_progress", 2)
+	_assert(bool(mm.get("is_ready_to_turn_in")), "3/3 relays should be ready to turn in")
+	_assert(str(mm.call("get_hub_mission_state", "tampa_bay_node")) == "ready_to_turn_in", "State should be ready_to_turn_in")
+	var turned_in: bool = bool(mm.call("turn_in_mission", "tampa_bay_node"))
+	_assert(turned_in, "turn_in_mission('tampa_bay_node') should succeed")
+	_assert(bool(mm.call("is_hub_liberated", "tampa_bay_node")), "tampa_bay_node should be liberated after turn-in")
+
+	var sm: Node = sm_script.new()
+	sm.set("_mission_manager", mm)
+	var snap: Dictionary = sm.call("build_save_dict")
+	mm.set("completed_hubs", [])
+	sm.call("apply_save_dict", snap)
+	_assert(bool(mm.call("is_hub_liberated", "tampa_bay_node")), "SaveManager should restore liberated hub state")
+	sm.free()
+
+	root.remove_child(mm)
+	mm.free()
+	print("[OK] Milestone 8: 12 governors/missions, 3 state set-pieces, mission lifecycle & SaveManager persistence verified")

@@ -1,0 +1,149 @@
+{
+  "version": 1,
+  "missions": [
+    {
+      "id": "m_nyc_convoy",
+      "hub_id": "nyc_spire",
+      "state": "New York",
+      "title": "TOLL BOOTH TAKEDOWN",
+      "objective_type": "intercept_convoy",
+      "target_count": 1,
+      "corp": "OmniSynergy Dynamics",
+      "reward_xp": 350,
+      "reward_credits": 500,
+      "reward_rarity": 3
+    },
+    {
+      "id": "m_boston_relays",
+      "hub_id": "boston_relay",
+      "state": "Massachusetts",
+      "title": "HARBOR RELAY DUMP",
+      "objective_type": "destroy_relays",
+      "target_count": 3,
+      "corp": "OmniSynergy Dynamics",
+      "reward_xp": 300,
+      "reward_credits": 450,
+      "reward_rarity": 2
+    },
+    {
+      "id": "m_dc_outpost",
+      "hub_id": "dc_compliance_core",
+      "state": "District of Columbia",
+      "title": "ADJOURN THE SQUAD",
+      "objective_type": "clear_outpost",
+      "target_count": 4,
+      "corp": "OmniSynergy Dynamics",
+      "reward_xp": 320,
+      "reward_credits": 480,
+      "reward_rarity": 3
+    },
+    {
+      "id": "m_tampa_relays",
+      "hub_id": "tampa_bay_node",
+      "state": "Florida",
+      "title": "SABOTAGE BAY RELAYS",
+      "objective_type": "destroy_relays",
+      "target_count": 3,
+      "corp": "NullForge",
+      "reward_xp": 340,
+      "reward_credits": 520,
+      "reward_rarity": 3
+    },
+    {
+      "id": "m_miami_outpost",
+      "hub_id": "miami_bio_swamp",
+      "state": "Florida",
+      "title": "BOARDWALK CLEANUP",
+      "objective_type": "clear_outpost",
+      "target_count": 4,
+      "corp": "NullForge",
+      "reward_xp": 340,
+      "reward_credits": 520,
+      "reward_rarity": 3
+    },
+    {
+      "id": "m_chicago_convoy",
+      "hub_id": "chicago_cryo_hub",
+      "state": "Illinois",
+      "title": "LAKEFRONT INTERCEPT",
+      "objective_type": "intercept_convoy",
+      "target_count": 1,
+      "corp": "VektorCore",
+      "reward_xp": 360,
+      "reward_credits": 550,
+      "reward_rarity": 3
+    },
+    {
+      "id": "m_dallas_convoy",
+      "hub_id": "dallas_wasteland_depot",
+      "state": "Texas",
+      "title": "PIPELINE AMBUSH",
+      "objective_type": "intercept_convoy",
+      "target_count": 1,
+      "corp": "VektorCore",
+      "reward_xp": 380,
+      "reward_credits": 600,
+      "reward_rarity": 3
+    },
+    {
+      "id": "m_denver_boss",
+      "hub_id": "denver_cryo_peak",
+      "state": "Colorado",
+      "title": "ROCKY RIDGE SHOWDOWN",
+      "objective_type": "defeat_boss",
+      "target_count": 1,
+      "corp": "VektorCore",
+      "reward_xp": 450,
+      "reward_credits": 750,
+      "reward_rarity": 4
+    },
+    {
+      "id": "m_vegas_relays",
+      "hub_id": "vegas_orbital_scrapyard",
+      "state": "Nevada",
+      "title": "RIG THE SIGNAL",
+      "objective_type": "destroy_relays",
+      "target_count": 3,
+      "corp": "NullForge",
+      "reward_xp": 360,
+      "reward_credits": 580,
+      "reward_rarity": 3
+    },
+    {
+      "id": "m_phoenix_outpost",
+      "hub_id": "phoenix_sun_forge",
+      "state": "Arizona",
+      "title": "SOLAR MESA SWEEP",
+      "objective_type": "clear_outpost",
+      "target_count": 4,
+      "corp": "NullForge",
+      "reward_xp": 350,
+      "reward_credits": 540,
+      "reward_rarity": 3
+    },
+    {
+      "id": "m_seattle_outpost",
+      "hub_id": "seattle_geothermal_foundry",
+      "state": "Washington",
+      "title": "CLEAR THE SOUND",
+      "objective_type": "clear_outpost",
+      "target_count": 4,
+      "corp": "OmniSynergy Dynamics",
+      "reward_xp": 380,
+      "reward_credits": 600,
+      "reward_rarity": 3
+    },
+    {
+      "id": "m_la_boss",
+      "hub_id": "la_neon_basin",
+      "state": "California",
+      "title": "CLIFFSIDE FINALE",
+      "objective_type": "defeat_boss",
+      "target_count": 1,
+      "corp": "OmniSynergy Dynamics",
+      "reward_xp": 480,
+      "reward_credits": 800,
+      "reward_rarity": 4
+    }
+  ]
+}

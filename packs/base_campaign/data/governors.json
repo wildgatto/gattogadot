@@ -1,0 +1,245 @@
+{
+  "version": 1,
+  "governors": [
+    {
+      "hub_id": "nyc_spire",
+      "name": "Gov. Sal Vexler",
+      "title": "High Commissioner of Bridges, Tolls & Synergy",
+      "state": "New York",
+      "archetype": "pinstripe_bureaucrat",
+      "asset_id": "npcs/gov_ny",
+      "palette": {
+        "primary": "#1c2233",
+        "secondary": "#ff9e22",
+        "accent": "#00e5ff",
+        "hat": "fedora"
+      },
+      "prop": "chrome_coffee_cup",
+      "catchphrase": "Time is tolls, kid! And my espresso is billable!",
+      "greeting": "Welcome to Breach Plaza, citizen! OmniSynergy just raised the air-breathing surcharge by twelve percent, so walk fast and talk faster.",
+      "briefing": "Their armored convoy is rolling right across my overpriced overpass! Intercept it, rattle their boardroom metrics, and keep the bridge toll booth standing.",
+      "in_progress": "What are you waiting for, a municipal permit? Get out there and handle that convoy before rush hour hits!",
+      "completion": "Bada-bing! Quarterly earnings just fell off the Hudson pier. Here's your payout—consider your bridge toll waived for ten minutes!"
+    },
+    {
+      "hub_id": "boston_relay",
+      "name": "Gov. Marty O'Volt",
+      "title": "Harbor Warden & Colonial Cyber-Scribe",
+      "state": "Massachusetts",
+      "archetype": "tricorne_tinkerer",
+      "asset_id": "npcs/gov_ma",
+      "palette": {
+        "primary": "#1b365d",
+        "secondary": "#c89b3c",
+        "accent": "#33d6ff",
+        "hat": "tricorne"
+      },
+      "prop": "brass_megaphone",
+      "catchphrase": "No taxation without plasma calibration!",
+      "greeting": "Ahoy! Don't mind the harbor fog, that's just OmniSynergy dumping overclocked coolant into the bay again.",
+      "briefing": "They bolted three signal relays along our historic boardwalk to spy on the clam-bot union. Smash all three and toss their firmware in the harbor!",
+      "in_progress": "Still ticking, pal! Three relays down by the water—go send 'em a proper harbor welcome.",
+      "completion": "Wicked clean work! The harbor's buzzing with freedom again. Take this gear before the seagulls claim it."
+    },
+    {
+      "hub_id": "dc_compliance_core",
+      "name": "Gov. Evelyn Redtape",
+      "title": "Director of Infinite Subcommittees",
+      "state": "District of Columbia",
+      "archetype": "marble_senator",
+      "asset_id": "npcs/gov_dc",
+      "palette": {
+        "primary": "#e8eef5",
+        "secondary": "#8a1c3c",
+        "accent": "#ffd166",
+        "hat": "none"
+      },
+      "prop": "holo_gavel",
+      "catchphrase": "I have a motion to explode that motion!",
+      "greeting": "Order! Order! You are standing in a designated Monumental Compliance Zone. Please present Form 44-B, or just look impressively heavily armed.",
+      "briefing": "OmniSynergy deployed rogue enforcement squads right on the Capitol lawn. Clear out their outpost so my subcommittee can adjourn for lunch.",
+      "in_progress": "The floor is still contested! Clear the hostile enforcers and I'll stamp your heroic paperwork in triplicate.",
+      "completion": "Motion carried unanimously! The District thanks you with this completely off-the-books loot crate."
+    },
+    {
+      "hub_id": "tampa_bay_node",
+      "name": "Gov. Brad Sunburst",
+      "title": "Sovereign of Tax-Free Hover-Marinas",
+      "state": "Florida",
+      "archetype": "hawaiian_mogul",
+      "asset_id": "npcs/gov_fl",
+      "palette": {
+        "primary": "#ff55a3",
+        "secondary": "#00d4b8",
+        "accent": "#ffe033",
+        "hat": "sunglasses"
+      },
+      "prop": "cyber_pelican",
+      "catchphrase": "No state tax, no brakes, all Pelicans!",
+      "greeting": "Sup, legend! Grab a smoothie and check out my chrome causeway—zero zoning laws, hundred percent turbo vibes!",
+      "briefing": "NullForge stuck three ugly corporate relay towers right in my bay view. Blast 'em off the sandbar before the hover-yacht regatta starts!",
+      "in_progress": "Dude, those relays are still ruining my sunset selfie! Go pop 'em and my cyber-pelican will buy you a taco.",
+      "completion": "Yeeeah! Sunshine is officially back on the menu! Here's a shiny loot drop straight from the VIP marina vault."
+    },
+    {
+      "hub_id": "miami_bio_swamp",
+      "name": "Gov. Carmen Volt",
+      "title": "Vice Mayor of Neon Boardwalks & Bayou Tech",
+      "state": "Florida",
+      "archetype": "pastel_blazer",
+      "asset_id": "npcs/gov_fl_miami",
+      "palette": {
+        "primary": "#ff66cc",
+        "secondary": "#33f0ff",
+        "accent": "#fff066",
+        "hat": "visor"
+      },
+      "prop": "flamingo_drone",
+      "catchphrase": "Stay pastel, stay lethal!",
+      "greeting": "Bienvenidos to the wettest synth-wave boardwalk on the planet! Keep your boots dry—the swamp servers bite.",
+      "briefing": "NullForge's regional enforcer squad is squatting at the bayou relay dock. Clear 'em out so we can turn the neon boardwalk back up to eleven.",
+      "in_progress": "The bass drop is on hold until that NullForge outpost is cleared. Move it, superstar!",
+      "completion": "Qué belleza! Miami glows brighter thanks to you. Take this custom chrome reward—on the house."
+    },
+    {
+      "hub_id": "chicago_cryo_hub",
+      "name": "Gov. Lou Gale",
+      "title": "Grand Architect of the Wind-Chill Grid",
+      "state": "Illinois",
+      "archetype": "windy_overcoat",
+      "asset_id": "npcs/gov_il",
+      "palette": {
+        "primary": "#2f435a",
+        "secondary": "#ff6b35",
+        "accent": "#70d6ff",
+        "hat": "flatcap"
+      },
+      "prop": "deep_dish_shield",
+      "catchphrase": "That wind isn't cold, it's high-velocity character!",
+      "greeting": "Bundle up! Lakefront gusts are hitting fifty knots and VektorCore thinks they own the skyline. Spoiler: they don't.",
+      "briefing": "VektorCore's armored convoy is hauling stolen cryo-cores down the lakefront strip. Intercept it before it hits the tollway!",
+      "in_progress": "Convoy's still rolling down the lakeshore! Go give 'em a deep-dish sized surprise.",
+      "completion": "Now that's what I call a Windy City welcome! Take this gear and grab yourself a slice."
+    },
+    {
+      "hub_id": "dallas_wasteland_depot",
+      "name": "Gov. Tex Dynamo",
+      "title": "Sheriff of Mega-Rigs & BBQ Pipelines",
+      "state": "Texas",
+      "archetype": "cowboy_baron",
+      "asset_id": "npcs/gov_tx",
+      "palette": {
+        "primary": "#8b4513",
+        "secondary": "#d9a441",
+        "accent": "#ff7b29",
+        "hat": "cowboy"
+      },
+      "prop": "chrome_lasso",
+      "catchphrase": "Everything's bigger in the sector—especially the explosions!",
+      "greeting": "Howdy, partner! Welcome to the widest sky and loudest plasma rigs west of the Mississippi.",
+      "briefing": "VektorCore parked an armored convoy right through my prize energy corridor. Crack its hull wide open and send their execs packin'!",
+      "in_progress": "That convoy ain't gonna stop itself, partner! Saddle up and turn it into scrap metal.",
+      "completion": "Yee-haw! That boom echoed all the way to the panhandle! Here's a shiny loot beam fit for a legend."
+    },
+    {
+      "hub_id": "denver_cryo_peak",
+      "name": "Gov. Kip Powder",
+      "title": "Supreme Trail Captain of the Extreme Rockies",
+      "state": "Colorado",
+      "archetype": "ski_parka_zealot",
+      "asset_id": "npcs/gov_co",
+      "palette": {
+        "primary": "#1d8fe1",
+        "secondary": "#ff5f1f",
+        "accent": "#b8f2ff",
+        "hat": "goggles"
+      },
+      "prop": "ice_axe_staff",
+      "catchphrase": "Shred the pow! Shred the megacorps!",
+      "greeting": "WHOA, fresh air at altitude! Drop in, wax your boots—today's corporate raid is rated double-black diamond!",
+      "briefing": "VektorCore's cryo-warden mini-boss is hogging the best alpine ridge! Head up to the summit arena and knock 'em right off the mountain.",
+      "in_progress": "The powder won't wait and neither will that boss! Charge the ridge and send it!",
+      "completion": "GNARLY RUN, legend! First tracks and full liberation! Drop your loot beam right here by the lift pad."
+    },
+    {
+      "hub_id": "vegas_orbital_scrapyard",
+      "name": "Gov. Ace Neon",
+      "title": "High Roller of the Orbital Strip",
+      "state": "Nevada",
+      "archetype": "sequined_showman",
+      "asset_id": "npcs/gov_nv",
+      "palette": {
+        "primary": "#5a189a",
+        "secondary": "#ffd60a",
+        "accent": "#ff2a85",
+        "hat": "crown"
+      },
+      "prop": "holo_dice",
+      "catchphrase": "The house always wins—and I'm the house!",
+      "greeting": "Step right up, high roller! The lights are humming, the desert's glowing, and NullForge forgot to pay their slot-machine tribute.",
+      "briefing": "NullForge planted three surveillance relays around the red-rock canyon to rig our odds. Blow 'em sky high!",
+      "in_progress": "Clock's ticking, baby! Three relays left in the desert—cash 'em in!",
+      "completion": "JACKPOT! Every billboard on the Strip is flashing your name! Collect your prize right here."
+    },
+    {
+      "hub_id": "phoenix_sun_forge",
+      "name": "Gov. Sol Rivera",
+      "title": "Grand Marshal of Solar Mesas & AC Credits",
+      "state": "Arizona",
+      "archetype": "desert_ranger",
+      "asset_id": "npcs/gov_az",
+      "palette": {
+        "primary": "#c85a32",
+        "secondary": "#f4c430",
+        "accent": "#ff9f1c",
+        "hat": "sunhat"
+      },
+      "prop": "solar_parasol",
+      "catchphrase": "It's a dry heat—and so is this plasma rifle!",
+      "greeting": "Welcome to the furnace! Don't touch the rocks, they'll fry an egg. Don't trust NullForge, they'll fry your wallet.",
+      "briefing": "A NullForge strike team seized our desert canyon outpost. Clear every last unit out so we can flip the solar fans back on.",
+      "in_progress": "Still getting hot out there! Finish clearing the outpost and I'll owe you a lifetime of chilled lemonade.",
+      "completion": "Cool as a canyon breeze! Arizona's yours, friend. Enjoy that top-shelf loot drop."
+    },
+    {
+      "hub_id": "seattle_geothermal_foundry",
+      "name": "Gov. Willow Steam",
+      "title": "Chief Barista of Artisanal Geothermal Cloud",
+      "state": "Washington",
+      "archetype": "flannel_barista",
+      "asset_id": "npcs/gov_wa",
+      "palette": {
+        "primary": "#2d5a47",
+        "secondary": "#9b2c2c",
+        "accent": "#7ae582",
+        "hat": "beanie"
+      },
+      "prop": "pour_over_kettle",
+      "catchphrase": "It's single-origin, fair-trade geothermal power!",
+      "greeting": "Oh hey, mind the drizzle. I was just calibrating our hand-crafted cloud servers over a triple-shot oat-milk cortex brew.",
+      "briefing": "OmniSynergy's loud, non-recyclable enforcer squad is ruining the evergreen acoustics by the Sound. Clear their outpost—sustainably, or explosively.",
+      "in_progress": "Take your time, no corporate urgency here... okay actually a little urgency, those drones are scaring the ferns.",
+      "completion": "So clean, so artisanal. The Sound mist has literally never looked better. Here's a bespoke loot drop."
+    },
+    {
+      "hub_id": "la_neon_basin",
+      "name": "Gov. Luna Starlight",
+      "title": "Executive Producer of Coastal Cliffs & Clout",
+      "state": "California",
+      "archetype": "cinema_mogul",
+      "asset_id": "npcs/gov_ca",
+      "palette": {
+        "primary": "#ff7a59",
+        "secondary": "#2ec4b6",
+        "accent": "#ffbf69",
+        "hat": "sunglasses"
+      },
+      "prop": "holo_clapperboard",
+      "catchphrase": "That's a wrap on corporate tyranny, darling!",
+      "greeting": "Hiiie! Gorgeous golden hour on the cliffs today! Your lighting is AMAZING, let's get you a hero arc!",
+      "briefing": "OmniSynergy cast a giant armored mini-boss in our coastal finale without even clearing the union! Go steal the spotlight and beat 'em!",
+      "in_progress": "Cameras are rolling, darling! Take down that mini-boss on the cliffside arena!",
+      "completion": "STUNNING! Instant cult classic! Here's your Oscar-worthy loot beam, babe!"
+    }
+  ]
+}

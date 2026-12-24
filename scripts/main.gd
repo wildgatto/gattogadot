@@ -9,6 +9,10 @@ const ModManagerUIScene: PackedScene = preload("res://core/ui/mod_manager_ui.tsc
 const WorldMapUIScene: PackedScene = preload("res://core/ui/world_map_ui.tscn")
 const WorkbenchUIScene: PackedScene = preload("res://core/ui/workbench_ui.tscn")
 const WeaponWorkbenchScript = preload("res://core/combat/weapon_workbench.gd")
+const DialogueUIScene: PackedScene = preload("res://core/ui/dialogue_ui.tscn")
+const MissionManagerScript = preload("res://core/missions/mission_manager.gd")
+const GovernorNPCScene: PackedScene = preload("res://core/npcs/governor_npc.tscn")
+const StateMapBuilderScript = preload("res://core/world/state_map_builder.gd")
 const HoverBikeScene: PackedScene = preload("res://core/vehicles/hover_bike.tscn")
 const LootPickupScene: PackedScene = preload("res://core/combat/loot_pickup.tscn")
 const UplinkZoneScript = preload("res://core/narrative/uplink_zone.gd")
@@ -34,6 +38,10 @@ var mod_manager_ui: CanvasLayer = null
 var world_map_ui: CanvasLayer = null
 var workbench: WeaponWorkbench = null
 var workbench_ui: CanvasLayer = null
+var mission_manager: MissionManager = null
+var dialogue_ui: DialogueUI = null
+var _active_governor: GovernorNPC = null
+var _active_zones: Dictionary = {}
 var _active_hub_id: String = "nyc_spire"
 var _active_region_banner: String = "BREACH PLAZA // INTERCEPT CONVOY"
 var _omni_stock_price: float = 94.20
@@ -94,6 +102,19 @@ func _ready() -> void:
 
 	if SaveManager != null and SaveManager.has_method("bind_runtime"):
 		SaveManager.bind_runtime(player, skill_tree, campaign_runner)
+
+	mission_manager = MissionManagerScript.new()
+	mission_manager.name = "MissionManager"
+	add_child(mission_manager)
+	mission_manager.mission_state_changed.connect(_on_gov_mission_state_changed)
+	if SaveManager != null:
+		SaveManager.set("_mission_manager", mission_manager)
+
+	dialogue_ui = DialogueUIScene.instantiate() as DialogueUI
+	dialogue_ui.name = "DialogueUI"
+	add_child(dialogue_ui)
+	dialogue_ui.accept_mission_pressed.connect(_on_accept_gov_mission)
+	dialogue_ui.turn_in_mission_pressed.connect(_on_turn_in_gov_mission)
 
 	AssetResolver.print_model_diagnostics()
 	_load_neon_megacity_plaza()
@@ -249,11 +270,73 @@ func _on_fast_travel_requested(hub_id: String) -> void:
 	player.global_position = spawn_pos
 	player.velocity = Vector3.ZERO
 	_active_region_banner = "%s // %s" % [str(hub.get("name", hub_id)).to_upper(), USWorldMap.get_biome_label(biome_id)]
+
+	var built_info: Dictionary = StateMapBuilderScript.build_hub_set_piece(gen, hub_id, spawn_pos.y - 1.5)
+	_active_zones = built_info.get("zones", {})
+	var gov_pos: Vector3 = built_info.get("governor_pos", Vector3(0.0, spawn_pos.y - 1.5, -4.2))
+	_spawn_governor_for_hub(gen, hub_id, gov_pos)
+
 	_close_overlay_set()
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	_update_minimap_and_ticker()
 	SignalBus.sector_loaded.emit(str(hub.get("name", hub_id)), hub_id, 7001, biome_id)
 	SignalBus.ai_log_message.emit("[OVERRIDE] Fast traveled to %s (%s)." % [str(hub.get("name", hub_id)), USWorldMap.get_biome_label(biome_id)])
+
+
+func _spawn_governor_for_hub(parent: Node3D, hub_id: String, pos: Vector3) -> void:
+	if mission_manager == null or GovernorNPCScene == null:
+		return
+	var gdata := mission_manager.get_governor(hub_id)
+	if gdata.is_empty():
+		return
+	var npc := GovernorNPCScene.instantiate() as GovernorNPC
+	npc.position = pos
+	parent.add_child(npc)
+	npc.setup(gdata)
+	npc.set_mission_state(mission_manager.get_hub_mission_state(hub_id))
+	npc.interacted.connect(_on_governor_interacted)
+	_active_governor = npc
+
+
+func _on_governor_interacted(gov_data: Dictionary, _npc: GovernorNPC) -> void:
+	if dialogue_ui == null or mission_manager == null:
+		return
+	var hid := str(gov_data.get("hub_id", _active_hub_id))
+	var mdata := mission_manager.get_mission(hid)
+	dialogue_ui.open_for_governor(gov_data, mission_manager.get_hub_mission_state(hid), str(mdata.get("title", "")))
+
+
+func _on_accept_gov_mission(hub_id: String) -> void:
+	if mission_manager == null:
+		return
+	if mission_manager.accept_mission(hub_id, world_container, _active_zones):
+		if _active_governor != null and is_instance_valid(_active_governor):
+			_active_governor.set_mission_state("in_progress")
+		_active_region_banner = mission_manager.get_hud_objective_text()
+		_update_minimap_and_ticker()
+
+
+func _on_turn_in_gov_mission(hub_id: String) -> void:
+	if mission_manager == null:
+		return
+	var drop_pos := _active_governor.global_position if (_active_governor != null and is_instance_valid(_active_governor)) else player.global_position
+	if mission_manager.turn_in_mission(hub_id, skill_tree, world_container, drop_pos):
+		if _active_governor != null and is_instance_valid(_active_governor):
+			_active_governor.set_mission_state("completed")
+		if SaveManager != null:
+			var ch: Array = SaveManager.get("completed_mission_hubs")
+			if ch is Array and not ch.has(hub_id):
+				ch.append(hub_id)
+		_active_region_banner = "%s // LIBERATED ✓" % hub_id.to_upper()
+		_update_minimap_and_ticker()
+
+
+func _on_gov_mission_state_changed(_hub_id: String, state: String, hud_text: String) -> void:
+	if not hud_text.is_empty():
+		_active_region_banner = hud_text
+		_update_minimap_and_ticker()
+	if _active_governor != null and is_instance_valid(_active_governor):
+		_active_governor.set_mission_state(state)
 
 
 func _update_minimap_and_ticker() -> void:
@@ -486,6 +569,14 @@ func _load_neon_megacity_plaza() -> void:
 
 	player.global_position = Vector3(0.0, 1.2, 2.0)
 	player.velocity = Vector3.ZERO
+	_active_zones = {
+		"outpost": Vector3(0.0, 0.0, -20.0),
+		"relays": [Vector3(-18.0, 0.0, -18.0), Vector3(0.0, 0.0, -28.0), Vector3(18.0, 0.0, -18.0)],
+		"convoy_start": Vector3(-25.0, 7.6, -24.0),
+		"convoy_end": Vector3(25.0, 7.6, -24.0),
+		"boss_arena": Vector3(0.0, 0.0, -24.0),
+	}
+	_spawn_governor_for_hub(plaza, "nyc_spire", Vector3(2.8, 0.0, -3.6))
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	SignalBus.sector_loaded.emit("Neon Megacity Ruins", "neon_megacity_ruins", 6001, "neon_megacity_ruins")
 	SignalBus.ai_log_message.emit("[OVERRIDE] Entered Neon Megacity Ruins. OMNI shares plummeting.")

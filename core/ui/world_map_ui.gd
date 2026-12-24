@@ -57,10 +57,26 @@ func set_open(open_state: bool) -> void:
 	is_open = open_state
 	visible = is_open
 	if is_open:
+		_refresh_hub_badges()
 		_refresh_detail_card()
 		if _highway_layer:
 			_highway_layer.queue_redraw()
 	map_toggled.emit(is_open)
+
+
+func _refresh_hub_badges() -> void:
+	var liberated: Array = []
+	if SaveManager != null and SaveManager.get("completed_mission_hubs") is Array:
+		liberated = SaveManager.get("completed_mission_hubs")
+	for hid in _hub_buttons.keys():
+		var btn: Button = _hub_buttons[hid]
+		if btn == null:
+			continue
+		if liberated.has(hid):
+			btn.text = "✓"
+			btn.add_theme_color_override("font_color", Color(0.25, 1.0, 0.45))
+		else:
+			btn.text = "●"
 
 
 func get_hub_button_count() -> int:

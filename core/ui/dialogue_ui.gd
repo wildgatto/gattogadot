@@ -1,0 +1,209 @@
+extends CanvasLayer
+class_name DialogueUI
+
+## Clean stylized dialogue panel for State Governor NPC interactions.
+## Shows name/state title, stylized emblem badge, dialogue text, and action buttons.
+
+signal accept_mission_pressed(hub_id: String)
+signal turn_in_mission_pressed(hub_id: String)
+signal closed()
+
+var is_open: bool = false
+var current_hub_id: String = ""
+
+var _panel: PanelContainer = null
+var _badge: ColorRect = null
+var _badge_lbl: Label = null
+var _name_lbl: Label = null
+var _title_lbl: Label = null
+var _catchphrase_lbl: Label = null
+var _body_lbl: Label = null
+var _accept_btn: Button = null
+var _turn_in_btn: Button = null
+var _leave_btn: Button = null
+
+
+func _ready() -> void:
+	layer = 25
+	visible = false
+	_build_ui()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not is_open:
+		return
+	if event is InputEventKey and event.pressed and not event.echo:
+		var ke := event as InputEventKey
+		var code := ke.keycode if ke.keycode != 0 else ke.physical_keycode
+		if code == KEY_ESCAPE:
+			close_dialogue()
+			if get_viewport():
+				get_viewport().set_input_as_handled()
+
+
+func open_for_governor(gov_data: Dictionary, mission_state: String, mission_title: String = "") -> void:
+	if _panel == null:
+		_build_ui()
+	current_hub_id = str(gov_data.get("hub_id", ""))
+	var palette: Dictionary = gov_data.get("palette", {})
+	var accent := Color.from_string(str(palette.get("accent", "#00e5ff")), Color(0.0, 0.9, 1.0))
+	var primary := Color.from_string(str(palette.get("primary", "#1c2233")), Color(0.11, 0.13, 0.2))
+
+	if _badge != null:
+		_badge.color = primary
+	if _badge_lbl != null:
+		_badge_lbl.text = str(gov_data.get("state", "US")).left(2).to_upper()
+		_badge_lbl.add_theme_color_override("font_color", accent)
+	if _name_lbl != null:
+		_name_lbl.text = "%s  //  %s" % [str(gov_data.get("name", "Governor")).to_upper(), str(gov_data.get("state", "")).to_upper()]
+		_name_lbl.add_theme_color_override("font_color", accent)
+	if _title_lbl != null:
+		_title_lbl.text = str(gov_data.get("title", ""))
+	if _catchphrase_lbl != null:
+		_catchphrase_lbl.text = "\"%s\"" % str(gov_data.get("catchphrase", ""))
+
+	var body_text := ""
+	match mission_state:
+		"available":
+			body_text = "%s\n\n[MISSION: %s]\n%s" % [
+				str(gov_data.get("greeting", "")),
+				mission_title.to_upper(),
+				str(gov_data.get("briefing", "")),
+			]
+			_accept_btn.visible = true
+			_turn_in_btn.visible = false
+		"in_progress":
+			body_text = "%s\n\n[ACTIVE: %s]" % [
+				str(gov_data.get("in_progress", "")),
+				mission_title.to_upper(),
+			]
+			_accept_btn.visible = false
+			_turn_in_btn.visible = false
+		"ready_to_turn_in":
+			body_text = "%s\n\n[READY TO TURN IN: %s]" % [
+				str(gov_data.get("completion", "")),
+				mission_title.to_upper(),
+			]
+			_accept_btn.visible = false
+			_turn_in_btn.visible = true
+		"completed":
+			body_text = "%s\n\n[STATE LIBERATED ✓]" % str(gov_data.get("completion", ""))
+			_accept_btn.visible = false
+			_turn_in_btn.visible = false
+		_:
+			body_text = str(gov_data.get("greeting", ""))
+			_accept_btn.visible = false
+			_turn_in_btn.visible = false
+
+	if _body_lbl != null:
+		_body_lbl.text = body_text
+
+	is_open = true
+	visible = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func close_dialogue() -> void:
+	if not is_open:
+		return
+	is_open = false
+	visible = false
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	closed.emit()
+
+
+func _build_ui() -> void:
+	var dim := ColorRect.new()
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.color = Color(0.02, 0.04, 0.08, 0.45)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(dim)
+
+	_panel = PanelContainer.new()
+	_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_panel.offset_left = -380.0
+	_panel.offset_right = 380.0
+	_panel.offset_top = -310.0
+	_panel.offset_bottom = -36.0
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.05, 0.09, 0.15, 0.96)
+	style.border_color = Color(0.18, 0.90, 1.0, 0.9)
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(8)
+	style.set_content_margin_all(20)
+	_panel.add_theme_stylebox_override("panel", style)
+	add_child(_panel)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 10)
+	_panel.add_child(vbox)
+
+	var header_row := HBoxContainer.new()
+	header_row.add_theme_constant_override("separation", 14)
+	vbox.add_child(header_row)
+
+	_badge = ColorRect.new()
+	_badge.custom_minimum_size = Vector2(58.0, 58.0)
+	_badge.color = Color(0.12, 0.18, 0.30)
+	header_row.add_child(_badge)
+
+	_badge_lbl = Label.new()
+	_badge_lbl.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_badge_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_badge_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_badge_lbl.add_theme_font_size_override("font_size", 22)
+	_badge.add_child(_badge_lbl)
+
+	var name_col := VBoxContainer.new()
+	name_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header_row.add_child(name_col)
+
+	_name_lbl = Label.new()
+	_name_lbl.add_theme_font_size_override("font_size", 20)
+	name_col.add_child(_name_lbl)
+
+	_title_lbl = Label.new()
+	_title_lbl.add_theme_color_override("font_color", Color(0.75, 0.85, 0.95))
+	_title_lbl.add_theme_font_size_override("font_size", 13)
+	name_col.add_child(_title_lbl)
+
+	_catchphrase_lbl = Label.new()
+	_catchphrase_lbl.add_theme_color_override("font_color", Color(1.0, 0.85, 0.30))
+	_catchphrase_lbl.add_theme_font_size_override("font_size", 13)
+	name_col.add_child(_catchphrase_lbl)
+
+	_body_lbl = Label.new()
+	_body_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_body_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_body_lbl.add_theme_color_override("font_color", Color(0.92, 0.95, 0.98))
+	_body_lbl.add_theme_font_size_override("font_size", 15)
+	vbox.add_child(_body_lbl)
+
+	var btn_row := HBoxContainer.new()
+	btn_row.alignment = BoxContainer.ALIGNMENT_END
+	btn_row.add_theme_constant_override("separation", 12)
+	vbox.add_child(btn_row)
+
+	_accept_btn = Button.new()
+	_accept_btn.text = "ACCEPT MISSION"
+	_accept_btn.custom_minimum_size = Vector2(160.0, 38.0)
+	_accept_btn.pressed.connect(func() -> void:
+		accept_mission_pressed.emit(current_hub_id)
+		close_dialogue()
+	)
+	btn_row.add_child(_accept_btn)
+
+	_turn_in_btn = Button.new()
+	_turn_in_btn.text = "TURN IN MISSION"
+	_turn_in_btn.custom_minimum_size = Vector2(160.0, 38.0)
+	_turn_in_btn.pressed.connect(func() -> void:
+		turn_in_mission_pressed.emit(current_hub_id)
+		close_dialogue()
+	)
+	btn_row.add_child(_turn_in_btn)
+
+	_leave_btn = Button.new()
+	_leave_btn.text = "LEAVE"
+	_leave_btn.custom_minimum_size = Vector2(110.0, 38.0)
+	_leave_btn.pressed.connect(close_dialogue)
+	btn_row.add_child(_leave_btn)

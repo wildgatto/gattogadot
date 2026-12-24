@@ -15,10 +15,13 @@ var _skill_tree: Node = null
 var _campaign_runner: Node = null
 var _workbench: Node = null
 var _escalation_arena: Node = null
+var _mission_manager: Node = null
 var _bound: bool = false
 var salvaged_parts: Dictionary = {}
 var escalation_best_wave: int = 0
 var discovered_hubs: Array[String] = ["nyc_spire"]
+var completed_mission_hubs: Array[String] = []
+var mission_credits: int = 0
 
 
 func _ready() -> void:
@@ -58,7 +61,10 @@ func build_save_dict() -> Dictionary:
 		"workbench": {"salvaged_parts": salvaged_parts.duplicate(true)},
 		"escalation": {"best_wave": escalation_best_wave},
 		"world": {"discovered_hubs": discovered_hubs.duplicate()},
+		"missions": {"completed_hubs": completed_mission_hubs.duplicate(), "credits": mission_credits},
 	}
+	if _mission_manager != null and _mission_manager.has_method("to_save_dict"):
+		data["missions"] = _mission_manager.call("to_save_dict")
 	if _workbench != null and _workbench.has_method("to_save_dict"):
 		data["workbench"] = {"salvaged_parts": _workbench.call("to_save_dict")}
 	if _escalation_arena != null and _escalation_arena.has_method("to_save_dict"):
@@ -137,6 +143,19 @@ func apply_save_dict(data: Dictionary) -> void:
 		if dh_v is Array:
 			for h in (dh_v as Array):
 				discover_hub(str(h))
+	var mis_v: Variant = data.get("missions", {})
+	if mis_v is Dictionary:
+		var md: Dictionary = mis_v
+		var ch_v: Variant = md.get("completed_hubs", [])
+		if ch_v is Array:
+			completed_mission_hubs.clear()
+			for ch in (ch_v as Array):
+				var sid := str(ch)
+				if not sid.is_empty() and not completed_mission_hubs.has(sid):
+					completed_mission_hubs.append(sid)
+		mission_credits = maxi(0, int(md.get("credits", mission_credits)))
+		if _mission_manager != null and _mission_manager.has_method("from_save_dict"):
+			_mission_manager.call("from_save_dict", {"completed_hubs": completed_mission_hubs, "credits": mission_credits})
 	var st_v: Variant = data.get("skill_tree", {})
 	if _skill_tree != null and st_v is Dictionary:
 		var st: Dictionary = st_v
