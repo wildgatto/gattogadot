@@ -20,4 +20,4 @@
 - [x] T18 — Build tests/run_all_tests.gd validating all JSONs, 500 rolled weapons, 6x3 elemental matrix, 30 procedural sectors + 10 dungeons with 0 orphan nodes, save/load, and CampaignRunner
 - [x] T19 — Audit all .gd files in core/ and scripts/ for static typing, null-safety, clean signal disconnects, and zero parser warnings; pass tests/run_all_tests.gd
 - [x] T19b — Polish pass: make LMB hold-to-fire automatic in scripts/player.gd + guard R/Tab behind MOUSE_MODE_CAPTURED; add line-of-sight raycast, cached hit-flash material, look_at guard, and real element/crit damage numbers in core/enemies/enemy_base.gd; remove per-shot AI log spam in weapon_viewmodel.gd; switch ResourceLoader.exists to FileAccess.file_exists in weapon_generator.gd
-- [ ] T20 — Update README.md, STATE.md, HANDOFF.md, and OVERNIGHT_LOG.md with full inventory and controls, commit, and push to origin
+- [x] T20 — Update README.md, STATE.md, HANDOFF.md, and OVERNIGHT_LOG.md with full inventory and controls, commit, and push to origin
