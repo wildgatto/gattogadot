@@ -27,6 +27,9 @@ signal player_stats_changed(hp: float, max_hp: float, shield: float, max_shield:
 
 const OUTLINE_SHADER: Shader = preload("res://core/shaders/ink_outline.gdshader")
 const WEAPON_VM_SCRIPT: Script = preload("res://core/combat/weapon_viewmodel.gd")
+const LOADOUT_SIZE := 4
+const HITSCAN_SPREAD_DEG := 1.2
+const CRIT_MULTIPLIER := 2.0
 
 var _current_interactable: Node = null
 var _jumps_left: int = 2
@@ -42,6 +45,14 @@ var _repkit_cd_timer: float = 0.0
 var _outline_quad: MeshInstance3D = null
 var _weapon_vm: WeaponViewmodel = null
 
+# Procedural 4-slot loadout (T03)
+var _loadout: Array[ProceduralWeaponData] = []
+var _ammo_in_mag: Array[int] = []
+var _active_slot: int = 0
+var _fire_cd_timer: float = 0.0
+var _reload_timer: float = -1.0  # -1 = not reloading
+var _shot_rng := RandomNumberGenerator.new()
+
 
 func _ready() -> void:
 	add_to_group("player")
@@ -52,6 +63,7 @@ func _ready() -> void:
 		_on_vitals_changed(0.0, 0.0)
 	_setup_outline_pass()
 	_setup_weapon_viewmodel()
+	_setup_loadout()
 	_emit_cooldowns()
 
 
@@ -79,6 +91,151 @@ func _setup_weapon_viewmodel() -> void:
 	camera.add_child(_weapon_vm)
 
 
+# ---------------------------------------------------------------------------
+# Procedural 4-slot loadout (T03)
+# ---------------------------------------------------------------------------
+
+func _setup_loadout() -> void:
+	_shot_rng.randomize()
+	_loadout = ProceduralWeaponGenerator.generate_many(LOADOUT_SIZE)
+	_ammo_in_mag.clear()
+	for weapon in _loadout:
+		_ammo_in_mag.append(weapon.magazine_size)
+	_active_slot = 0
+	_reload_timer = -1.0
+	_apply_active_weapon()
+	_emit_loadout()
+
+
+func _current_weapon() -> ProceduralWeaponData:
+	if _active_slot >= 0 and _active_slot < _loadout.size():
+		return _loadout[_active_slot]
+	return null
+
+
+func _is_reloading() -> bool:
+	return _reload_timer >= 0.0
+
+
+func _tick_combat(delta: float) -> void:
+	_fire_cd_timer = maxf(0.0, _fire_cd_timer - delta)
+	if _reload_timer >= 0.0:
+		_reload_timer -= delta
+		if _reload_timer <= 0.0:
+			_finish_reload()
+
+
+func _try_fire() -> void:
+	var weapon := _current_weapon()
+	if weapon == null or _is_reloading() or _fire_cd_timer > 0.0:
+		return
+	if _ammo_in_mag[_active_slot] <= 0:
+		SignalBus.ai_log_message.emit("[OVERRIDE] Magazine dry. Press R to reload.")
+		_fire_cd_timer = 0.2
+		return
+	_fire_cd_timer = 1.0 / maxf(weapon.fire_rate, 0.5)
+	_ammo_in_mag[_active_slot] -= 1
+	if _weapon_vm:
+		_weapon_vm.fire()
+	_fire_hitscan(weapon)
+	if _ammo_in_mag[_active_slot] == 0:
+		_start_reload()
+	_emit_loadout()
+
+
+func _fire_hitscan(weapon: ProceduralWeaponData) -> void:
+	if camera == null:
+		return
+	var origin := camera.global_position
+	var spread := deg_to_rad(HITSCAN_SPREAD_DEG)
+	var jitter := Vector3(_shot_rng.randf_range(-spread, spread), _shot_rng.randf_range(-spread, spread), 0.0)
+	var dir: Vector3 = (camera.global_transform.basis * (Vector3(0.0, 0.0, -1.0) + jitter)).normalized()
+	var query := PhysicsRayQueryParameters3D.create(origin, origin + dir * maxf(weapon.effective_range, 5.0))
+	query.exclude = [get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if hit.is_empty():
+		return
+	var hit_pos: Vector3 = hit.get("position")
+	var is_crit := _shot_rng.randf() < weapon.crit_chance
+	_apply_hitscan_damage(hit.get("collider") as Node, weapon, is_crit, hit_pos)
+
+
+func _apply_hitscan_damage(target: Node, weapon: ProceduralWeaponData, is_crit: bool, hit_pos: Vector3) -> void:
+	var amount := weapon.damage * (CRIT_MULTIPLIER if is_crit else 1.0)
+	var node := target
+	while node != null:
+		if node.has_method("receive_hit"):
+			node.call("receive_hit", amount, weapon.element, is_crit, hit_pos)
+			return
+		node = node.get_parent()
+
+
+func _start_reload() -> void:
+	var weapon := _current_weapon()
+	if weapon == null or _is_reloading():
+		return
+	if _ammo_in_mag[_active_slot] >= weapon.magazine_size:
+		return
+	_reload_timer = maxf(weapon.reload_time, 0.1)
+	if _weapon_vm:
+		_weapon_vm.set_reloading(true)
+	SignalBus.ai_log_message.emit("[OVERRIDE] Reloading %s ..." % weapon.display_name)
+	_emit_loadout()
+
+
+func _finish_reload() -> void:
+	var weapon := _current_weapon()
+	_reload_timer = -1.0
+	if weapon == null:
+		return
+	_ammo_in_mag[_active_slot] = weapon.magazine_size
+	if _weapon_vm:
+		_weapon_vm.set_reloading(false)
+	_emit_loadout()
+
+
+func _cycle_slot(direction: int = 1) -> void:
+	if _loadout.is_empty():
+		return
+	if _is_reloading():
+		# Swapping weapons cancels the in-flight reload without refilling.
+		_reload_timer = -1.0
+		if _weapon_vm:
+			_weapon_vm.set_reloading(false)
+	_active_slot = (_active_slot + direction) % _loadout.size()
+	if _active_slot < 0:
+		_active_slot += _loadout.size()
+	_apply_active_weapon()
+	SignalBus.ai_log_message.emit("[OVERRIDE] Equipping %s" % _current_weapon().display_name)
+	_emit_loadout()
+
+
+func _apply_active_weapon() -> void:
+	_fire_cd_timer = 0.0
+	if _weapon_vm:
+		_weapon_vm.set_weapon(_current_weapon())
+
+
+func _emit_loadout() -> void:
+	var names: Array[String] = []
+	for weapon in _loadout:
+		names.append(weapon.display_name)
+	var weapon := _current_weapon()
+	var element_name := "KINETIC"
+	if weapon != null and weapon.element >= 0 and weapon.element < ProceduralWeaponData.ELEMENT_NAMES.size():
+		element_name = ProceduralWeaponData.ELEMENT_NAMES[weapon.element]
+	SignalBus.weapon_loadout_changed.emit(
+		names,
+		_active_slot,
+		_ammo_in_mag[_active_slot] if not _ammo_in_mag.is_empty() else 0,
+		weapon.magazine_size if weapon != null else 0,
+		_is_reloading(),
+		weapon.display_name if weapon != null else "",
+		ProceduralWeaponData.rarity_name(weapon.rarity) if weapon != null else "",
+		element_name
+	)
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		rotate_y(-event.relative.x * mouse_sensitivity)
@@ -93,8 +250,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			SignalBus.ai_log_message.emit("[OVERRIDE] Ink outline pass: %s" % ("ON" if _outline_quad.visible else "OFF"))
 
 	if event.is_action_pressed("fire") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		if _weapon_vm:
-			_weapon_vm.fire()
+		_try_fire()
+
+	if event.is_action_pressed("reload"):
+		_start_reload()
+
+	if event.is_action_pressed("weapon_wheel"):
+		_cycle_slot(1)
 
 	if event.is_action_pressed("ui_cancel"):
 		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
@@ -129,6 +291,7 @@ func _physics_process(delta: float) -> void:
 	_grapple_cd_timer = maxf(0.0, _grapple_cd_timer - delta)
 	_ordnance_cd_timer = maxf(0.0, _ordnance_cd_timer - delta)
 	_repkit_cd_timer = maxf(0.0, _repkit_cd_timer - delta)
+	_tick_combat(delta)
 	_emit_cooldowns()
 
 	if _is_grappling:
@@ -212,7 +375,8 @@ func pickup_weapon(weapon: WeaponData) -> void:
 
 func receive_damage(amount: float, element: WeaponData.Element = WeaponData.Element.KINETIC) -> void:
 	if health_component:
-		health_component.apply_damage(amount, element, false, global_position)
+		# WeaponData.Element and DamageTypes.Element share ordering for KINETIC..CRYO.
+		health_component.apply_damage(amount, int(element) as DamageTypes.Element, self)
 
 
 func _on_vitals_changed(_c: float, _m: float) -> void:

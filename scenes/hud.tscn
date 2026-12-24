@@ -53,6 +53,21 @@ offset_bottom = -14.0
 grow_vertical = 0
 text = "[Q] DASH: RDY | [F] GRAPPLE: RDY | [G] ORDNANCE: RDY | [H] REPKIT: RDY"
 
+[node name="WeaponLabel" type="Label" parent="."]
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -582.0
+offset_top = -42.0
+offset_right = -18.0
+offset_bottom = -14.0
+grow_horizontal = 0
+grow_vertical = 0
+text = "NO WEAPON EQUIPPED"
+horizontal_alignment = 2
+
 [node name="LogLabel" type="Label" parent="."]
 anchors_preset = 7
 anchor_left = 0.5
