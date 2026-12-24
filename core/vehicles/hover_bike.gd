@@ -8,6 +8,9 @@ extends CharacterBody3D
 @export var cruise_speed: float = 22.0
 @export var boost_speed: float = 36.0
 @export var turn_speed: float = 2.4
+@export var model_length: float = 2.4
+@export var model_y_offset: float = 0.25
+@export var model_yaw_offset_deg: float = 0.0
 
 @onready var bike_camera: Camera3D = $Camera3D
 @onready var hover_ray: RayCast3D = $HoverRay
@@ -19,15 +22,41 @@ var _rider_camera: Camera3D = null
 func _ready() -> void:
 	add_to_group("vehicles")
 	if get_node_or_null("VisualRoot") == null:
+		var has_custom_model := not AssetResolver.list_models(AssetResolver.DIR_HOVER_BIKE).is_empty()
 		var visual := AssetResolver.instantiate_first_or_fallback(
 			AssetResolver.DIR_HOVER_BIKE,
 			func() -> Node3D: return StylizedMeshFactory.build_hover_bike(StylizedMeshFactory.SUBVERTED_CYAN),
-			1.1,
+			model_length,
 			StylizedMeshFactory.SUBVERTED_CYAN,
 			true
 		)
 		visual.name = "VisualRoot"
+		if has_custom_model:
+			_hide_procedural_fallbacks()
+			visual.position.y += model_y_offset
+			visual.rotation_degrees.y = model_yaw_offset_deg
+			_ensure_underglow()
 		add_child(visual)
+
+
+func _hide_procedural_fallbacks() -> void:
+	for child in get_children():
+		if child is MeshInstance3D:
+			var mi := child as MeshInstance3D
+			mi.visible = false
+			mi.queue_free()
+
+
+func _ensure_underglow() -> void:
+	if get_node_or_null("UnderglowLight") != null:
+		return
+	var glow := OmniLight3D.new()
+	glow.name = "UnderglowLight"
+	glow.light_color = Color(0.15, 0.9, 1.0)
+	glow.light_energy = 1.6
+	glow.omni_range = 3.5
+	glow.position = Vector3(0.0, 0.1, 0.0)
+	add_child(glow)
 
 
 func get_interaction_prompt() -> String:

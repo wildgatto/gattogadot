@@ -881,7 +881,12 @@ func _test_phase6b_live_startup_scene() -> void:
 	var plaza := inst.get_node_or_null("WorldContainer/NeonMegacityRuins")
 	_assert(plaza != null, "WorldContainer/NeonMegacityRuins should be spawned on startup")
 	if plaza != null:
-		_assert(plaza.get_node_or_null("ReadyHoverBike") != null, "ReadyHoverBike missing in plaza")
+		var ready_bike := plaza.get_node_or_null("ReadyHoverBike")
+		_assert(ready_bike != null, "ReadyHoverBike missing in plaza")
+		if ready_bike != null and not AssetResolver.list_models(AssetResolver.DIR_HOVER_BIKE).is_empty():
+			for child in ready_bike.get_children():
+				if child is MeshInstance3D:
+					_assert(not (child as MeshInstance3D).visible, "Procedural fallback MeshInstance3D '%s' should be hidden when custom HoverBike GLB is loaded" % child.name)
 		_assert(plaza.get_node_or_null("SubvertedCorpDrone") != null, "SubvertedCorpDrone missing in plaza")
 		_assert(plaza.get_node_or_null("CorpEnforcer_0") != null, "CorpEnforcer_0 missing in plaza")
 		_assert(plaza.get_node_or_null("CorpEnforcer_1") != null, "CorpEnforcer_1 missing in plaza")
