@@ -65,6 +65,9 @@ func _ready() -> void:
 
 
 func _build_fallback_blaster() -> Node3D:
+	var smf: GDScript = load("res://core/visuals/stylized_mesh_factory.gd")
+	if smf != null:
+		return smf.call("build_weapon_viewmodel", element_color) as Node3D
 	var root := Node3D.new()
 	var body := AssetResolver.build_stylized_box(Vector3(0.11, 0.14, 0.44), Color(0.16, 0.18, 0.22), element_color)
 	root.add_child(body)

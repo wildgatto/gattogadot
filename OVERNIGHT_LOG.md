@@ -65,3 +65,10 @@
 - Added `core/visuals/stylized_mesh_factory.gd` producing multi-part silhouettes for `weapon_viewmodel`, `corp_drone` (hostile red vs subverted cyan), `corp_enforcer`, `mirror_boss` (ARCHON-9), `hover_bike`, and `convoy_hauler`, plus outline quad creation/toggle helpers.
 - Upgraded `core/combat/loot_pickup.gd` / `.tscn` with tall (8.5m) additive rarity light beams and pulsing torus ground rings.
 - Headless QA: 173 passed, 0 failed.
+
+## Milestone 5 — Phase 5B (Combat Feedback & HUD)
+- Added `core/ui/damage_number.gd` / `.tscn` with element-coded popups and `CRIT`, `SHIELD CRITICAL`, `IMMUNE`, `RESIST` callouts.
+- Added `core/ui/tactical_minimap.gd` live radar with facing cone and `ally`/`hostile`/`convoy`/`objective` blip classification.
+- Added `core/ui/combat_hud.gd` / `.tscn` with TacticalMinimap, `AI-UNIT // ROGUE` HP/Shield bars + shield-break flash, 4-slot elemental loadout strip, and mission + `OMNI` stock ticker.
+- Upgraded `core/combat/weapon_viewmodel.gd` fallback to use `StylizedMeshFactory.build_weapon_viewmodel(element_color)`.
+- Headless QA: 190 passed, 0 failed.

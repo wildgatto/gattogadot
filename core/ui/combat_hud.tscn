@@ -1,0 +1,94 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://core/ui/combat_hud.gd" id="1_hud"]
+[ext_resource type="Script" path="res://core/ui/tactical_minimap.gd" id="2_map"]
+
+[node name="CombatHUD" type="CanvasLayer"]
+script = ExtResource("1_hud")
+
+[node name="TacticalMinimap" type="Control" parent="."]
+offset_left = 18.0
+offset_top = 18.0
+offset_right = 166.0
+offset_bottom = 166.0
+script = ExtResource("2_map")
+
+[node name="MissionPanel" type="VBoxContainer" parent="."]
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -280.0
+offset_top = 18.0
+offset_right = -18.0
+offset_bottom = 110.0
+
+[node name="MissionLabel" type="Label" parent="MissionPanel"]
+unique_name_in_owner = true
+text = "OBJECTIVE: ACTIVE"
+horizontal_alignment = 2
+
+[node name="StockLabel" type="Label" parent="MissionPanel"]
+unique_name_in_owner = true
+visible = false
+modulate = Color(1, 0.35, 0.35, 1)
+text = "OMNI  $100.00  ▼"
+horizontal_alignment = 2
+
+[node name="VitalsPanel" type="VBoxContainer" parent="."]
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 18.0
+offset_top = -96.0
+offset_right = 278.0
+offset_bottom = -18.0
+
+[node name="UnitTag" type="Label" parent="VitalsPanel"]
+text = "AI-UNIT // ROGUE"
+
+[node name="ShieldBar" type="ProgressBar" parent="VitalsPanel"]
+unique_name_in_owner = true
+max_value = 100.0
+value = 100.0
+show_percentage = false
+
+[node name="HpBar" type="ProgressBar" parent="VitalsPanel"]
+unique_name_in_owner = true
+max_value = 100.0
+value = 100.0
+show_percentage = false
+
+[node name="LoadoutPanel" type="VBoxContainer" parent="."]
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -260.0
+offset_top = -110.0
+offset_right = -18.0
+offset_bottom = -18.0
+
+[node name="AmmoLabel" type="Label" parent="LoadoutPanel"]
+unique_name_in_owner = true
+text = "30 / 180"
+horizontal_alignment = 2
+
+[node name="SlotsRow" type="HBoxContainer" parent="LoadoutPanel"]
+alignment = 2
+
+[node name="Slot1" type="Label" parent="LoadoutPanel/SlotsRow"]
+unique_name_in_owner = true
+text = "▶ [1] KINE"
+
+[node name="Slot2" type="Label" parent="LoadoutPanel/SlotsRow"]
+unique_name_in_owner = true
+text = "  [2] SHOC"
+
+[node name="Slot3" type="Label" parent="LoadoutPanel/SlotsRow"]
+unique_name_in_owner = true
+text = "  [3] INCE"
+
+[node name="Slot4" type="Label" parent="LoadoutPanel/SlotsRow"]
+unique_name_in_owner = true
+text = "  [4] CORR"

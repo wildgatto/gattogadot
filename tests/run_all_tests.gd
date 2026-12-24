@@ -44,6 +44,7 @@ func _run_all() -> void:
 	_test_phase4d_relay_chain()
 	_test_phase4e_singularity_audit()
 	_test_phase5a_visuals()
+	_test_phase5b_hud_and_feedback()
 
 
 func _collect_json_files(dir_path: String, out: Array[String]) -> void:
@@ -558,3 +559,71 @@ func _test_phase5a_visuals() -> void:
 		inst.free()
 
 	print("[OK] Phase 5A: shaders, StylizedMeshFactory, outline toggle, and loot beams verified")
+
+
+func _test_phase5b_hud_and_feedback() -> void:
+	# DamageNumber3D color/label resolution
+	var dmg_script: GDScript = load("res://core/ui/damage_number.gd")
+	_assert(dmg_script != null, "damage_number.gd failed to load")
+	_assert(dmg_script.call("get_element_color", "SHOCK") != dmg_script.call("get_element_color", "INCENDIARY"), "SHOCK and INCENDIARY colors should differ")
+	_assert(str(dmg_script.call("format_callout", 120.0, true, false, "")).contains("CRIT"), "Crit callout should include CRIT")
+	_assert(str(dmg_script.call("format_callout", 95.0, false, true, "")).contains("SHIELD CRITICAL"), "Shield crit callout should include SHIELD CRITICAL")
+	_assert(str(dmg_script.call("format_callout", 0.0, false, false, "IMMUNE")) == "IMMUNE", "Immune callout should return IMMUNE")
+	_assert(str(dmg_script.call("format_callout", 15.0, false, false, "RESIST")).contains("RESIST"), "Resist callout should include RESIST")
+
+	# TacticalMinimap blip classification
+	var map_script: GDScript = load("res://core/ui/tactical_minimap.gd")
+	var enemy_node := Node3D.new()
+	enemy_node.add_to_group("enemies")
+	var ally_node := Node3D.new()
+	ally_node.add_to_group("subverted_allies")
+	var convoy_node := Node3D.new()
+	convoy_node.add_to_group("convoy_haulers")
+	var obj_node := Node3D.new()
+	obj_node.add_to_group("uplink_zones")
+	_assert(str(map_script.call("classify_node", enemy_node)) == "hostile", "Enemy node should classify as hostile")
+	_assert(str(map_script.call("classify_node", ally_node)) == "ally", "Subverted ally node should classify as ally")
+	_assert(str(map_script.call("classify_node", convoy_node)) == "convoy", "Convoy node should classify as convoy")
+	_assert(str(map_script.call("classify_node", obj_node)) == "objective", "UplinkZone node should classify as objective")
+	enemy_node.free()
+	ally_node.free()
+	convoy_node.free()
+	obj_node.free()
+
+	# CombatHUD 4-slot sync & vitals
+	var hud_scene: PackedScene = load("res://core/ui/combat_hud.tscn")
+	_assert(hud_scene != null, "combat_hud.tscn failed to load")
+	if hud_scene:
+		var hud: Node = hud_scene.instantiate()
+		root.add_child(hud)
+		hud.call("sync_loadout", [
+			{"name": "Arc Rifle", "element": "SHOCK", "ammo": 24, "reserve": 120},
+			{"name": "Pyro SMG", "element": "INCENDIARY", "ammo": 30, "reserve": 180},
+			{"name": "Acid Shotgun", "element": "CORROSIVE", "ammo": 8, "reserve": 40},
+			{"name": "Cryo Lance", "element": "CRYO", "ammo": 10, "reserve": 50},
+		], 1)
+		_assert(int(hud.get("active_slot")) == 1, "HUD active_slot should sync to 1")
+		var ammo_lbl := hud.get_node_or_null("%AmmoLabel") as Label
+		_assert(ammo_lbl != null and ammo_lbl.text == "30 / 180", "HUD AmmoLabel should show active slot ammo/reserve")
+		hud.call("update_vitals", 75.0, 100.0, 50.0, 100.0)
+		hud.call("update_vitals", 75.0, 100.0, 0.0, 100.0)
+		_assert(float(hud.get("_shield_break_flash")) > 0.5, "HUD should trigger shield-break flash when shield drops to 0")
+		hud.call("update_mission_tracker", "Sabotage Relays", "2 / 3", 64.5)
+		var stock_lbl := hud.get_node_or_null("%StockLabel") as Label
+		_assert(stock_lbl != null and stock_lbl.visible and stock_lbl.text.contains("64.50"), "HUD StockLabel should display OMNI stock price")
+		root.remove_child(hud)
+		hud.free()
+
+	# WeaponViewmodel recoil & elemental tint
+	var vm_script: GDScript = load("res://core/combat/weapon_viewmodel.gd")
+	var vm: Node3D = vm_script.new()
+	vm.call("fire")
+	_assert(float(vm.get("_recoil")) > 0.0, "WeaponViewmodel.fire() should apply recoil kickback")
+	var w := ProceduralWeaponGenerator.generate()
+	w.element = DamageTypes.Element.SHOCK
+	vm.call("set_weapon", w)
+	var ec: Color = vm.get("element_color")
+	_assert(ec.b > ec.r, "WeaponViewmodel SHOCK tint should be cyan/blue dominant")
+	vm.free()
+
+	print("[OK] Phase 5B: damage numbers, minimap blips, CombatHUD, and weapon viewmodel verified")
