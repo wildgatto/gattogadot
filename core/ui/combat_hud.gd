@@ -97,3 +97,19 @@ func _refresh_slot_ui() -> void:
 	if _ammo_label:
 		var cur: Dictionary = slots[active_slot]
 		_ammo_label.text = "%d / %d" % [int(cur.get("ammo", 0)), int(cur.get("reserve", 0))]
+
+
+func set_prompt(_prompt_text: String) -> void:
+	pass
+
+
+func show_log(_message: String) -> void:
+	pass
+
+
+func set_mission(mission_title: String, objective_text: String) -> void:
+	update_mission_tracker("%s — %s" % [mission_title, objective_text])
+
+
+func get_minimap() -> TacticalMinimap:
+	return get_node_or_null("TacticalMinimap") as TacticalMinimap

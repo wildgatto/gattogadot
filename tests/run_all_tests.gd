@@ -46,6 +46,7 @@ func _run_all() -> void:
 	_test_phase5a_visuals()
 	_test_phase5b_hud_and_feedback()
 	_test_phase5c_workbench_escalation_schema()
+	_test_phase6b_live_startup_scene()
 
 
 func _collect_json_files(dir_path: String, out: Array[String]) -> void:
@@ -692,3 +693,48 @@ func _test_phase5c_workbench_escalation_schema() -> void:
 		_assert(parsed is Dictionary and (parsed as Dictionary).has("id") and (parsed as Dictionary).has("missions"), "Invalid campaign JSON: %s" % cpath)
 
 	print("[OK] Phase 5C: WeaponWorkbench, EscalationArena, SaveManager sync, and campaign schema verified")
+
+
+func _test_phase6b_live_startup_scene() -> void:
+	var main_scene: PackedScene = load("res://scenes/main.tscn")
+	_assert(main_scene != null, "scenes/main.tscn failed to load")
+	if main_scene == null:
+		return
+	var inst := main_scene.instantiate()
+	root.add_child(inst)
+
+	# 1. CombatHUD (not legacy hud.tscn)
+	var hud := inst.get_node_or_null("CombatHUD")
+	_assert(hud != null, "scenes/main.tscn must instantiate CombatHUD")
+	_assert(inst.get_node_or_null("HUD") == null, "scenes/main.tscn must not instantiate legacy HUD")
+
+	# 2. Player auto-equips 4-slot elemental loadout with ammo > 0
+	var player := inst.get_node_or_null("Player")
+	_assert(player != null, "scenes/main.tscn missing Player")
+	if player != null and player.has_method("get_loadout_snapshot"):
+		var snap: Array = player.call("get_loadout_snapshot")
+		_assert(snap.size() == 4, "Player should auto-equip 4 weapon slots, got %d" % snap.size())
+		if snap.size() == 4:
+			_assert(int(snap[0].get("ammo", 0)) > 0, "Player active weapon ammo must be > 0")
+			_assert(str(snap[0].get("element", "")) == "SHOCK", "Slot 1 should be SHOCK")
+			_assert(str(snap[1].get("element", "")) == "INCENDIARY", "Slot 2 should be INCENDIARY")
+			_assert(str(snap[2].get("element", "")) == "RADIATION", "Slot 3 should be RADIATION")
+			_assert(str(snap[3].get("element", "")) == "CORROSIVE", "Slot 4 should be CORROSIVE")
+
+	# 3. Sunset megacity plaza entities
+	var plaza := inst.get_node_or_null("WorldContainer/NeonMegacityRuins")
+	_assert(plaza != null, "WorldContainer/NeonMegacityRuins should be spawned on startup")
+	if plaza != null:
+		_assert(plaza.get_node_or_null("ReadyHoverBike") != null, "ReadyHoverBike missing in plaza")
+		_assert(plaza.get_node_or_null("SubvertedCorpDrone") != null, "SubvertedCorpDrone missing in plaza")
+		_assert(plaza.get_node_or_null("CorpEnforcer_0") != null, "CorpEnforcer_0 missing in plaza")
+		_assert(plaza.get_node_or_null("CorpEnforcer_1") != null, "CorpEnforcer_1 missing in plaza")
+		_assert(plaza.get_node_or_null("CorpEnforcer_2") != null, "CorpEnforcer_2 missing in plaza")
+		_assert(plaza.get_node_or_null("ConvoyHauler") != null, "ConvoyHauler missing in plaza")
+		var uplink := plaza.get_node_or_null("UplinkZone")
+		_assert(uplink != null and uplink.get_node_or_null("OmniStockBillboard") != null, "UplinkZone stock billboard missing")
+		_assert(plaza.get_node_or_null("PlazaLootBeam_0") != null and plaza.get_node_or_null("PlazaLootBeam_1") != null, "Plaza loot beams missing")
+
+	root.remove_child(inst)
+	inst.free()
+	print("[OK] Phase 6B: live main.tscn CombatHUD, 4-slot loadout, and sunset megacity plaza verified")

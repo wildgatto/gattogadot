@@ -6,22 +6,37 @@ const CampaignRunnerScript = preload("res://core/narrative/campaign_runner.gd")
 const SkillTreeScript = preload("res://core/progression/skill_tree.gd")
 const SkillTreeUIScene: PackedScene = preload("res://core/ui/skill_tree_ui.tscn")
 const ModManagerUIScene: PackedScene = preload("res://core/ui/mod_manager_ui.tscn")
+const HoverBikeScene: PackedScene = preload("res://core/vehicles/hover_bike.tscn")
+const LootPickupScene: PackedScene = preload("res://core/combat/loot_pickup.tscn")
+const UplinkZoneScript = preload("res://core/narrative/uplink_zone.gd")
+const ConvoyHaulerScript = preload("res://core/narrative/convoy_hauler.gd")
+const EnemyBaseScript = preload("res://core/enemies/enemy_base.gd")
+const SUNSET_HDRI_PATH := "res://packs/base_campaign/assets/environments/hdri/industrial_sunset_puresky_2k.exr"
 
 @onready var world_env: WorldEnvironment = $WorldEnvironment
 @onready var world_container: Node3D = $WorldContainer
 @onready var player: CharacterBody3D = $Player
-@onready var hud: CanvasLayer = $HUD
+@onready var hud: CanvasLayer = $CombatHUD
+@onready var sun: DirectionalLight3D = $Sun
 
 var campaign_runner: Node = null
 var skill_tree: Node = null
 var skill_tree_ui: CanvasLayer = null
 var mod_manager_ui: CanvasLayer = null
+var _omni_stock_price: float = 94.20
+var _stock_label_3d: Label = null
+var _minimap_timer: float = 0.0
+var _convoy_ref: Node3D = null
 
 
 func _ready() -> void:
-	player.interaction_prompt_changed.connect(hud.set_prompt)
+	if hud.has_method("set_prompt"):
+		player.interaction_prompt_changed.connect(hud.set_prompt)
 	player.interaction_triggered.connect(_on_interaction_triggered)
+	if player.has_signal("player_stats_changed"):
+		player.player_stats_changed.connect(_on_player_stats_changed)
 	SignalBus.sector_travel_requested.connect(_on_sector_travel_requested)
+	SignalBus.weapon_loadout_changed.connect(_on_weapon_loadout_changed)
 
 	campaign_runner = CampaignRunnerScript.new()
 	campaign_runner.name = "CampaignRunner"
@@ -43,11 +58,295 @@ func _ready() -> void:
 	if SaveManager != null and SaveManager.has_method("bind_runtime"):
 		SaveManager.bind_runtime(player, skill_tree, campaign_runner)
 
-	var default_map: MapDefinition = ContentRegistry.get_default_map()
-	if default_map != null:
-		_load_registered_map(default_map)
-	else:
-		SignalBus.ai_log_message.emit("[OVERRIDE] ERROR: No maps registered in ContentRegistry.")
+	_load_neon_megacity_plaza()
+	_sync_hud_from_player()
+
+
+func _process(delta: float) -> void:
+	_omni_stock_price = maxf(0.42, _omni_stock_price - delta * 1.15)
+	if _stock_label_3d != null:
+		_stock_label_3d.text = "OMNI\n$%.2f\n▼ -%.1f%%" % [_omni_stock_price, clampf(100.0 - _omni_stock_price, 0.0, 99.6)]
+	_minimap_timer += delta
+	if _minimap_timer >= 0.12:
+		_minimap_timer = 0.0
+		_update_minimap_and_ticker()
+
+
+func _on_player_stats_changed(hp: float, max_hp: float, shield: float, max_shield: float) -> void:
+	if hud.has_method("update_vitals"):
+		hud.update_vitals(hp, max_hp, shield, max_shield)
+
+
+func _on_weapon_loadout_changed(_names: Array, _active: int, _ammo: int, _mag: int, _reloading: bool, _wname: String, _rarity: String, _elem: String) -> void:
+	_sync_hud_from_player()
+
+
+func _sync_hud_from_player() -> void:
+	if hud.has_method("sync_loadout") and player.has_method("get_loadout_snapshot"):
+		var snap: Array = player.call("get_loadout_snapshot")
+		var active_slot: int = int(player.call("get_active_slot")) if player.has_method("get_active_slot") else 0
+		hud.sync_loadout(snap, active_slot)
+	if hud.has_method("update_vitals") and player.get("health_component") != null:
+		var hc = player.health_component
+		hud.update_vitals(hc.current_health, hc.max_health, hc.current_shield, hc.max_shield)
+
+
+func _update_minimap_and_ticker() -> void:
+	if hud.has_method("update_mission_tracker"):
+		hud.update_mission_tracker("BREACH PLAZA // INTERCEPT CONVOY", "1/3", _omni_stock_price)
+
+
+func _load_neon_megacity_plaza() -> void:
+	_clear_world()
+	_apply_sunset_atmosphere()
+
+	var plaza := Node3D.new()
+	plaza.name = "NeonMegacityRuins"
+	world_container.add_child(plaza)
+
+	# Dark wet-asphalt plaza floor with collision
+	var floor_body := StaticBody3D.new()
+	floor_body.name = "PlazaFloor"
+	var floor_col := CollisionShape3D.new()
+	var floor_shape := BoxShape3D.new()
+	floor_shape.size = Vector3(140.0, 1.0, 140.0)
+	floor_col.shape = floor_shape
+	floor_col.position = Vector3(0.0, -0.5, -18.0)
+	floor_body.add_child(floor_col)
+
+	var floor_mesh := MeshInstance3D.new()
+	var fbox := BoxMesh.new()
+	fbox.size = Vector3(140.0, 1.0, 140.0)
+	var asphalt := StandardMaterial3D.new()
+	asphalt.albedo_color = Color(0.09, 0.10, 0.13)
+	asphalt.metallic = 0.25
+	asphalt.roughness = 0.32
+	fbox.material = asphalt
+	floor_mesh.mesh = fbox
+	floor_mesh.position = Vector3(0.0, -0.5, -18.0)
+	floor_body.add_child(floor_mesh)
+	plaza.add_child(floor_body)
+
+	# Elevated concrete overpass bridge
+	var overpass := MeshInstance3D.new()
+	overpass.name = "OverpassBridge"
+	var obox := BoxMesh.new()
+	obox.size = Vector3(120.0, 1.4, 9.0)
+	var concrete := StylizedMeshFactory.make_cel_material(Color(0.24, 0.23, 0.26), Color.BLACK, 0.0, StylizedMeshFactory.OMNI_AMBER, 0.25)
+	obox.material = concrete
+	overpass.mesh = obox
+	overpass.position = Vector3(0.0, 6.2, -34.0)
+	plaza.add_child(overpass)
+
+	for px in [-28.0, -8.0, 12.0, 32.0]:
+		var pillar := MeshInstance3D.new()
+		var pbox := BoxMesh.new()
+		pbox.size = Vector3(2.4, 6.5, 2.8)
+		pbox.material = concrete
+		pillar.mesh = pbox
+		pillar.position = Vector3(px, 3.0, -34.0)
+		plaza.add_child(pillar)
+
+	# Ruined multi-story skyline buildings
+	var building_specs := [
+		{"pos": Vector3(-34.0, 0.0, -48.0), "size": Vector3(14.0, 34.0, 12.0), "neon": StylizedMeshFactory.SUBVERTED_CYAN},
+		{"pos": Vector3(-16.0, 0.0, -56.0), "size": Vector3(12.0, 46.0, 12.0), "neon": StylizedMeshFactory.OMNI_AMBER},
+		{"pos": Vector3(6.0, 0.0, -60.0), "size": Vector3(16.0, 52.0, 14.0), "neon": StylizedMeshFactory.HOSTILE_RED},
+		{"pos": Vector3(28.0, 0.0, -50.0), "size": Vector3(14.0, 38.0, 12.0), "neon": StylizedMeshFactory.ARCHON_MAGENTA},
+		{"pos": Vector3(-42.0, 0.0, -18.0), "size": Vector3(10.0, 22.0, 16.0), "neon": StylizedMeshFactory.OMNI_AMBER},
+		{"pos": Vector3(40.0, 0.0, -18.0), "size": Vector3(10.0, 26.0, 16.0), "neon": StylizedMeshFactory.SUBVERTED_CYAN},
+	]
+	for idx in range(building_specs.size()):
+		var spec: Dictionary = building_specs[idx]
+		var b_size: Vector3 = spec["size"]
+		var b_neon: Color = spec["neon"]
+		var b_node := AssetResolver.instantiate_first_or_fallback(
+			AssetResolver.DIR_BUILDINGS,
+			func() -> Node3D: return AssetResolver.build_stylized_box(b_size, Color(0.11, 0.12, 0.16), b_neon),
+			b_size.y,
+			b_neon,
+			false
+		)
+		b_node.name = "SkylineBuilding_%d" % idx
+		b_node.position = (spec["pos"] as Vector3) + Vector3(0.0, b_size.y * 0.5, 0.0)
+		plaza.add_child(b_node)
+
+	# Concrete blast barriers for cover
+	var cover_positions := [
+		Vector3(-6.0, 0.0, -13.0),
+		Vector3(6.5, 0.0, -15.0),
+		Vector3(-1.5, 0.0, -19.0),
+		Vector3(10.0, 0.0, -24.0),
+	]
+	for c_idx in range(cover_positions.size()):
+		var barrier := AssetResolver.instantiate_first_or_fallback(
+			AssetResolver.DIR_COVER,
+			func() -> Node3D: return AssetResolver.build_stylized_box(Vector3(3.2, 1.2, 0.7), Color(0.28, 0.28, 0.32), StylizedMeshFactory.OMNI_AMBER),
+			1.2,
+			StylizedMeshFactory.OMNI_AMBER,
+			false
+		)
+		barrier.name = "BlastBarrier_%d" % c_idx
+		barrier.position = cover_positions[c_idx] + Vector3(0.0, 0.6, 0.0)
+		plaza.add_child(barrier)
+
+	# Towering UplinkZone relay tower + live crashing OMNI stock billboard
+	var uplink := UplinkZoneScript.new()
+	uplink.name = "UplinkZone"
+	uplink.add_to_group("uplink_zones")
+	uplink.position = Vector3(16.0, 0.0, -28.0)
+	plaza.add_child(uplink)
+
+	var tower_mesh := AssetResolver.build_stylized_box(Vector3(2.2, 18.0, 2.2), Color(0.14, 0.16, 0.20), StylizedMeshFactory.HOSTILE_RED)
+	tower_mesh.position = Vector3(0.0, 9.0, 0.0)
+	uplink.add_child(tower_mesh)
+
+	var sub_vp := SubViewport.new()
+	sub_vp.name = "StockTickerViewport"
+	sub_vp.size = Vector2i(320, 180)
+	sub_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	uplink.add_child(sub_vp)
+
+	var bg := ColorRect.new()
+	bg.color = Color(0.12, 0.02, 0.03, 1.0)
+	bg.size = Vector2(320, 180)
+	sub_vp.add_child(bg)
+
+	_stock_label_3d = Label.new()
+	_stock_label_3d.text = "OMNI\n$94.20\n▼ -5.8%"
+	_stock_label_3d.modulate = Color(1.0, 0.24, 0.24)
+	_stock_label_3d.size = Vector2(320, 180)
+	_stock_label_3d.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_stock_label_3d.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	sub_vp.add_child(_stock_label_3d)
+
+	var billboard := MeshInstance3D.new()
+	billboard.name = "OmniStockBillboard"
+	var quad := QuadMesh.new()
+	quad.size = Vector2(6.4, 3.6)
+	var bmat := StandardMaterial3D.new()
+	bmat.albedo_texture = sub_vp.get_texture()
+	bmat.emission_enabled = true
+	bmat.emission = Color(1.0, 0.18, 0.18)
+	bmat.emission_energy_multiplier = 2.2
+	bmat.emission_texture = sub_vp.get_texture()
+	bmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	quad.material = bmat
+	billboard.mesh = quad
+	billboard.position = Vector3(0.0, 15.5, 1.4)
+	uplink.add_child(billboard)
+
+	# Drifting sunset smoke/ember particles
+	var embers := GPUParticles3D.new()
+	embers.name = "SunsetEmbers"
+	embers.amount = 64
+	embers.lifetime = 4.5
+	var pmat := ParticleProcessMaterial.new()
+	pmat.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pmat.emission_box_extents = Vector3(28.0, 2.0, 24.0)
+	pmat.gravity = Vector3(0.6, 0.9, 0.2)
+	pmat.color = Color(1.0, 0.55, 0.18, 0.85)
+	embers.process_material = pmat
+	var emesh := BoxMesh.new()
+	emesh.size = Vector3(0.08, 0.08, 0.08)
+	embers.draw_pass_1 = emesh
+	embers.position = Vector3(0.0, 2.0, -20.0)
+	plaza.add_child(embers)
+
+	# Ready HoverBike on the left
+	if HoverBikeScene != null:
+		var bike := HoverBikeScene.instantiate() as Node3D
+		bike.name = "ReadyHoverBike"
+		bike.position = Vector3(-5.5, 0.4, -7.0)
+		plaza.add_child(bike)
+
+	# 1 friendly cyan subverted corp_drone hovering on the right
+	var ally_drone := EnemyBaseScript.new()
+	ally_drone.name = "SubvertedCorpDrone"
+	ally_drone.enemy_id = "corp_drone"
+	ally_drone.faction = "ALLY"
+	ally_drone.add_to_group("subverted_allies")
+	ally_drone.body_color = StylizedMeshFactory.SUBVERTED_CYAN
+	ally_drone.position = Vector3(4.5, 2.2, -8.0)
+	plaza.add_child(ally_drone)
+
+	# 3 hostile red corp_enforcers ahead
+	var enforcer_positions := [
+		Vector3(-4.0, 0.1, -22.0),
+		Vector3(0.5, 0.1, -26.0),
+		Vector3(5.5, 0.1, -21.0),
+	]
+	for e_idx in range(enforcer_positions.size()):
+		var enforcer := EnemyBaseScript.new()
+		enforcer.name = "CorpEnforcer_%d" % e_idx
+		enforcer.enemy_id = "corp_enforcer"
+		enforcer.faction = "HOSTILE"
+		enforcer.max_bio = 120.0
+		enforcer.max_shield = 60.0
+		enforcer.body_color = StylizedMeshFactory.HOSTILE_RED
+		enforcer.body_height = 1.9
+		enforcer.position = enforcer_positions[e_idx]
+		plaza.add_child(enforcer)
+
+	# ConvoyHauler crossing the overpass
+	var convoy := ConvoyHaulerScript.new()
+	convoy.name = "ConvoyHauler"
+	convoy.add_to_group("convoy_haulers")
+	convoy.waypoints = [Vector3(-42.0, 7.6, -34.0), Vector3(42.0, 7.6, -34.0)]
+	convoy.move_speed = 4.5
+	plaza.add_child(convoy)
+	_convoy_ref = convoy
+
+	# 2 glowing 8.5m rarity loot beams on the plaza
+	var loot_specs := [
+		{"pos": Vector3(-2.5, 0.05, -14.0), "rarity": ProceduralWeaponData.Rarity.LEGENDARY},
+		{"pos": Vector3(3.2, 0.05, -16.5), "rarity": ProceduralWeaponData.Rarity.RARE},
+	]
+	for l_idx in range(loot_specs.size()):
+		var ls: Dictionary = loot_specs[l_idx]
+		var pickup := LootPickupScene.instantiate() as CoreLootPickup
+		pickup.name = "PlazaLootBeam_%d" % l_idx
+		var w := ProceduralWeaponGenerator.generate()
+		w.rarity = int(ls["rarity"]) as ProceduralWeaponData.Rarity
+		pickup.weapon = w
+		pickup.position = ls["pos"]
+		plaza.add_child(pickup)
+
+	player.global_position = Vector3(0.0, 1.2, 2.0)
+	player.velocity = Vector3.ZERO
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	SignalBus.sector_loaded.emit("Neon Megacity Ruins", "neon_megacity_ruins", 6001, "neon_megacity_ruins")
+	SignalBus.ai_log_message.emit("[OVERRIDE] Entered Neon Megacity Ruins. OMNI shares plummeting.")
+
+
+func _apply_sunset_atmosphere() -> void:
+	if world_env != null and world_env.environment != null:
+		var env := world_env.environment
+		env.background_mode = Environment.BG_SKY
+		env.tonemap_mode = Environment.TONE_MAPPER_AGX
+		env.sdfgi_enabled = true
+		env.ssao_enabled = true
+		env.glow_enabled = true
+		env.glow_hdr_threshold = 1.0
+		env.fog_enabled = true
+		env.fog_light_color = Color(0.95, 0.52, 0.24)
+		env.fog_density = 0.0065
+		env.fog_sky_affect = 0.0
+		env.volumetric_fog_enabled = true
+		env.volumetric_fog_density = 0.009
+		env.volumetric_fog_albedo = Color(1.0, 0.60, 0.28)
+		env.volumetric_fog_sky_affect = 0.0
+		if ResourceLoader.exists(SUNSET_HDRI_PATH):
+			var tex := ResourceLoader.load(SUNSET_HDRI_PATH)
+			if tex is Texture2D:
+				var sky := Sky.new()
+				var pmat := PanoramaSkyMaterial.new()
+				pmat.panorama = tex as Texture2D
+				sky.sky_material = pmat
+				env.sky = sky
+	if sun != null:
+		sun.light_color = Color(1.0, 0.68, 0.36)
+		sun.light_energy = 1.85
 
 
 func _on_interaction_triggered(_target: Node, message: String) -> void:

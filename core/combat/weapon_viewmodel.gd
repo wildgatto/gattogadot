@@ -47,6 +47,7 @@ func _ready() -> void:
 	)
 	add_child(_model_root)
 	_collect_emissive_mats(_model_root)
+	_build_robotic_arms()
 
 	_muzzle_light = OmniLight3D.new()
 	_muzzle_light.position = Vector3(0.0, 0.04, -0.45)
@@ -68,6 +69,39 @@ func _ready() -> void:
 	_tracer_mesh.position = Vector3(0.0, 0.03, -6.5)
 	_tracer_mesh.visible = false
 	add_child(_tracer_mesh)
+
+
+func _build_robotic_arms() -> void:
+	var arm_mat := StylizedMeshFactory.make_cel_material(Color(0.22, 0.25, 0.30), Color.BLACK, 0.0, element_color, 0.4)
+	var joint_mat := StylizedMeshFactory.make_cel_material(element_color, element_color, 1.4, element_color, 0.5)
+	var right_arm := MeshInstance3D.new()
+	right_arm.name = "RightRoboticArm"
+	var r_mesh := BoxMesh.new()
+	r_mesh.size = Vector3(0.09, 0.09, 0.38)
+	right_arm.mesh = r_mesh
+	right_arm.material_override = arm_mat
+	right_arm.position = Vector3(0.06, -0.09, 0.20)
+	right_arm.rotation_degrees = Vector3(-8.0, 12.0, 0.0)
+	add_child(right_arm)
+
+	var left_arm := MeshInstance3D.new()
+	left_arm.name = "LeftRoboticArm"
+	var l_mesh := BoxMesh.new()
+	l_mesh.size = Vector3(0.08, 0.08, 0.34)
+	left_arm.mesh = l_mesh
+	left_arm.material_override = arm_mat
+	left_arm.position = Vector3(-0.14, -0.10, 0.04)
+	left_arm.rotation_degrees = Vector3(-6.0, -34.0, 0.0)
+	add_child(left_arm)
+
+	var wrist_ring := MeshInstance3D.new()
+	wrist_ring.name = "RightWristGlow"
+	var w_mesh := BoxMesh.new()
+	w_mesh.size = Vector3(0.098, 0.098, 0.03)
+	wrist_ring.mesh = w_mesh
+	wrist_ring.material_override = joint_mat
+	wrist_ring.position = Vector3(0.05, -0.08, 0.08)
+	add_child(wrist_ring)
 
 
 func _build_fallback_blaster() -> Node3D:
