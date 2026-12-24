@@ -127,23 +127,7 @@ func _rebuild_visuals() -> void:
 	var hat_kind := str(palette.get("hat", "none"))
 	var asset_id := str(governor_data.get("asset_id", ""))
 	var state_code := str(governor_data.get("state", "")).to_lower().strip_edges()
-	var gov_dir := AssetResolver.MODELS_ROOT.path_join("governors")
-	var model_path := ""
-	if not state_code.is_empty():
-		var gov_candidate := gov_dir.path_join("gov_%s.glb" % state_code)
-		if ResourceLoader.exists(gov_candidate) or FileAccess.file_exists(gov_candidate):
-			model_path = gov_candidate
-	if model_path.is_empty():
-		var da := DirAccess.open(gov_dir)
-		if da != null:
-			da.list_dir_begin()
-			var fname := da.get_next()
-			while not fname.is_empty():
-				if not da.current_is_dir() and fname.to_lower().ends_with(".glb"):
-					model_path = gov_dir.path_join(fname)
-					break
-				fname = da.get_next()
-			da.list_dir_end()
+	var model_path := GLBModelLoader.find_governor_glb(state_code)
 	if model_path.is_empty() and not asset_id.is_empty():
 		var model_dir := AssetResolver.MODELS_ROOT.path_join(asset_id)
 		var listed := AssetResolver.list_models(model_dir)
@@ -156,7 +140,7 @@ func _rebuild_visuals() -> void:
 		built = _load_governor_glb(model_path, 1.9)
 		if built != null:
 			loaded_glb_path = model_path
-			print("[TUTORIAL] Loaded Governor GLB: %s" % model_path)
+			print("[WORLD] Spawned Governor GLB for %s: %s" % [state_code.to_upper(), model_path.get_file()])
 	if built == null:
 		built = _build_procedural_governor(primary, secondary, accent, hat_kind)
 
@@ -350,46 +334,12 @@ func _make_emissive_mat(col: Color, energy: float) -> StandardMaterial3D:
 
 
 func _load_governor_glb(path: String, target_height: float) -> Node3D:
-	var scene: Node = null
-	if ResourceLoader.exists(path):
-		var res := ResourceLoader.load(path)
-		if res is PackedScene:
-			scene = (res as PackedScene).instantiate()
-	if scene == null and FileAccess.file_exists(path):
-		var doc := GLTFDocument.new()
-		var state := GLTFState.new()
-		if doc.append_from_file(ProjectSettings.globalize_path(path), state) == OK:
-			scene = doc.generate_scene(state)
-	if scene == null or not (scene is Node3D):
+	var model := GLBModelLoader.load_glb(path)
+	if model == null:
 		return null
 
 	var root := Node3D.new()
 	root.name = "GovernorGLBRoot"
-	var model := scene as Node3D
 	root.add_child(model)
-
-	# Compute bounds to normalize height to ~target_height and snap feet to y = 0
-	var min_y := INF
-	var max_y := -INF
-	var found := false
-	var stack: Array[Node] = [model]
-	while not stack.is_empty():
-		var cur: Node = stack.pop_back()
-		if cur is MeshInstance3D:
-			var mi := cur as MeshInstance3D
-			if mi.mesh != null:
-				var aabb := mi.mesh.get_aabb()
-				var xf := model.global_transform.affine_inverse() * mi.global_transform if mi.is_inside_tree() else mi.transform
-				var b_min := xf * aabb.position
-				var b_max := xf * (aabb.position + aabb.size)
-				min_y = minf(min_y, minf(b_min.y, b_max.y))
-				max_y = maxf(max_y, maxf(b_min.y, b_max.y))
-				found = true
-		for ch in cur.get_children():
-			stack.append(ch)
-	if found and max_y > min_y:
-		var raw_h := max_y - min_y
-		var s := target_height / maxf(raw_h, 0.01)
-		model.scale = Vector3.ONE * s
-		model.position.y = -min_y * s
+	GLBModelLoader.auto_scale_and_ground(model, target_height)
 	return root

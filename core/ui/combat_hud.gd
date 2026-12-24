@@ -171,8 +171,8 @@ func _build_milestone10_overlays() -> void:
 	_ability_bar.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	_ability_bar.offset_left = -150.0
 	_ability_bar.offset_right = 150.0
-	_ability_bar.offset_top = -62.0
-	_ability_bar.offset_bottom = -18.0
+	_ability_bar.offset_top = -60.0
+	_ability_bar.offset_bottom = -16.0
 	_ability_bar.alignment = BoxContainer.ALIGNMENT_CENTER
 	_ability_bar.add_theme_constant_override("separation", 10)
 	add_child(_ability_bar)

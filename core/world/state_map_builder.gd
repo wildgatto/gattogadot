@@ -30,13 +30,9 @@ static func resolve_landmark_model(landmark_id: String, hub_id: String, world_xz
 	var models := AssetResolver.list_models(folder)
 	if models.is_empty():
 		return null
-	var res := ResourceLoader.load(models[0])
-	if not (res is PackedScene):
+	var node := GLBModelLoader.load_glb(models[0])
+	if node == null:
 		return null
-	var inst := (res as PackedScene).instantiate()
-	if not (inst is Node3D):
-		return null
-	var node := inst as Node3D
 	node.name = "LandmarkGLB_%s" % landmark_id
 	AssetResolver.normalize_bounds(node, target_height)
 	var gy := sample_terrain_height(world_xz.x, world_xz.y, hub_id) - _active_anchor_y
@@ -329,44 +325,8 @@ static func build_hub_set_piece(parent: Node3D, hub_id: String, anchor_y: float 
 		root.add_child(landmark_glb)
 	var landmark_console := attach_landmark_console(root, hub_id, Vector2(4.0, -14.0))
 
-	# Marked Fast Travel arrival pad with collision
-	var pad := StaticBody3D.new()
-	pad.name = "ArrivalPad"
-	var pmesh := MeshInstance3D.new()
-	var pcyl := CylinderMesh.new()
-	pcyl.top_radius = 6.5
-	pcyl.bottom_radius = 7.2
-	pcyl.height = 0.35
-	var pmat := StandardMaterial3D.new()
-	pmat.albedo_color = Color(0.14, 0.18, 0.25)
-	pmat.metallic = 0.55
-	pmat.roughness = 0.35
-	pcyl.material = pmat
-	pmesh.mesh = pcyl
-	pmesh.position = Vector3(0.0, -0.175, 0.0)
-	pad.add_child(pmesh)
-
-	var pcol := CollisionShape3D.new()
-	var pshape := CylinderShape3D.new()
-	pshape.radius = 7.0
-	pshape.height = 0.4
-	pcol.shape = pshape
-	pcol.position = Vector3(0.0, -0.2, 0.0)
-	pad.add_child(pcol)
-
-	var ring := MeshInstance3D.new()
-	var torus := TorusMesh.new()
-	torus.inner_radius = 6.1
-	torus.outer_radius = 6.45
-	var rmat := StandardMaterial3D.new()
-	rmat.albedo_color = Color(0.18, 0.90, 1.0)
-	rmat.emission_enabled = true
-	rmat.emission = Color(0.18, 0.90, 1.0)
-	rmat.emission_energy_multiplier = 2.0
-	torus.material = rmat
-	ring.mesh = torus
-	ring.position = Vector3(0.0, 0.03, 0.0)
-	pad.add_child(ring)
+	# Stylized sci-fi Tactical Drop Pad (matte octagonal deck + markings + corner beacons)
+	var pad := _build_tactical_drop_pad()
 	root.add_child(pad)
 
 	var theme_info := get_state_theme(hub_id)
@@ -1289,3 +1249,184 @@ static func _add_emissive_pillar(parent: Node3D, pos: Vector3, col: Color) -> vo
 	mi.mesh = bm
 	mi.position = pos
 	parent.add_child(mi)
+
+
+static func _build_tactical_drop_pad() -> StaticBody3D:
+	var pad := StaticBody3D.new()
+	pad.name = "ArrivalPad"
+
+	# 1. Matte dark gunmetal/concrete octagonal deck (NO mirror reflections, NO stretched UVs)
+	var deck_mat := StandardMaterial3D.new()
+	deck_mat.albedo_color = Color(0.16, 0.18, 0.21)
+	deck_mat.roughness = 0.80
+	deck_mat.metallic = 0.15
+
+	var deck_mesh := MeshInstance3D.new()
+	deck_mesh.name = "OctagonalDeck"
+	var deck_cyl := CylinderMesh.new()
+	deck_cyl.radial_segments = 8
+	deck_cyl.top_radius = 6.6
+	deck_cyl.bottom_radius = 7.4
+	deck_cyl.height = 0.36
+	deck_cyl.material = deck_mat
+	deck_mesh.mesh = deck_cyl
+	deck_mesh.position = Vector3(0.0, -0.18, 0.0)
+	deck_mesh.rotation_degrees.y = 22.5
+	pad.add_child(deck_mesh)
+
+	# 2. Collision cylinder aligned to y = 0 top surface
+	var pcol := CollisionShape3D.new()
+	var pshape := CylinderShape3D.new()
+	pshape.radius = 7.0
+	pshape.height = 0.4
+	pcol.shape = pshape
+	pcol.position = Vector3(0.0, -0.2, 0.0)
+	pad.add_child(pcol)
+
+	# 3. Crisp top tactical decal plane ("H" crosshair, recessed seams, perimeter hazard curb)
+	var decal_mat := StandardMaterial3D.new()
+	decal_mat.albedo_texture = _create_drop_pad_texture()
+	decal_mat.roughness = 0.80
+	decal_mat.metallic = 0.15
+	decal_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var decal_mesh := MeshInstance3D.new()
+	decal_mesh.name = "DropPadMarkings"
+	var decal_quad := PlaneMesh.new()
+	decal_quad.size = Vector2(12.2, 12.2)
+	decal_quad.material = decal_mat
+	decal_mesh.mesh = decal_quad
+	decal_mesh.position = Vector3(0.0, 0.008, 0.0)
+	pad.add_child(decal_mesh)
+
+	# 4. Subtle ground-hugging perimeter trim ring
+	var trim_mat := StandardMaterial3D.new()
+	trim_mat.albedo_color = Color(0.10, 0.12, 0.15)
+	trim_mat.roughness = 0.82
+	trim_mat.metallic = 0.2
+	var trim := MeshInstance3D.new()
+	trim.name = "PerimeterTrim"
+	var trim_cyl := CylinderMesh.new()
+	trim_cyl.radial_segments = 8
+	trim_cyl.top_radius = 7.65
+	trim_cyl.bottom_radius = 7.95
+	trim_cyl.height = 0.10
+	trim_cyl.material = trim_mat
+	trim.mesh = trim_cyl
+	trim.position = Vector3(0.0, -0.31, 0.0)
+	trim.rotation_degrees.y = 22.5
+	pad.add_child(trim)
+
+	# 5. Subtle grounded interaction ring (y = pad_top + 0.03m)
+	var ring_mat := StandardMaterial3D.new()
+	ring_mat.albedo_color = Color(0.20, 0.86, 1.0, 0.85)
+	ring_mat.emission_enabled = true
+	ring_mat.emission = Color(0.20, 0.86, 1.0)
+	ring_mat.emission_energy_multiplier = 1.25
+	ring_mat.roughness = 0.65
+	var ring := MeshInstance3D.new()
+	ring.name = "InteractionRing"
+	var torus := TorusMesh.new()
+	torus.inner_radius = 5.45
+	torus.outer_radius = 5.58
+	torus.material = ring_mat
+	ring.mesh = torus
+	ring.position = Vector3(0.0, 0.03, 0.0)
+	pad.add_child(ring)
+
+	# 6. 4 angled corner beacon pylons with soft cyan/amber glowing caps
+	var pylon_mat := StandardMaterial3D.new()
+	pylon_mat.albedo_color = Color(0.20, 0.23, 0.27)
+	pylon_mat.roughness = 0.78
+	pylon_mat.metallic = 0.22
+	var beacon_colors := [
+		Color(0.20, 0.88, 1.0),
+		Color(1.0, 0.68, 0.18),
+		Color(0.20, 0.88, 1.0),
+		Color(1.0, 0.68, 0.18),
+	]
+	var corners := [
+		Vector3(4.8, 0.0, 4.8),
+		Vector3(-4.8, 0.0, 4.8),
+		Vector3(-4.8, 0.0, -4.8),
+		Vector3(4.8, 0.0, -4.8),
+	]
+	for i in range(4):
+		var pylon := MeshInstance3D.new()
+		pylon.name = "BeaconPylon_%d" % i
+		var pm := BoxMesh.new()
+		pm.size = Vector3(0.36, 0.95, 0.36)
+		pm.material = pylon_mat
+		pylon.mesh = pm
+		pylon.position = corners[i] + Vector3(0.0, 0.42, 0.0)
+		var out_dir := corners[i].normalized()
+		pylon.look_at_from_position(pylon.position, pylon.position + out_dir, Vector3.UP)
+		pylon.rotate_object_local(Vector3.RIGHT, deg_to_rad(14.0))
+		pad.add_child(pylon)
+
+		var cap := MeshInstance3D.new()
+		var cm := BoxMesh.new()
+		cm.size = Vector3(0.28, 0.14, 0.28)
+		var cmat := StandardMaterial3D.new()
+		cmat.albedo_color = beacon_colors[i]
+		cmat.emission_enabled = true
+		cmat.emission = beacon_colors[i]
+		cmat.emission_energy_multiplier = 1.6
+		cm.material = cmat
+		cap.mesh = cm
+		cap.position = Vector3(0.0, 0.50, 0.0)
+		pylon.add_child(cap)
+
+	# 7. Short front access ramp blending cleanly into terrain
+	var ramp := MeshInstance3D.new()
+	ramp.name = "AccessRamp"
+	var rbox := BoxMesh.new()
+	rbox.size = Vector3(3.4, 0.18, 2.2)
+	rbox.material = deck_mat
+	ramp.mesh = rbox
+	ramp.position = Vector3(0.0, -0.18, 7.1)
+	ramp.rotation_degrees.x = 9.0
+	pad.add_child(ramp)
+
+	return pad
+
+
+static func _create_drop_pad_texture() -> ImageTexture:
+	var size := 512
+	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0.0, 0.0, 0.0, 0.0))
+
+	var center := Vector2(size * 0.5, size * 0.5)
+	var seam_col := Color(0.08, 0.09, 0.11, 0.72)
+	var white_col := Color(0.88, 0.91, 0.94, 0.90)
+	var amber_col := Color(0.96, 0.68, 0.16, 0.92)
+
+	for y in range(size):
+		for x in range(size):
+			var p := Vector2(x, y) - center
+			var d := p.length()
+			# Subtle recessed panel seams
+			if d < 215.0 and (absf(p.x) < 2.0 or absf(p.y) < 2.0 or absf(absf(p.x) - 108.0) < 1.5 or absf(absf(p.y) - 108.0) < 1.5):
+				img.set_pixel(x, y, seam_col)
+			# Outer hazard-stripe curb ring
+			if d >= 218.0 and d <= 242.0:
+				var angle := atan2(p.y, p.x)
+				var stripe := int(floor((angle + PI) / (TAU / 36.0))) % 2
+				if stripe == 0:
+					img.set_pixel(x, y, amber_col)
+				else:
+					img.set_pixel(x, y, Color(0.10, 0.11, 0.13, 0.92))
+			# Inner crosshair ring
+			elif d >= 140.0 and d <= 150.0:
+				img.set_pixel(x, y, white_col)
+
+	# Crisp central "H" landing-zone marking
+	var draw_rect := func(rx: int, ry: int, rw: int, rh: int, col: Color) -> void:
+		for yy in range(maxi(0, ry), mini(size, ry + rh)):
+			for xx in range(maxi(0, rx), mini(size, rx + rw)):
+				img.set_pixel(xx, yy, col)
+
+	draw_rect.call(196, 176, 22, 160, white_col)
+	draw_rect.call(294, 176, 22, 160, white_col)
+	draw_rect.call(218, 245, 76, 22, amber_col)
+
+	return ImageTexture.create_from_image(img)
