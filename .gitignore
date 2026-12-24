@@ -41,3 +41,5 @@ packs/base_campaign/assets/models/evil_ai/*.glb
 packs/base_campaign/assets/models/landmarks/*.glb*.glb.import
 *.glb.import
 *.gd.uid
+*.png
+*.import
