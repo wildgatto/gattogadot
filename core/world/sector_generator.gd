@@ -10,17 +10,30 @@ const CORP_ENFORCER_SCENE: PackedScene = preload("res://packs/base_campaign/enem
 const CORP_JUGGERNAUT_BOSS_SCENE: PackedScene = preload("res://packs/base_campaign/enemies/corp_juggernaut_boss.tscn")
 const TERRAIN_SHADER: Shader = preload("res://core/shaders/stylized_terrain.gdshader")
 
+const ORIGIN_REBASE_DISTANCE: float = 1500.0
+
 @export var terrain_size: float = 120.0
 @export var terrain_subdivisions: int = 40
+@export var enable_chunk_streaming: bool = true
+@export var chunk_size: float = 120.0
+@export var chunk_subdivisions: int = 18
 
 var _rng := RandomNumberGenerator.new()
 var _noise := FastNoiseLite.new()
 var _amplitude: float = 4.0
 var _active_biome: BiomeProfile = null
+var _chunks: Dictionary = {} # Vector2i -> Node3D
+var _center_chunk: Vector2i = Vector2i(0, 0)
+var _origin_offset: Vector3 = Vector3.ZERO
+var _seed_value: int = 0
+var _tracked_player: Node3D = null
 
 
 func generate_sector(seed_value: int, biome: BiomeProfile) -> Vector3:
+	_seed_value = seed_value
 	_active_biome = biome
+	_origin_offset = Vector3.ZERO
+	clear_chunks()
 	_rng.seed = seed_value
 	_noise.seed = seed_value
 	_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
@@ -43,8 +56,132 @@ func generate_sector(seed_value: int, biome: BiomeProfile) -> Vector3:
 	_spawn_enemies(enemy_count)
 	_spawn_return_terminal()
 
+	if enable_chunk_streaming:
+		update_chunks(Vector3.ZERO)
+
 	var spawn_y: float = _sample_height(0.0, 5.0) + 1.5
 	return Vector3(0.0, spawn_y, 5.0)
+
+
+func _process(_delta: float) -> void:
+	if not enable_chunk_streaming:
+		return
+	if _tracked_player == null or not is_instance_valid(_tracked_player):
+		_tracked_player = get_tree().get_first_node_in_group("player") as Node3D if get_tree() else null
+	if _tracked_player == null:
+		return
+	var ppos := _tracked_player.global_position
+	var flat_dist := Vector2(ppos.x, ppos.z).length()
+	if flat_dist > ORIGIN_REBASE_DISTANCE:
+		_rebase_origin(Vector3(ppos.x, 0.0, ppos.z))
+	update_chunks(_tracked_player.global_position)
+
+
+func update_chunks(player_local_pos: Vector3) -> void:
+	var world_pos := player_local_pos + _origin_offset
+	var new_center := Vector2i(
+		int(floor(world_pos.x / chunk_size + 0.5)),
+		int(floor(world_pos.z / chunk_size + 0.5))
+	)
+	if not _chunks.is_empty() and new_center == _center_chunk:
+		return
+	_center_chunk = new_center
+
+	var wanted: Dictionary = {}
+	for dz in range(-1, 2):
+		for dx in range(-1, 2):
+			var coord := Vector2i(new_center.x + dx, new_center.y + dz)
+			wanted[coord] = true
+			if not _chunks.has(coord) and coord != Vector2i.ZERO:
+				_chunks[coord] = _build_chunk(coord)
+
+	var to_remove: Array[Vector2i] = []
+	for key in _chunks.keys():
+		if not wanted.has(key):
+			to_remove.append(key)
+	for coord in to_remove:
+		var node: Node3D = _chunks[coord]
+		_chunks.erase(coord)
+		if is_instance_valid(node):
+			node.queue_free()
+
+
+func clear_chunks() -> void:
+	for key in _chunks.keys():
+		var node: Node3D = _chunks[key]
+		if is_instance_valid(node):
+			node.queue_free()
+	_chunks.clear()
+
+
+func _rebase_origin(shift: Vector3) -> void:
+	_origin_offset += shift
+	for child in get_children():
+		if child is Node3D:
+			(child as Node3D).global_position -= shift
+	if _tracked_player and is_instance_valid(_tracked_player):
+		_tracked_player.global_position -= shift
+	SignalBus.ai_log_message.emit("[OVERRIDE] Floating-origin rebased by (%.0fm, %.0fm)." % [shift.x, shift.z])
+
+
+func _build_chunk(coord: Vector2i) -> Node3D:
+	var chunk := Node3D.new()
+	chunk.name = "Chunk_%d_%d" % [coord.x, coord.y]
+	var origin_x := float(coord.x) * chunk_size - _origin_offset.x
+	var origin_z := float(coord.y) * chunk_size - _origin_offset.z
+	chunk.position = Vector3(origin_x, 0.0, origin_z)
+
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var half := chunk_size * 0.5
+	var step := chunk_size / float(chunk_subdivisions)
+	var wx_base := float(coord.x) * chunk_size
+	var wz_base := float(coord.y) * chunk_size
+
+	for gz in range(chunk_subdivisions):
+		for gx in range(chunk_subdivisions):
+			var lx0 := -half + gx * step
+			var lz0 := -half + gz * step
+			var lx1 := lx0 + step
+			var lz1 := lz0 + step
+
+			var v00 := Vector3(lx0, _sample_height(wx_base + lx0, wz_base + lz0), lz0)
+			var v10 := Vector3(lx1, _sample_height(wx_base + lx1, wz_base + lz0), lz0)
+			var v01 := Vector3(lx0, _sample_height(wx_base + lx0, wz_base + lz1), lz1)
+			var v11 := Vector3(lx1, _sample_height(wx_base + lx1, wz_base + lz1), lz1)
+
+			st.set_uv(Vector2(float(gx) / chunk_subdivisions, float(gz) / chunk_subdivisions))
+			st.add_vertex(v00)
+			st.set_uv(Vector2(float(gx + 1) / chunk_subdivisions, float(gz) / chunk_subdivisions))
+			st.add_vertex(v10)
+			st.set_uv(Vector2(float(gx + 1) / chunk_subdivisions, float(gz + 1) / chunk_subdivisions))
+			st.add_vertex(v11)
+
+			st.set_uv(Vector2(float(gx) / chunk_subdivisions, float(gz) / chunk_subdivisions))
+			st.add_vertex(v00)
+			st.set_uv(Vector2(float(gx + 1) / chunk_subdivisions, float(gz + 1) / chunk_subdivisions))
+			st.add_vertex(v11)
+			st.set_uv(Vector2(float(gx) / chunk_subdivisions, float(gz + 1) / chunk_subdivisions))
+			st.add_vertex(v01)
+
+	st.generate_normals()
+	var mesh := st.commit()
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = _active_biome.ground_color if _active_biome else Color(0.36, 0.31, 0.24)
+	mat.roughness = 0.92
+	mesh.surface_set_material(0, mat)
+
+	var body := StaticBody3D.new()
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	body.add_child(mi)
+	var col := CollisionShape3D.new()
+	col.shape = mesh.create_trimesh_shape()
+	body.add_child(col)
+	chunk.add_child(body)
+
+	add_child(chunk)
+	return chunk
 
 
 func _sample_height(x: float, z: float) -> float:
