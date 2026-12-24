@@ -39,11 +39,12 @@ var _reload_dip: float = 0.0
 const PREFERRED_WEAPON_PATTERNS: Array[String] = [
 	"*AssaultRifle*",
 	"*Rifle*",
+	"*SciFi*",
+	"AR_*",
+	"Sniper_*",
 	"*SMG*",
 	"*Shotgun*",
 	"*Pistol*",
-	"AR_*",
-	"Sniper_*",
 ]
 const EXCLUDED_PART_PATTERNS: Array[String] = [
 	"*Accessory*",
@@ -162,6 +163,24 @@ func _build_robotic_arms() -> void:
 	wrist_ring.material_override = joint_mat
 	wrist_ring.position = Vector3(0.05, -0.08, 0.08)
 	add_child(wrist_ring)
+
+	var left_coil := MeshInstance3D.new()
+	left_coil.name = "LeftShockCoil"
+	var lc_mesh := BoxMesh.new()
+	lc_mesh.size = Vector3(0.09, 0.09, 0.028)
+	left_coil.mesh = lc_mesh
+	left_coil.material_override = joint_mat
+	left_coil.position = Vector3(-0.11, -0.09, -0.06)
+	add_child(left_coil)
+
+	var receiver_coil := MeshInstance3D.new()
+	receiver_coil.name = "ReceiverShockCoil"
+	var rc_mesh := BoxMesh.new()
+	rc_mesh.size = Vector3(0.11, 0.045, 0.16)
+	receiver_coil.mesh = rc_mesh
+	receiver_coil.material_override = joint_mat
+	receiver_coil.position = Vector3(-0.02, 0.03, -0.10)
+	add_child(receiver_coil)
 
 
 func _build_fallback_blaster() -> Node3D:

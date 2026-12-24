@@ -124,9 +124,9 @@ func _load_neon_megacity_plaza() -> void:
 	var fbox := BoxMesh.new()
 	fbox.size = Vector3(140.0, 1.0, 140.0)
 	var asphalt := StandardMaterial3D.new()
-	asphalt.albedo_color = Color(0.16, 0.18, 0.22)
-	asphalt.metallic = 0.35
-	asphalt.roughness = 0.38
+	asphalt.albedo_color = Color(0.14, 0.16, 0.20)
+	asphalt.metallic = 0.42
+	asphalt.roughness = 0.28
 	asphalt.uv1_scale = Vector3(24.0, 24.0, 1.0)
 	if ResourceLoader.exists(ASPHALT_DIFF_PATH):
 		asphalt.albedo_texture = ResourceLoader.load(ASPHALT_DIFF_PATH) as Texture2D
@@ -235,7 +235,8 @@ func _load_neon_megacity_plaza() -> void:
 
 	_stock_billboard = HoloStockBillboardScript.new()
 	_stock_billboard.name = "HoloStockBillboard"
-	_stock_billboard.position = Vector3(0.0, 15.5, 1.8)
+	_stock_billboard.billboard_size = Vector2(14.0, 8.5)
+	_stock_billboard.position = Vector3(0.0, 15.8, 1.8)
 	uplink.add_child(_stock_billboard)
 
 	# Cool cyan bounce fill light near the plaza center
@@ -268,24 +269,24 @@ func _load_neon_megacity_plaza() -> void:
 	if HoverBikeScene != null:
 		var bike := HoverBikeScene.instantiate() as Node3D
 		bike.name = "ReadyHoverBike"
-		bike.position = Vector3(-5.5, 0.4, -7.0)
+		bike.position = Vector3(-5.2, 0.4, -7.0)
 		plaza.add_child(bike)
 
-	# 1 friendly cyan subverted corp_drone hovering on the right
+	# 1 friendly cyan subverted corp_drone hovering upper-right
 	var ally_drone := EnemyBaseScript.new()
 	ally_drone.name = "SubvertedCorpDrone"
 	ally_drone.enemy_id = "corp_drone"
 	ally_drone.faction = "ALLY"
 	ally_drone.add_to_group("subverted_allies")
 	ally_drone.body_color = StylizedMeshFactory.SUBVERTED_CYAN
-	ally_drone.position = Vector3(4.5, 2.2, -8.0)
+	ally_drone.position = Vector3(4.5, 3.6, -8.5)
 	plaza.add_child(ally_drone)
 
-	# 3 hostile red corp_enforcers ahead
+	# 3 hostile red corp_enforcers ahead in clear formation
 	var enforcer_positions := [
-		Vector3(-4.0, 0.1, -22.0),
-		Vector3(0.5, 0.1, -26.0),
-		Vector3(5.5, 0.1, -21.0),
+		Vector3(-4.2, 0.1, -18.0),
+		Vector3(0.2, 0.1, -21.0),
+		Vector3(4.8, 0.1, -18.0),
 	]
 	for e_idx in range(enforcer_positions.size()):
 		var enforcer := EnemyBaseScript.new()
@@ -310,8 +311,8 @@ func _load_neon_megacity_plaza() -> void:
 
 	# 2 glowing 8.5m rarity loot beams in clear view on the plaza
 	var loot_specs := [
-		{"pos": Vector3(-2.5, 0.05, -10.0), "rarity": ProceduralWeaponData.Rarity.LEGENDARY},
-		{"pos": Vector3(2.8, 0.05, -12.0), "rarity": ProceduralWeaponData.Rarity.EPIC},
+		{"pos": Vector3(-3.2, 0.05, -10.0), "rarity": ProceduralWeaponData.Rarity.LEGENDARY},
+		{"pos": Vector3(4.6, 0.05, -11.5), "rarity": ProceduralWeaponData.Rarity.EPIC},
 	]
 	for l_idx in range(loot_specs.size()):
 		var ls: Dictionary = loot_specs[l_idx]
@@ -334,23 +335,20 @@ func _apply_sunset_atmosphere() -> void:
 	if world_env != null and world_env.environment != null:
 		var env := world_env.environment
 		env.background_mode = Environment.BG_SKY
-		env.background_energy_multiplier = 0.62
+		env.background_energy_multiplier = 0.55
 		env.tonemap_mode = Environment.TONE_MAPPER_ACES
-		env.tonemap_exposure = 0.78
-		env.sdfgi_enabled = true
-		env.ssao_enabled = true
+		env.tonemap_exposure = 0.72
+		env.sdfgi_enabled = false
+		env.ssao_enabled = false
 		env.glow_enabled = true
-		env.glow_intensity = 0.6
-		env.glow_bloom = 0.12
-		env.glow_hdr_threshold = 1.1
+		env.glow_intensity = 0.65
+		env.glow_bloom = 0.14
+		env.glow_hdr_threshold = 1.05
 		env.fog_enabled = true
-		env.fog_light_color = Color(1.0, 0.52, 0.24)
-		env.fog_density = 0.0055
+		env.fog_light_color = Color(0.92, 0.44, 0.22)
+		env.fog_density = 0.004
 		env.fog_sky_affect = 0.0
-		env.volumetric_fog_enabled = true
-		env.volumetric_fog_density = 0.007
-		env.volumetric_fog_albedo = Color(1.0, 0.54, 0.24)
-		env.volumetric_fog_sky_affect = 0.0
+		env.volumetric_fog_enabled = false
 		if ResourceLoader.exists(SUNSET_HDRI_PATH):
 			var tex := ResourceLoader.load(SUNSET_HDRI_PATH)
 			if tex is Texture2D:
@@ -360,8 +358,8 @@ func _apply_sunset_atmosphere() -> void:
 				sky.sky_material = pmat
 				env.sky = sky
 	if sun != null:
-		sun.light_color = Color(1.0, 0.549, 0.259) # #ff8c42
-		sun.light_energy = 1.25
+		sun.light_color = Color(1.0, 0.50, 0.22)
+		sun.light_energy = 1.2
 
 
 func _apply_shader_recursive(node: Node, shader_mat: ShaderMaterial) -> void:

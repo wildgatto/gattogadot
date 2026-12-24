@@ -79,3 +79,9 @@
 - Extended `core/autoloads/save_manager.gd` to persist `workbench.salvaged_parts` and `escalation.best_wave`.
 - Updated `docs/modding/schemas/campaign.schema.json` with all Milestone 3 & 4 objective types and fields.
 - Headless QA: 220 passed, 0 failed (all 8+ built-in campaigns validated).
+
+## Milestone 6 — Visual Parity Pass Matching Target Mockup
+- Disabled heavy SDFGI, SSAO, and volumetric fog in `scenes/main.tscn` and `scripts/main.gd` for Intel Iris Xe friendliness while keeping rich ACES orange-red sunset exposure (`tonemap_exposure = 0.72`, `background_energy_multiplier = 0.55`).
+- Updated `core/combat/weapon_viewmodel.gd` to prioritize `*AssaultRifle*`, `*Rifle*`, `*SciFi*` models and added glowing cyan shock coils on the foreground robotic arms and receiver.
+- Refined plaza asphalt reflectivity (`roughness = 0.28`, `metallic = 0.42`), enlarged `HoloStockBillboard` to `14.0 x 8.5` centered above the overpass, and positioned hero entities (`ReadyHoverBike`, `SubvertedCorpDrone` upper-right, 3 `CorpEnforcer` mechs, and gold/violet loot beams) to match the target mockup composition.
+- Headless QA: 239 passed, 0 failed; `--quit-after 5` exited cleanly.
