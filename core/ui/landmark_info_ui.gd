@@ -224,6 +224,12 @@ func open_plaque(landmark_id: String, mission_data: Dictionary = {}, is_liberate
 	if target_save != null and target_save.has_method("discover_landmark"):
 		newly_discovered = bool(target_save.call("discover_landmark", landmark_id, EXPLORER_BONUS_CREDITS))
 	if newly_discovered:
+		var audio_mgr := get_node_or_null("/root/AudioManager") if is_inside_tree() else null
+		if audio_mgr != null:
+			if audio_mgr.has_method("play_codex_chime"):
+				audio_mgr.call("play_codex_chime")
+			if audio_mgr.has_method("play_vo_landmark_discovered"):
+				audio_mgr.call("play_vo_landmark_discovered")
 		landmark_discovered.emit(landmark_id, EXPLORER_BONUS_CREDITS)
 
 	plaque_opened.emit(landmark_id)

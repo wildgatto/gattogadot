@@ -20,7 +20,8 @@
       "greeting": "Welcome to Birmingham Iron Foundry, citizen! NullForge is trying to monetize our deep south skyline, so keep your gear hot.",
       "briefing": "NullForge locked down our Alabama sector. Head out to 'STEEL RIDGE SWEEP' and show 'em who really owns Birmingham Iron Foundry!",
       "in_progress": "Still waiting on 'STEEL RIDGE SWEEP'! Clear that NullForge mess out and bring me the good news.",
-      "completion": "BOOM! Alabama is officially liberated! Grab this reward straight from the statehouse vault."
+      "completion": "BOOM! Alabama is officially liberated! Grab this reward straight from the statehouse vault.",
+      "landmarks_cleared_line": "All three Alabama landmarks are free! NullForge just lost its grip on our skyline—Gov. Buck Ironclad owes you a front-row seat at the statehouse vault."
     },
     {
       "hub_id": "anchorage_glacier_fjord",
@@ -41,7 +42,8 @@
       "greeting": "Welcome to Anchorage Glacier Fjord, citizen! VektorCore is trying to monetize our arctic frontier skyline, so keep your gear hot.",
       "briefing": "VektorCore locked down our Alaska sector. Head out to 'AURORA APEX DUEL' and show 'em who really owns Anchorage Glacier Fjord!",
       "in_progress": "Still waiting on 'AURORA APEX DUEL'! Clear that VektorCore mess out and bring me the good news.",
-      "completion": "BOOM! Alaska is officially liberated! Grab this reward straight from the statehouse vault."
+      "completion": "BOOM! Alaska is officially liberated! Grab this reward straight from the statehouse vault.",
+      "landmarks_cleared_line": "All three Alaska landmarks are free! VektorCore just lost its grip on our skyline—Gov. Nanook Frostbyte owes you a front-row seat at the statehouse vault."
     },
     {
       "hub_id": "phoenix_sun_forge",
@@ -62,7 +64,8 @@
       "greeting": "Welcome to Phoenix Sun Forge, citizen! NullForge is trying to monetize our sonoran sector skyline, so keep your gear hot.",
       "briefing": "NullForge locked down our Arizona sector. Head out to 'SOLAR MESA SWEEP' and show 'em who really owns Phoenix Sun Forge!",
       "in_progress": "Still waiting on 'SOLAR MESA SWEEP'! Clear that NullForge mess out and bring me the good news.",
-      "completion": "BOOM! Arizona is officially liberated! Grab this reward straight from the statehouse vault."
+      "completion": "BOOM! Arizona is officially liberated! Grab this reward straight from the statehouse vault.",
+      "landmarks_cleared_line": "All three Arizona landmarks are free! NullForge just lost its grip on our skyline—Gov. Sol Rivera owes you a front-row seat at the statehouse vault."
     },
     {
       "hub_id": "little_rock_quartz_hub",
@@ -83,7 +86,8 @@
       "greeting": "Welcome to Little Rock Quartz Hub, citizen! OmniSynergy Dynamics is trying to monetize our ozark basin skyline, so keep your gear hot.",
       "briefing": "OmniSynergy Dynamics locked down our Arkansas sector. Head out to 'OZARK CRYSTAL DROP' and show 'em who really owns Little Rock Quartz Hub!",
       "in_progress": "Still waiting on 'OZARK CRYSTAL DROP'! Clear that OmniSynergy Dynamics mess out and bring me the good news.",
-      "completion": "BOOM! Arkansas is officially liberated! Grab this reward straight from the statehouse vault."
+      "completion": "BOOM! Arkansas is officially liberated! Grab this reward straight from the statehouse vault.",
+      "landmarks_cleared_line": "All three Arkansas landmarks are free! OmniSynergy Dynamics just lost its grip on our skyline—Gov. Jasper Quartz owes you a front-row seat at the statehouse vault."
     },
     {
       "hub_id": "la_neon_basin",
@@ -104,7 +108,8 @@
       "greeting": "Welcome to LA Neon Basin, citizen! OmniSynergy Dynamics is trying to monetize our southern california rim skyline, so keep your gear hot.",
       "briefing": "OmniSynergy Dynamics locked down our California sector. Head out to 'CLIFFSIDE FINALE' and show 'em who really owns LA Neon Basin!",
       "in_progress": "Still waiting on 'CLIFFSIDE FINALE'! Clear that OmniSynergy Dynamics mess out and bring me the good news.",
-      "completion": "BOOM! California is officially liberated! Grab this reward straight from the statehouse vault."
+      "completion": "BOOM! California is officially liberated! Grab this reward straight from the statehouse vault.",
+      "landmarks_cleared_line": "All three California landmarks are free! OmniSynergy Dynamics just lost its grip on our skyline—Gov. Luna Starlight owes you a front-row seat at the statehouse vault."
     },
     {
       "hub_id": "denver_cryo_peak",
@@ -125,7 +130,8 @@
       "greeting": "Welcome to Denver Cryo-Peak, citizen! VektorCore is trying to monetize our rocky mountain front skyline, so keep your gear hot.",
       "briefing": "VektorCore locked down our Colorado sector. Head out to 'ROCKY RIDGE SHOWDOWN' and show 'em who really owns Denver Cryo-Peak!",
       "in_progress": "Still waiting on 'ROCKY RIDGE SHOWDOWN'! Clear that VektorCore mess out and bring me the good news.",
-      "completion": "BOOM! Colorado is officially liberated! Grab this reward straight from the statehouse vault."
+      "completion": "BOOM! Colorado is officially liberated! Grab this reward straight from the statehouse vault.",
+      "landmarks_cleared_line": "All three Colorado landmarks are free! VektorCore just lost its grip on our skyline—Gov. Kip Powder owes you a front-row seat at the statehouse vault."
     },
     {
       "hub_id": "hartford_insurance_vault",
@@ -146,7 +152,8 @@
       "greeting": "Welcome to Hartford Insurance Vault, citizen! OmniSynergy Dynamics is trying to monetize our new england corridor skyline, so keep your gear hot.",
       "briefing": "OmniSynergy Dynamics locked down our Connecticut sector. Head out to 'ACTUARY EXPRESS' and show 'em who really owns Hartford Insurance Vault!",
       "in_progress": "Still waiting on 'ACTUARY EXPRESS'! Clear that OmniSynergy Dynamics mess out and bring me the good news.",
-      "completion": "BOOM! Connecticut is officially liberated! Grab this reward straight from the statehouse vault."
+      "completion": "BOOM! Connecticut is officially liberated! Grab this reward straight from the statehouse vault.",
+      "landmarks_cleared_line": "All three Connecticut landmarks are free! OmniSynergy Dynamics just lost its grip on our skyline—Gov. Sterling Clause owes you a front-row seat at the statehouse vault."
     },
     {
       "hub_id": "wilmington_shell_port",
@@ -167,7 +174,8 @@
       "greeting": "Welcome to Wilmington Shell Port, citizen! OmniSynergy Dynamics is trying to monetize our mid-atlantic directorate skyline, so keep your gear hot.",
       "briefing": "OmniSynergy Dynamics locked down our Delaware sector. Head out to 'TAX-FREE RELAY PURGE' and show 'em who really owns Wilmington Shell Port!",
       "in_progress": "Still waiting on 'TAX-FREE RELAY PURGE'! Clear that OmniSynergy Dynamics mess out and bring me the good news.",
-      "completion": "BOOM! Delaware is officially liberated! Grab this reward straight from the statehouse vault."
+      "completion": "BOOM! Delaware is officially liberated! Grab this reward straight from the statehouse vault.",
+      "landmarks_cleared_line": "All three Delaware landmarks are free! OmniSynergy Dynamics just lost its grip on our skyline—Gov. Connie Charter owes you a front-row seat at the statehouse vault."
     },
     {
       "hub_id": "tampa_bay_node",
@@ -188,7 +196,8 @@
       "greeting": "Welcome to Tampa Bay Node, citizen! NullForge is trying to monetize our gulf coast wetlands skyline, so keep your gear hot.",
       "briefing": "NullForge locked down our Florida sector. Head out to 'SABOTAGE BAY RELAYS' and show 'em who really owns Tampa Bay Node!",
       "in_progress": "Still waiting on 'SABOTAGE BAY RELAYS'! Clear that NullForge mess out and bring me the good news.",
-      "completion": "BOOM! Florida is officially liberated! Grab this reward straight from the statehouse vault."
+      "completion": "BOOM! Florida is officially liberated! Grab this reward straight from the statehouse vault.",
+      "landmarks_cleared_line": "All three Florida landmarks are free! NullForge just lost its grip on our skyline—Gov. Brad Sunburst owes you a front-row seat at the statehouse vault."
     },
     {
       "hub_id": "atlanta_peach_grid",
@@ -209,7 +218,8 @@
       "greeting": "Welcome to Atlanta Peach Grid, citizen! OmniSynergy Dynamics is trying to monetize our piedmont corridor skyline, so keep your gear hot.",
       "briefing": "OmniSynergy Dynamics locked down our Georgia sector. Head out to 'PEACHTREE CONVOY HIT' and show 'em who really owns Atlanta Peach Grid!",
       "in_progress": "Still waiting on 'PEACHTREE CONVOY HIT'! Clear that OmniSynergy Dynamics mess out and bring me the good news.",
-      "completion": "BOOM! Georgia is officially liberated! Grab this reward straight from the statehouse vault."
+      "completion": "BOOM! Georgia is officially liberated! Grab this reward straight from the statehouse vault.",
+      "landmarks_cleared_line": "All three Georgia landmarks are free! OmniSynergy Dynamics just lost its grip on our skyline—Gov. Peachy Vance owes you a front-row seat at the statehouse vault."
     },
     {
       "hub_id": "honolulu_caldera_ring",
@@ -230,7 +240,8 @@
       "greeting": "Welcome to Honolulu Caldera Ring, citizen! NullForge is trying to monetize our pacific volcanic arc skyline, so keep your gear hot.",
       "briefing": "NullForge locked down our Hawaii sector. Head out to 'MAGMA RING SHOWDOWN' and show 'em who really owns Honolulu Caldera Ring!",
       "in_progress": "Still waiting on 'MAGMA RING SHOWDOWN'! Clear that NullForge mess out and bring me the good news.",
-      "completion": "BOOM! Hawaii is officially liberated! Grab this reward straight from the statehouse vault."
+      "completion": "BOOM! Hawaii is officially liberated! Grab this reward straight from the statehouse vault.",
+      "landmarks_cleared_line": "All three Hawaii landmarks are free! NullForge just lost its grip on our skyline—Gov. Kai Ember owes you a front-row seat at the statehouse vault."
     },
     {
       "hub_id": "boise_spud_datacenter",
@@ -251,7 +262,8 @@
       "greeting": "Welcome to Boise Spud Datacenter, citizen! VektorCore is trying to monetize our northern rockies skyline, so keep your gear hot.",
       "briefing": "VektorCore locked down our Idaho sector. Head out to 'TUBER BUNKER BREACH' and show 'em who really owns Boise Spud Datacenter!",
       "in_progress": "Still waiting on 'TUBER BUNKER BREACH'! Clear that VektorCore mess out and bring me the good news.",
-      "completion": "BOOM! Idaho is officially liberated! Grab this reward straight from the statehouse vault."
+      "completion": "BOOM! Idaho is officially liberated! Grab this reward straight from the statehouse vault.",
+      "landmarks_cleared_line": "All three Idaho landmarks are free! VektorCore just lost its grip on our skyline—Gov. Russet McGee owes you a front-row seat at the statehouse vault."
     },
     {
       "hub_id": "chicago_cryo_hub",
@@ -272,7 +284,8 @@
       "greeting": "Welcome to Chicago Cryo-Hub, citizen! VektorCore is trying to monetize our great lakes basin skyline, so keep your gear hot.",
       "briefing": "VektorCore locked down our Illinois sector. Head out to 'LAKEFRONT INTERCEPT' and show 'em who really owns Chicago Cryo-Hub!",
       "in_progress": "Still waiting on 'LAKEFRONT INTERCEPT'! Clear that VektorCore mess out and bring me the good news.",
-      "completion": "BOOM! Illinois is officially liberated! Grab this reward straight from the statehouse vault."
+      "completion": "BOOM! Illinois is officially liberated! Grab this reward straight from the statehouse vault.",
+      "landmarks_cleared_line": "All three Illinois landmarks are free! VektorCore just lost its grip on our skyline—Gov. Lou Gale owes you a front-row seat at the statehouse vault."
     },
     {
       "hub_id": "indy_speedway_nexus",
@@ -293,7 +306,8 @@
       "greeting": "Welcome to Indy Speedway Nexus, citizen! VektorCore is trying to monetize our midwest circuit skyline, so keep your gear hot.",
       "briefing": "VektorCore locked down our Indiana sector. Head out to 'BRICKYARD INTERCEPT' and show 'em who really owns Indy Speedway Nexus!",
       "in_progress": "Still waiting on 'BRICKYARD INTERCEPT'! Clear that VektorCore mess out and bring me the good news.",
-      "completion": "BOOM! Indiana is officially liberated! Grab this reward straight from the statehouse vault."
+      "completion": "BOOM! Indiana is officially liberated! Grab this reward straight from the statehouse vault.",
+      "landmarks_cleared_line": "All three Indiana landmarks are free! VektorCore just lost its grip on our skyline—Gov. Turbo Hank owes you a front-row seat at the statehouse vault."
     },
     {
       "hub_id": "des_moines_silo_array",
@@ -314,7 +328,8 @@
       "greeting": "Welcome to Des Moines Silo Array, citizen! OmniSynergy Dynamics is trying to monetize our heartland plains skyline, so keep your gear hot.",
       "briefing": "OmniSynergy Dynamics locked down our Iowa sector. Head out to 'SILO SIGNAL SCRAMBLE' and show 'em who really owns Des Moines Silo Array!",
       "in_progress": "Still waiting on 'SILO SIGNAL SCRAMBLE'! Clear that OmniSynergy Dynamics mess out and bring me the good news.",
-      "completion": "BOOM! Iowa is officially liberated! Grab this reward straight from the statehouse vault."
+      "completion": "BOOM! Iowa is officially liberated! Grab this reward straight from the statehouse vault.",
+      "landmarks_cleared_line": "All three Iowa landmarks are free! OmniSynergy Dynamics just lost its grip on our skyline—Gov. Cornelia Kernel owes you a front-row seat at the statehouse vault."
     },
     {
       "hub_id": "wichita_prairie_turbine",
@@ -335,7 +350,8 @@
       "greeting": "Welcome to Wichita Prairie Turbine, citizen! VektorCore is trying to monetize our central plains skyline, so keep your gear hot.",
       "briefing": "VektorCore locked down our Kansas sector. Head out to 'TORNADO RELAY DROP' and show 'em who really owns Wichita Prairie Turbine!",
       "in_progress": "Still waiting on 'TORNADO RELAY DROP'! Clear that VektorCore mess out and bring me the good news.",
-      "completion": "BOOM! Kansas is officially liberated! Grab this reward straight from the statehouse vault."
+      "completion": "BOOM! Kansas is officially liberated! Grab this reward straight from the statehouse vault.",
+      "landmarks_cleared_line": "All three Kansas landmarks are free! VektorCore just lost its grip on our skyline—Gov. Dorothy Gale owes you a front-row seat at the statehouse vault."
     },
     {
       "hub_id": "louisville_derby_forge",
@@ -356,7 +372,8 @@
       "greeting": "Welcome to Louisville Derby Forge, citizen! NullForge is trying to monetize our bluegrass ridge skyline, so keep your gear hot.",
       "briefing": "NullForge locked down our Kentucky sector. Head out to 'BLUEGRASS BARN SWEEP' and show 'em who really owns Louisville Derby Forge!",
       "in_progress": "Still waiting on 'BLUEGRASS BARN SWEEP'! Clear that NullForge mess out and bring me the good news.",
-      "completion": "BOOM! Kentucky is officially liberated! Grab this reward straight from the statehouse vault."
+      "completion": "BOOM! Kentucky is officially liberated! Grab this reward straight from the statehouse vault.",
+      "landmarks_cleared_line": "All three Kentucky landmarks are free! NullForge just lost its grip on our skyline—Gov. Colonel Julep owes you a front-row seat at the statehouse vault."
     },
     {
       "hub_id": "new_orleans_bayou_stilts",
@@ -377,7 +394,8 @@
       "greeting": "Welcome to New Orleans Bayou Stilts, citizen! NullForge is trying to monetize our gulf bayou delta skyline, so keep your gear hot.",
       "briefing": "NullForge locked down our Louisiana sector. Head out to 'BAYOU MIST CLEANUP' and show 'em who really owns New Orleans Bayou Stilts!",
       "in_progress": "Still waiting on 'BAYOU MIST CLEANUP'! Clear that NullForge mess out and bring me the good news.",
-      "completion": "BOOM! Louisiana is officially liberated! Grab this reward straight from the statehouse vault."
+      "completion": "BOOM! Louisiana is officially liberated! Grab this reward straight from the statehouse vault.",
+      "landmarks_cleared_line": "All three Louisiana landmarks are free! NullForge just lost its grip on our skyline—Gov. Remy Jazz owes you a front-row seat at the statehouse vault."
     },
     {
       "hub_id": "portland_lobster_beacon",
@@ -398,7 +416,8 @@
       "greeting": "Welcome to Portland Lobster Beacon, citizen! OmniSynergy Dynamics is trying to monetize our downeast coast skyline, so keep your gear hot.",
       "briefing": "OmniSynergy Dynamics locked down our Maine sector. Head out to 'LIGHTHOUSE RELAY RAID' and show 'em who really owns Portland Lobster Beacon!",
       "in_progress": "Still waiting on 'LIGHTHOUSE RELAY RAID'! Clear that OmniSynergy Dynamics mess out and bring me the good news.",
-      "completion": "BOOM! Maine is officially liberated! Grab this reward straight from the statehouse vault."
+      "completion": "BOOM! Maine is officially liberated! Grab this reward straight from the statehouse vault.",
+      "landmarks_cleared_line": "All three Maine landmarks are free! OmniSynergy Dynamics just lost its grip on our skyline—Gov. Capt. Clancy owes you a front-row seat at the statehouse vault."
     },
     {
       "hub_id": "baltimore_harbor_node",
@@ -419,7 +438,8 @@
       "greeting": "Welcome to Baltimore Harbor Node, citizen! OmniSynergy Dynamics is trying to monetize our chesapeake sector skyline, so keep your gear hot.",
       "briefing": "OmniSynergy Dynamics locked down our Maryland sector. Head out to 'HARBOR CRAB CLEANUP' and show 'em who really owns Baltimore Harbor Node!",
       "in_progress": "Still waiting on 'HARBOR CRAB CLEANUP'! Clear that OmniSynergy Dynamics mess out and bring me the good news.",
-      "completion": "BOOM! Maryland is officially liberated! Grab this reward straight from the statehouse vault."
+      "completion": "BOOM! Maryland is officially liberated! Grab this reward straight from the statehouse vault.",
+      "landmarks_cleared_line": "All three Maryland landmarks are free! OmniSynergy Dynamics just lost its grip on our skyline—Gov. Marge Oldbay owes you a front-row seat at the statehouse vault."
     },
     {
       "hub_id": "boston_relay",
@@ -440,7 +460,8 @@
       "greeting": "Welcome to Boston Relay, citizen! OmniSynergy Dynamics is trying to monetize our new england corridor skyline, so keep your gear hot.",
       "briefing": "OmniSynergy Dynamics locked down our Massachusetts sector. Head out to 'HARBOR RELAY DUMP' and show 'em who really owns Boston Relay!",
       "in_progress": "Still waiting on 'HARBOR RELAY DUMP'! Clear that OmniSynergy Dynamics mess out and bring me the good news.",
-      "completion": "BOOM! Massachusetts is officially liberated! Grab this reward straight from the statehouse vault."
+      "completion": "BOOM! Massachusetts is officially liberated! Grab this reward straight from the statehouse vault.",
+      "landmarks_cleared_line": "All three Massachusetts landmarks are free! OmniSynergy Dynamics just lost its grip on our skyline—Gov. Marty O'Volt owes you a front-row seat at the statehouse vault."
     },
     {
       "hub_id": "detroit_motor_foundry",
@@ -461,7 +482,8 @@
       "greeting": "Welcome to Detroit Motor Foundry, citizen! NullForge is trying to monetize our great lakes basin skyline, so keep your gear hot.",
       "briefing": "NullForge locked down our Michigan sector. Head out to 'ASSEMBLY LINE AMBUSH' and show 'em who really owns Detroit Motor Foundry!",
       "in_progress": "Still waiting on 'ASSEMBLY LINE AMBUSH'! Clear that NullForge mess out and bring me the good news.",
-      "completion": "BOOM! Michigan is officially liberated! Grab this reward straight from the statehouse vault."
+      "completion": "BOOM! Michigan is officially liberated! Grab this reward straight from the statehouse vault.",
+      "landmarks_cleared_line": "All three Michigan landmarks are free! NullForge just lost its grip on our skyline—Gov. Axel Chrome owes you a front-row seat at the statehouse vault."
     },
     {
       "hub_id": "minneapolis_frost_lakes",
@@ -482,7 +504,8 @@
       "greeting": "Welcome to Minneapolis Frost Lakes, citizen! VektorCore is trying to monetize our north woods skyline, so keep your gear hot.",
       "briefing": "VektorCore locked down our Minnesota sector. Head out to 'TEN-THOUSAND LAKES BOSS' and show 'em who really owns Minneapolis Frost Lakes!",
       "in_progress": "Still waiting on 'TEN-THOUSAND LAKES BOSS'! Clear that VektorCore mess out and bring me the good news.",
-      "completion": "BOOM! Minnesota is officially liberated! Grab this reward straight from the statehouse vault."
+      "completion": "BOOM! Minnesota is officially liberated! Grab this reward straight from the statehouse vault.",
+      "landmarks_cleared_line": "All three Minnesota landmarks are free! VektorCore just lost its grip on our skyline—Gov. Sven Snowblower owes you a front-row seat at the statehouse vault."
     },
     {
       "hub_id": "jackson_delta_relay",
@@ -503,7 +526,8 @@
       "greeting": "Welcome to Jackson Delta Relay, citizen! NullForge is trying to monetize our deep south delta skyline, so keep your gear hot.",
       "briefing": "NullForge locked down our Mississippi sector. Head out to 'DELTA MIST SABOTAGE' and show 'em who really owns Jackson Delta Relay!",
       "in_progress": "Still waiting on 'DELTA MIST SABOTAGE'! Clear that NullForge mess out and bring me the good news.",
-      "completion": "BOOM! Mississippi is officially liberated! Grab this reward straight from the statehouse vault."
+      "completion": "BOOM! Mississippi is officially liberated! Grab this reward straight from the statehouse vault.",
+      "landmarks_cleared_line": "All three Mississippi landmarks are free! NullForge just lost its grip on our skyline—Gov. Delta Mae owes you a front-row seat at the statehouse vault."
     },
     {
       "hub_id": "st_louis_arch_gate",
@@ -524,7 +548,8 @@
       "greeting": "Welcome to St. Louis Arch Gate, citizen! OmniSynergy Dynamics is trying to monetize our gateway plains skyline, so keep your gear hot.",
       "briefing": "OmniSynergy Dynamics locked down our Missouri sector. Head out to 'GATEWAY CONVOY DROP' and show 'em who really owns St. Louis Arch Gate!",
       "in_progress": "Still waiting on 'GATEWAY CONVOY DROP'! Clear that OmniSynergy Dynamics mess out and bring me the good news.",
-      "completion": "BOOM! Missouri is officially liberated! Grab this reward straight from the statehouse vault."
+      "completion": "BOOM! Missouri is officially liberated! Grab this reward straight from the statehouse vault.",
+      "landmarks_cleared_line": "All three Missouri landmarks are free! OmniSynergy Dynamics just lost its grip on our skyline—Gov. Archy Sterling owes you a front-row seat at the statehouse vault."
     },
     {
       "hub_id": "bozeman_bigsky_ridge",
@@ -545,7 +570,8 @@
       "greeting": "Welcome to Bozeman Big Sky Ridge, citizen! VektorCore is trying to monetize our northern rockies skyline, so keep your gear hot.",
       "briefing": "VektorCore locked down our Montana sector. Head out to 'BIG SKY RIDGE SWEEP' and show 'em who really owns Bozeman Big Sky Ridge!",
       "in_progress": "Still waiting on 'BIG SKY RIDGE SWEEP'! Clear that VektorCore mess out and bring me the good news.",
-      "completion": "BOOM! Montana is officially liberated! Grab this reward straight from the statehouse vault."
+      "completion": "BOOM! Montana is officially liberated! Grab this reward straight from the statehouse vault.",
+      "landmarks_cleared_line": "All three Montana landmarks are free! VektorCore just lost its grip on our skyline—Gov. Dusty Glacier owes you a front-row seat at the statehouse vault."
     },
     {
       "hub_id": "omaha_wind_plains",
@@ -566,7 +592,8 @@
       "greeting": "Welcome to Omaha Wind Plains, citizen! VektorCore is trying to monetize our heartland plains skyline, so keep your gear hot.",
       "briefing": "VektorCore locked down our Nebraska sector. Head out to 'PRAIRIE OUTPOST CLEAR' and show 'em who really owns Omaha Wind Plains!",
       "in_progress": "Still waiting on 'PRAIRIE OUTPOST CLEAR'! Clear that VektorCore mess out and bring me the good news.",
-      "completion": "BOOM! Nebraska is officially liberated! Grab this reward straight from the statehouse vault."
+      "completion": "BOOM! Nebraska is officially liberated! Grab this reward straight from the statehouse vault.",
+      "landmarks_cleared_line": "All three Nebraska landmarks are free! VektorCore just lost its grip on our skyline—Gov. Hank Cornstalk owes you a front-row seat at the statehouse vault."
     },
     {
       "hub_id": "vegas_orbital_scrapyard",
@@ -587,7 +614,8 @@
       "greeting": "Welcome to Vegas Orbital Scrapyard, citizen! NullForge is trying to monetize our mojave sector skyline, so keep your gear hot.",
       "briefing": "NullForge locked down our Nevada sector. Head out to 'RIG THE SIGNAL' and show 'em who really owns Vegas Orbital Scrapyard!",
       "in_progress": "Still waiting on 'RIG THE SIGNAL'! Clear that NullForge mess out and bring me the good news.",
-      "completion": "BOOM! Nevada is officially liberated! Grab this reward straight from the statehouse vault."
+      "completion": "BOOM! Nevada is officially liberated! Grab this reward straight from the statehouse vault.",
+      "landmarks_cleared_line": "All three Nevada landmarks are free! NullForge just lost its grip on our skyline—Gov. Ace Neon owes you a front-row seat at the statehouse vault."
     },
     {
       "hub_id": "concord_granite_peak",
@@ -608,7 +636,8 @@
       "greeting": "Welcome to Concord Granite Peak, citizen! OmniSynergy Dynamics is trying to monetize our white mountains skyline, so keep your gear hot.",
       "briefing": "OmniSynergy Dynamics locked down our New Hampshire sector. Head out to 'GRANITE RIDGE CLEAR' and show 'em who really owns Concord Granite Peak!",
       "in_progress": "Still waiting on 'GRANITE RIDGE CLEAR'! Clear that OmniSynergy Dynamics mess out and bring me the good news.",
-      "completion": "BOOM! New Hampshire is officially liberated! Grab this reward straight from the statehouse vault."
+      "completion": "BOOM! New Hampshire is officially liberated! Grab this reward straight from the statehouse vault.",
+      "landmarks_cleared_line": "All three New Hampshire landmarks are free! OmniSynergy Dynamics just lost its grip on our skyline—Gov. Rocky Granite owes you a front-row seat at the statehouse vault."
     },
     {
       "hub_id": "newark_turnpike_hub",
@@ -629,7 +658,8 @@
       "greeting": "Welcome to Newark Turnpike Hub, citizen! OmniSynergy Dynamics is trying to monetize our northeast megalopolis skyline, so keep your gear hot.",
       "briefing": "OmniSynergy Dynamics locked down our New Jersey sector. Head out to 'TURNPIKE TOLL BUST' and show 'em who really owns Newark Turnpike Hub!",
       "in_progress": "Still waiting on 'TURNPIKE TOLL BUST'! Clear that OmniSynergy Dynamics mess out and bring me the good news.",
-      "completion": "BOOM! New Jersey is officially liberated! Grab this reward straight from the statehouse vault."
+      "completion": "BOOM! New Jersey is officially liberated! Grab this reward straight from the statehouse vault.",
+      "landmarks_cleared_line": "All three New Jersey landmarks are free! OmniSynergy Dynamics just lost its grip on our skyline—Gov. Frankie Exit owes you a front-row seat at the statehouse vault."
     },
     {
       "hub_id": "albuquerque_mesa_lab",
@@ -650,7 +680,8 @@
       "greeting": "Welcome to Albuquerque Mesa Lab, citizen! NullForge is trying to monetize our rio grande sector skyline, so keep your gear hot.",
       "briefing": "NullForge locked down our New Mexico sector. Head out to 'MESA SIGNAL BURST' and show 'em who really owns Albuquerque Mesa Lab!",
       "in_progress": "Still waiting on 'MESA SIGNAL BURST'! Clear that NullForge mess out and bring me the good news.",
-      "completion": "BOOM! New Mexico is officially liberated! Grab this reward straight from the statehouse vault."
+      "completion": "BOOM! New Mexico is officially liberated! Grab this reward straight from the statehouse vault.",
+      "landmarks_cleared_line": "All three New Mexico landmarks are free! NullForge just lost its grip on our skyline—Gov. Dr. Zia Spark owes you a front-row seat at the statehouse vault."
     },
     {
       "hub_id": "nyc_spire",
@@ -671,7 +702,8 @@
       "greeting": "Welcome to NYC Spire, citizen! OmniSynergy Dynamics is trying to monetize our northeast megalopolis skyline, so keep your gear hot.",
       "briefing": "OmniSynergy Dynamics locked down our New York sector. Head out to 'TOLL BOOTH TAKEDOWN' and show 'em who really owns NYC Spire!",
       "in_progress": "Still waiting on 'TOLL BOOTH TAKEDOWN'! Clear that OmniSynergy Dynamics mess out and bring me the good news.",
-      "completion": "BOOM! New York is officially liberated! Grab this reward straight from the statehouse vault."
+      "completion": "BOOM! New York is officially liberated! Grab this reward straight from the statehouse vault.",
+      "landmarks_cleared_line": "All three New York landmarks are free! OmniSynergy Dynamics just lost its grip on our skyline—Gov. Sal Vexler owes you a front-row seat at the statehouse vault."
     },
     {
       "hub_id": "raleigh_pine_grid",
@@ -692,7 +724,8 @@
       "greeting": "Welcome to Raleigh Pine Grid, citizen! OmniSynergy Dynamics is trying to monetize our piedmont corridor skyline, so keep your gear hot.",
       "briefing": "OmniSynergy Dynamics locked down our North Carolina sector. Head out to 'RESEARCH TRIANGLE DROP' and show 'em who really owns Raleigh Pine Grid!",
       "in_progress": "Still waiting on 'RESEARCH TRIANGLE DROP'! Clear that OmniSynergy Dynamics mess out and bring me the good news.",
-      "completion": "BOOM! North Carolina is officially liberated! Grab this reward straight from the statehouse vault."
+      "completion": "BOOM! North Carolina is officially liberated! Grab this reward straight from the statehouse vault.",
+      "landmarks_cleared_line": "All three North Carolina landmarks are free! OmniSynergy Dynamics just lost its grip on our skyline—Gov. Tabby Pines owes you a front-row seat at the statehouse vault."
     },
     {
       "hub_id": "fargo_cryo_silo",
@@ -713,7 +746,8 @@
       "greeting": "Welcome to Fargo Cryo Silo, citizen! VektorCore is trying to monetize our northern plains skyline, so keep your gear hot.",
       "briefing": "VektorCore locked down our North Dakota sector. Head out to 'BLIZZARD BUNKER BOSS' and show 'em who really owns Fargo Cryo Silo!",
       "in_progress": "Still waiting on 'BLIZZARD BUNKER BOSS'! Clear that VektorCore mess out and bring me the good news.",
-      "completion": "BOOM! North Dakota is officially liberated! Grab this reward straight from the statehouse vault."
+      "completion": "BOOM! North Dakota is officially liberated! Grab this reward straight from the statehouse vault.",
+      "landmarks_cleared_line": "All three North Dakota landmarks are free! VektorCore just lost its grip on our skyline—Gov. Olaf Frost owes you a front-row seat at the statehouse vault."
     },
     {
       "hub_id": "columbus_buckeye_core",
@@ -734,7 +768,8 @@
       "greeting": "Welcome to Columbus Buckeye Core, citizen! VektorCore is trying to monetize our great lakes basin skyline, so keep your gear hot.",
       "briefing": "VektorCore locked down our Ohio sector. Head out to 'HEART OF CYBER-OHIO' and show 'em who really owns Columbus Buckeye Core!",
       "in_progress": "Still waiting on 'HEART OF CYBER-OHIO'! Clear that VektorCore mess out and bring me the good news.",
-      "completion": "BOOM! Ohio is officially liberated! Grab this reward straight from the statehouse vault."
+      "completion": "BOOM! Ohio is officially liberated! Grab this reward straight from the statehouse vault.",
+      "landmarks_cleared_line": "All three Ohio landmarks are free! VektorCore just lost its grip on our skyline—Gov. Buck E. Watts owes you a front-row seat at the statehouse vault."
     },
     {
       "hub_id": "okc_tornado_array",
@@ -755,7 +790,8 @@
       "greeting": "Welcome to OKC Tornado Array, citizen! VektorCore is trying to monetize our red plains skyline, so keep your gear hot.",
       "briefing": "VektorCore locked down our Oklahoma sector. Head out to 'TWISTER CONVOY STOP' and show 'em who really owns OKC Tornado Array!",
       "in_progress": "Still waiting on 'TWISTER CONVOY STOP'! Clear that VektorCore mess out and bring me the good news.",
-      "completion": "BOOM! Oklahoma is officially liberated! Grab this reward straight from the statehouse vault."
+      "completion": "BOOM! Oklahoma is officially liberated! Grab this reward straight from the statehouse vault.",
+      "landmarks_cleared_line": "All three Oklahoma landmarks are free! VektorCore just lost its grip on our skyline—Gov. Gus Vortex owes you a front-row seat at the statehouse vault."
     },
     {
       "hub_id": "portland_moss_foundry",
@@ -776,7 +812,8 @@
       "greeting": "Welcome to Portland Moss Foundry, citizen! OmniSynergy Dynamics is trying to monetize our pacific northwest arc skyline, so keep your gear hot.",
       "briefing": "OmniSynergy Dynamics locked down our Oregon sector. Head out to 'FERN CANYON SWEEP' and show 'em who really owns Portland Moss Foundry!",
       "in_progress": "Still waiting on 'FERN CANYON SWEEP'! Clear that OmniSynergy Dynamics mess out and bring me the good news.",
-      "completion": "BOOM! Oregon is officially liberated! Grab this reward straight from the statehouse vault."
+      "completion": "BOOM! Oregon is officially liberated! Grab this reward straight from the statehouse vault.",
+      "landmarks_cleared_line": "All three Oregon landmarks are free! OmniSynergy Dynamics just lost its grip on our skyline—Gov. Mossy Pines owes you a front-row seat at the statehouse vault."
     },
     {
       "hub_id": "pittsburgh_steel_span",
@@ -797,7 +834,8 @@
       "greeting": "Welcome to Pittsburgh Steel Span, citizen! NullForge is trying to monetize our appalachian core skyline, so keep your gear hot.",
       "briefing": "NullForge locked down our Pennsylvania sector. Head out to 'THREE-RIVERS BOSS' and show 'em who really owns Pittsburgh Steel Span!",
       "in_progress": "Still waiting on 'THREE-RIVERS BOSS'! Clear that NullForge mess out and bring me the good news.",
-      "completion": "BOOM! Pennsylvania is officially liberated! Grab this reward straight from the statehouse vault."
+      "completion": "BOOM! Pennsylvania is officially liberated! Grab this reward straight from the statehouse vault.",
+      "landmarks_cleared_line": "All three Pennsylvania landmarks are free! NullForge just lost its grip on our skyline—Gov. Rocco Girder owes you a front-row seat at the statehouse vault."
     },
     {
       "hub_id": "providence_micro_pier",
@@ -818,7 +856,8 @@
       "greeting": "Welcome to Providence Micro Pier, citizen! OmniSynergy Dynamics is trying to monetize our new england corridor skyline, so keep your gear hot.",
       "briefing": "OmniSynergy Dynamics locked down our Rhode Island sector. Head out to 'TINY STATE BIG BOOM' and show 'em who really owns Providence Micro Pier!",
       "in_progress": "Still waiting on 'TINY STATE BIG BOOM'! Clear that OmniSynergy Dynamics mess out and bring me the good news.",
-      "completion": "BOOM! Rhode Island is officially liberated! Grab this reward straight from the statehouse vault."
+      "completion": "BOOM! Rhode Island is officially liberated! Grab this reward straight from the statehouse vault.",
+      "landmarks_cleared_line": "All three Rhode Island landmarks are free! OmniSynergy Dynamics just lost its grip on our skyline—Gov. Tiny Anchor owes you a front-row seat at the statehouse vault."
     },
     {
       "hub_id": "charleston_palmetto_bay",
@@ -839,7 +878,8 @@
       "greeting": "Welcome to Charleston Palmetto Bay, citizen! NullForge is trying to monetize our atlantic lowcountry skyline, so keep your gear hot.",
       "briefing": "NullForge locked down our South Carolina sector. Head out to 'PALMETTO PIER AMBUSH' and show 'em who really owns Charleston Palmetto Bay!",
       "in_progress": "Still waiting on 'PALMETTO PIER AMBUSH'! Clear that NullForge mess out and bring me the good news.",
-      "completion": "BOOM! South Carolina is officially liberated! Grab this reward straight from the statehouse vault."
+      "completion": "BOOM! South Carolina is officially liberated! Grab this reward straight from the statehouse vault.",
+      "landmarks_cleared_line": "All three South Carolina landmarks are free! NullForge just lost its grip on our skyline—Gov. Bea Palmetto owes you a front-row seat at the statehouse vault."
     },
     {
       "hub_id": "rapid_city_granite_monument",
@@ -860,7 +900,8 @@
       "greeting": "Welcome to Rapid City Granite Node, citizen! VektorCore is trying to monetize our black hills skyline, so keep your gear hot.",
       "briefing": "VektorCore locked down our South Dakota sector. Head out to 'BADLANDS TITAN DUEL' and show 'em who really owns Rapid City Granite Node!",
       "in_progress": "Still waiting on 'BADLANDS TITAN DUEL'! Clear that VektorCore mess out and bring me the good news.",
-      "completion": "BOOM! South Dakota is officially liberated! Grab this reward straight from the statehouse vault."
+      "completion": "BOOM! South Dakota is officially liberated! Grab this reward straight from the statehouse vault.",
+      "landmarks_cleared_line": "All three South Dakota landmarks are free! VektorCore just lost its grip on our skyline—Gov. Cliff Carver owes you a front-row seat at the statehouse vault."
     },
     {
       "hub_id": "nashville_amp_ridge",
@@ -881,7 +922,8 @@
       "greeting": "Welcome to Nashville Amp Ridge, citizen! OmniSynergy Dynamics is trying to monetize our cumberland ridge skyline, so keep your gear hot.",
       "briefing": "OmniSynergy Dynamics locked down our Tennessee sector. Head out to 'HONKY-TONK CLEANUP' and show 'em who really owns Nashville Amp Ridge!",
       "in_progress": "Still waiting on 'HONKY-TONK CLEANUP'! Clear that OmniSynergy Dynamics mess out and bring me the good news.",
-      "completion": "BOOM! Tennessee is officially liberated! Grab this reward straight from the statehouse vault."
+      "completion": "BOOM! Tennessee is officially liberated! Grab this reward straight from the statehouse vault.",
+      "landmarks_cleared_line": "All three Tennessee landmarks are free! OmniSynergy Dynamics just lost its grip on our skyline—Gov. Twang Volt owes you a front-row seat at the statehouse vault."
     },
     {
       "hub_id": "dallas_wasteland_depot",
@@ -902,7 +944,8 @@
       "greeting": "Welcome to Dallas Wasteland Depot, citizen! VektorCore is trying to monetize our central plains & texas skyline, so keep your gear hot.",
       "briefing": "VektorCore locked down our Texas sector. Head out to 'PIPELINE AMBUSH' and show 'em who really owns Dallas Wasteland Depot!",
       "in_progress": "Still waiting on 'PIPELINE AMBUSH'! Clear that VektorCore mess out and bring me the good news.",
-      "completion": "BOOM! Texas is officially liberated! Grab this reward straight from the statehouse vault."
+      "completion": "BOOM! Texas is officially liberated! Grab this reward straight from the statehouse vault.",
+      "landmarks_cleared_line": "All three Texas landmarks are free! VektorCore just lost its grip on our skyline—Gov. Tex Dynamo owes you a front-row seat at the statehouse vault."
     },
     {
       "hub_id": "salt_lake_red_arch",
@@ -923,7 +966,8 @@
       "greeting": "Welcome to Salt Lake Red Arch, citizen! NullForge is trying to monetize our red rock plateau skyline, so keep your gear hot.",
       "briefing": "NullForge locked down our Utah sector. Head out to 'RED ARCH RELAY BUST' and show 'em who really owns Salt Lake Red Arch!",
       "in_progress": "Still waiting on 'RED ARCH RELAY BUST'! Clear that NullForge mess out and bring me the good news.",
-      "completion": "BOOM! Utah is officially liberated! Grab this reward straight from the statehouse vault."
+      "completion": "BOOM! Utah is officially liberated! Grab this reward straight from the statehouse vault.",
+      "landmarks_cleared_line": "All three Utah landmarks are free! NullForge just lost its grip on our skyline—Gov. Bryce Sandstone owes you a front-row seat at the statehouse vault."
     },
     {
       "hub_id": "burlington_maple_ridge",
@@ -944,7 +988,8 @@
       "greeting": "Welcome to Burlington Maple Ridge, citizen! OmniSynergy Dynamics is trying to monetize our green mountains skyline, so keep your gear hot.",
       "briefing": "OmniSynergy Dynamics locked down our Vermont sector. Head out to 'MAPLE RIDGE SWEEP' and show 'em who really owns Burlington Maple Ridge!",
       "in_progress": "Still waiting on 'MAPLE RIDGE SWEEP'! Clear that OmniSynergy Dynamics mess out and bring me the good news.",
-      "completion": "BOOM! Vermont is officially liberated! Grab this reward straight from the statehouse vault."
+      "completion": "BOOM! Vermont is officially liberated! Grab this reward straight from the statehouse vault.",
+      "landmarks_cleared_line": "All three Vermont landmarks are free! OmniSynergy Dynamics just lost its grip on our skyline—Gov. Maple Bernie owes you a front-row seat at the statehouse vault."
     },
     {
       "hub_id": "richmond_commonwealth_hub",
@@ -965,7 +1010,8 @@
       "greeting": "Welcome to Richmond Commonwealth Hub, citizen! OmniSynergy Dynamics is trying to monetize our mid-atlantic directorate skyline, so keep your gear hot.",
       "briefing": "OmniSynergy Dynamics locked down our Virginia sector. Head out to 'BLUE RIDGE RELAY DROP' and show 'em who really owns Richmond Commonwealth Hub!",
       "in_progress": "Still waiting on 'BLUE RIDGE RELAY DROP'! Clear that OmniSynergy Dynamics mess out and bring me the good news.",
-      "completion": "BOOM! Virginia is officially liberated! Grab this reward straight from the statehouse vault."
+      "completion": "BOOM! Virginia is officially liberated! Grab this reward straight from the statehouse vault.",
+      "landmarks_cleared_line": "All three Virginia landmarks are free! OmniSynergy Dynamics just lost its grip on our skyline—Gov. Ginny Tidewater owes you a front-row seat at the statehouse vault."
     },
     {
       "hub_id": "seattle_geothermal_foundry",
@@ -986,7 +1032,8 @@
       "greeting": "Welcome to Seattle Geothermal Foundry, citizen! OmniSynergy Dynamics is trying to monetize our pacific northwest arc skyline, so keep your gear hot.",
       "briefing": "OmniSynergy Dynamics locked down our Washington sector. Head out to 'CLEAR THE SOUND' and show 'em who really owns Seattle Geothermal Foundry!",
       "in_progress": "Still waiting on 'CLEAR THE SOUND'! Clear that OmniSynergy Dynamics mess out and bring me the good news.",
-      "completion": "BOOM! Washington is officially liberated! Grab this reward straight from the statehouse vault."
+      "completion": "BOOM! Washington is officially liberated! Grab this reward straight from the statehouse vault.",
+      "landmarks_cleared_line": "All three Washington landmarks are free! OmniSynergy Dynamics just lost its grip on our skyline—Gov. Willow Steam owes you a front-row seat at the statehouse vault."
     },
     {
       "hub_id": "charleston_coal_holler",
@@ -1007,7 +1054,8 @@
       "greeting": "Welcome to Charleston Coal Holler, citizen! NullForge is trying to monetize our appalachian core skyline, so keep your gear hot.",
       "briefing": "NullForge locked down our West Virginia sector. Head out to 'HOLLER BRIDGE SHOWDOWN' and show 'em who really owns Charleston Coal Holler!",
       "in_progress": "Still waiting on 'HOLLER BRIDGE SHOWDOWN'! Clear that NullForge mess out and bring me the good news.",
-      "completion": "BOOM! West Virginia is officially liberated! Grab this reward straight from the statehouse vault."
+      "completion": "BOOM! West Virginia is officially liberated! Grab this reward straight from the statehouse vault.",
+      "landmarks_cleared_line": "All three West Virginia landmarks are free! NullForge just lost its grip on our skyline—Gov. Mose Country owes you a front-row seat at the statehouse vault."
     },
     {
       "hub_id": "milwaukee_curd_harbor",
@@ -1028,7 +1076,8 @@
       "greeting": "Welcome to Milwaukee Curd Harbor, citizen! VektorCore is trying to monetize our great lakes basin skyline, so keep your gear hot.",
       "briefing": "VektorCore locked down our Wisconsin sector. Head out to 'DAIRY DOCK SABOTAGE' and show 'em who really owns Milwaukee Curd Harbor!",
       "in_progress": "Still waiting on 'DAIRY DOCK SABOTAGE'! Clear that VektorCore mess out and bring me the good news.",
-      "completion": "BOOM! Wisconsin is officially liberated! Grab this reward straight from the statehouse vault."
+      "completion": "BOOM! Wisconsin is officially liberated! Grab this reward straight from the statehouse vault.",
+      "landmarks_cleared_line": "All three Wisconsin landmarks are free! VektorCore just lost its grip on our skyline—Gov. Cheddar Hank owes you a front-row seat at the statehouse vault."
     },
     {
       "hub_id": "cheyenne_geyser_basin",
@@ -1049,7 +1098,8 @@
       "greeting": "Welcome to Cheyenne Geyser Basin, citizen! VektorCore is trying to monetize our high plains rockies skyline, so keep your gear hot.",
       "briefing": "VektorCore locked down our Wyoming sector. Head out to 'GEYSER PASS INTERCEPT' and show 'em who really owns Cheyenne Geyser Basin!",
       "in_progress": "Still waiting on 'GEYSER PASS INTERCEPT'! Clear that VektorCore mess out and bring me the good news.",
-      "completion": "BOOM! Wyoming is officially liberated! Grab this reward straight from the statehouse vault."
+      "completion": "BOOM! Wyoming is officially liberated! Grab this reward straight from the statehouse vault.",
+      "landmarks_cleared_line": "All three Wyoming landmarks are free! VektorCore just lost its grip on our skyline—Gov. Teton Jack owes you a front-row seat at the statehouse vault."
     }
   ]
 }

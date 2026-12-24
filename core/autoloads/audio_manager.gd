@@ -7,16 +7,29 @@ extends Node
 
 const POOL_SIZE: int = 8
 const MIX_RATE: float = 22050.0
+const VOICE_BUS_NAME: String = "Voice"
+
+const VO_CLIPS: Dictionary = {
+	"campaign_intro": "res://packs/base_campaign/assets/audio/vo/vo_campaign_intro.wav",
+	"harvester_taunt": "res://packs/base_campaign/assets/audio/vo/vo_harvester_taunt.wav",
+	"landmark_discovered": "res://packs/base_campaign/assets/audio/vo/vo_landmark_discovered.wav",
+	"state_liberated": "res://packs/base_campaign/assets/audio/vo/vo_state_liberated.wav",
+}
 
 var _players: Array[AudioStreamPlayer] = []
 var _next_player: int = 0
+var _vo_player: AudioStreamPlayer = null
+var _ambience_player: AudioStreamPlayer = null
+var _current_biome: String = ""
 var _enabled: bool = true
+var voice_volume_db: float = 0.0
 
 
 func _ready() -> void:
 	if DisplayServer.get_name() == "headless":
 		_enabled = false
 		return
+	_ensure_voice_bus()
 	for i in range(POOL_SIZE):
 		var player := AudioStreamPlayer.new()
 		var gen := AudioStreamGenerator.new()
@@ -26,6 +39,66 @@ func _ready() -> void:
 		player.volume_db = -8.0
 		add_child(player)
 		_players.append(player)
+
+	_vo_player = AudioStreamPlayer.new()
+	_vo_player.bus = VOICE_BUS_NAME
+	_vo_player.volume_db = voice_volume_db
+	add_child(_vo_player)
+
+	_ambience_player = AudioStreamPlayer.new()
+	var amb_gen := AudioStreamGenerator.new()
+	amb_gen.mix_rate = MIX_RATE
+	amb_gen.buffer_length = 1.0
+	_ambience_player.stream = amb_gen
+	_ambience_player.volume_db = -18.0
+	add_child(_ambience_player)
+
+
+func _ensure_voice_bus() -> void:
+	if AudioServer.get_bus_index(VOICE_BUS_NAME) == -1:
+		var idx := AudioServer.bus_count
+		AudioServer.add_bus(idx)
+		AudioServer.set_bus_name(idx, VOICE_BUS_NAME)
+
+
+func set_voice_volume_db(db: float) -> void:
+	voice_volume_db = clampf(db, -60.0, 6.0)
+	var idx := AudioServer.get_bus_index(VOICE_BUS_NAME)
+	if idx != -1:
+		AudioServer.set_bus_volume_db(idx, voice_volume_db)
+	if _vo_player != null:
+		_vo_player.volume_db = voice_volume_db
+
+
+func play_vo_clip(clip_key: String) -> bool:
+	if not _enabled or _vo_player == null:
+		return false
+	var path := str(VO_CLIPS.get(clip_key, ""))
+	if path.is_empty() or not ResourceLoader.exists(path):
+		return false
+	var stream := load(path) as AudioStream
+	if stream == null:
+		return false
+	_vo_player.stop()
+	_vo_player.stream = stream
+	_vo_player.play()
+	return true
+
+
+func play_vo_campaign_intro() -> bool:
+	return play_vo_clip("campaign_intro")
+
+
+func play_vo_harvester_taunt() -> bool:
+	return play_vo_clip("harvester_taunt")
+
+
+func play_vo_landmark_discovered() -> bool:
+	return play_vo_clip("landmark_discovered")
+
+
+func play_vo_state_liberated() -> bool:
+	return play_vo_clip("state_liberated")
 
 
 func _play_tone(freq_start: float, freq_end: float, duration: float, volume: float = 0.35, noise_mix: float = 0.08) -> void:
@@ -82,3 +155,63 @@ func play_loot_drop(rarity: int = 0) -> void:
 
 func play_mission_complete() -> void:
 	_play_tone(440.0, 880.0, 0.32, 0.30, 0.0)
+
+
+func play_corp_weapon_fire(corp_name: String, element: int = 0) -> void:
+	var key := corp_name.to_lower()
+	var elem_offset := float(element % 6) * 45.0
+	if "omni" in key:
+		# OmniSynergy Dynamics: crisp plasma pulse
+		_play_tone(640.0 + elem_offset, 190.0, 0.10, 0.28, 0.14)
+	elif "vektor" in key:
+		# VektorCore: kinetic punch
+		_play_tone(290.0 + elem_offset, 68.0, 0.12, 0.34, 0.38)
+	elif "null" in key:
+		# NullForge: heavy rail / sub-bass thump
+		_play_tone(180.0 + elem_offset * 0.5, 42.0, 0.18, 0.38, 0.22)
+	else:
+		play_weapon_fire(element)
+
+
+func play_codex_chime() -> void:
+	# Crisp harmonic chime for Landmark History Plaque / Explorer Codex unlock
+	_play_tone(587.33, 880.0, 0.26, 0.24, 0.0)
+	_play_tone(1174.66, 1318.51, 0.30, 0.16, 0.0)
+
+
+func play_biome_ambience(region: String) -> void:
+	if not _enabled or _ambience_player == null:
+		return
+	var norm := region.to_lower()
+	if norm == _current_biome:
+		return
+	_current_biome = norm
+	var base_freq := 95.0
+	var noise_mix := 0.55
+	match norm:
+		"east_coast", "coastal":
+			base_freq = 110.0
+			noise_mix = 0.65
+		"heartland", "plains":
+			base_freq = 140.0
+			noise_mix = 0.50
+		"southwest", "desert":
+			base_freq = 82.0
+			noise_mix = 0.45
+		"pacific_west", "mountain":
+			base_freq = 128.0
+			noise_mix = 0.60
+	_ambience_player.stop()
+	_ambience_player.play()
+	var pb := _ambience_player.get_stream_playback() as AudioStreamGeneratorPlayback
+	if pb == null:
+		return
+	var frames := mini(int(0.8 * MIX_RATE), pb.get_frames_available())
+	var phase := 0.0
+	for i in range(frames):
+		var t := float(i) / maxf(1.0, float(frames))
+		var env := sin(t * PI) * 0.12
+		phase += TAU * base_freq / MIX_RATE
+		var sample := sin(phase) * (1.0 - noise_mix) + randf_range(-1.0, 1.0) * noise_mix
+		var v := sample * env
+		pb.push_frame(Vector2(v, v))
