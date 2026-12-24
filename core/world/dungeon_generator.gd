@@ -10,6 +10,7 @@ const CRATE_SCENE: PackedScene = preload("res://scenes/supply_crate.tscn")
 const CORP_DRONE_SCENE: PackedScene = preload("res://packs/base_campaign/enemies/corp_drone.tscn")
 const CORP_ENFORCER_SCENE: PackedScene = preload("res://packs/base_campaign/enemies/corp_enforcer.tscn")
 const CORP_JUGGERNAUT_BOSS_SCENE: PackedScene = preload("res://packs/base_campaign/enemies/corp_juggernaut_boss.tscn")
+const ENCORE_TERMINAL_SCENE: PackedScene = preload("res://scenes/encore_terminal.tscn")
 
 enum RoomType {
 	ENTRY_HALL,
@@ -98,6 +99,10 @@ func _build_room(room_type: RoomType, index: int) -> Node3D:
 		_spawn_enemy(room, CORP_JUGGERNAUT_BOSS_SCENE, Vector3(0.0, 0.2, -size.z * 0.55))
 		_spawn_crate(room, Vector3(-6.0, 0.5, -size.z * 0.35))
 		_spawn_crate(room, Vector3(6.0, 0.5, -size.z * 0.35))
+		var encore := ENCORE_TERMINAL_SCENE.instantiate() as Node3D
+		if encore != null:
+			encore.position = Vector3(-4.5, 0.0, -2.5)
+			room.add_child(encore)
 
 	var light := OmniLight3D.new()
 	light.position = Vector3(0.0, size.y - 1.2, -size.z * 0.5)

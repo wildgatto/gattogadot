@@ -14,3 +14,5 @@
 - **Task 10 (T10)**: Added `summon_vehicle` (`V`) to `project.godot`, built `core/vehicles/hover_bike.gd` + `.tscn` (raycast hover suspension, `Shift` boost, third-person camera switch, `E` mount/dismount), and wired `_summon_hover_bike()` into `scripts/player.gd`.
 
 - **Task 7 (T07)**: Added 4 new `BiomeProfile` `.tres` files in `packs/base_campaign/biomes/` (`neon_megacity_ruins`, `toxic_server_swamp`, `orbital_scrapyard`, `volcanic_foundry`) and registered all 4 in `packs/base_campaign/manifest.json`.
+
+- **Task 9 (T09)**: Created `core/world/encore_terminal.gd` and `scenes/encore_terminal.tscn` (extends `InteractableObject`). Respawns `corp_juggernaut_boss.tscn` on demand with escalating `encore_tier` (HP/damage scaling + guaranteed loot & boosted Legendary odds) and logs a rogue-AI override message. Placed in `test_yard.tscn` and `DungeonGenerator` `BOSS_VAULT` rooms.
