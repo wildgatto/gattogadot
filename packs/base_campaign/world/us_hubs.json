@@ -1,0 +1,142 @@
+{
+  "version": 1,
+  "world_bounds": {
+    "lat_min": 24.5,
+    "lat_max": 49.5,
+    "lon_min": -125.0,
+    "lon_max": -66.5,
+    "world_width": 18000.0,
+    "world_height": 10000.0
+  },
+  "biomes": {
+    "neon_megacity_ruins": {"label": "NEON MEGACITY RUINS", "color": "#ff33aa"},
+    "toxic_server_swamp": {"label": "TOXIC SERVER SWAMP", "color": "#44cc55"},
+    "cryo_server_tundra": {"label": "CRYO SERVER TUNDRA", "color": "#66ccff"},
+    "corp_wasteland": {"label": "CORP WASTELAND", "color": "#d49a4a"},
+    "orbital_scrapyard": {"label": "ORBITAL SCRAPYARD", "color": "#ff7733"},
+    "volcanic_foundry": {"label": "VOLCANIC FOUNDRY", "color": "#ee3322"}
+  },
+  "hubs": [
+    {
+      "id": "nyc_spire",
+      "name": "NYC Spire",
+      "region": "Northeast Megalopolis",
+      "lat": 40.7128,
+      "lon": -74.0060,
+      "biome": "neon_megacity_ruins",
+      "corp": "OmniSynergy Dynamics",
+      "is_start_hub": true,
+      "connections": ["boston_relay", "dc_compliance_core", "chicago_cryo_hub"]
+    },
+    {
+      "id": "boston_relay",
+      "name": "Boston Relay",
+      "region": "New England Corridor",
+      "lat": 42.3601,
+      "lon": -71.0589,
+      "biome": "neon_megacity_ruins",
+      "corp": "OmniSynergy Dynamics",
+      "connections": ["nyc_spire"]
+    },
+    {
+      "id": "dc_compliance_core",
+      "name": "DC Compliance Core",
+      "region": "Mid-Atlantic Directorate",
+      "lat": 38.9072,
+      "lon": -77.0369,
+      "biome": "neon_megacity_ruins",
+      "corp": "OmniSynergy Dynamics",
+      "connections": ["nyc_spire", "tampa_bay_node", "chicago_cryo_hub"]
+    },
+    {
+      "id": "tampa_bay_node",
+      "name": "Tampa Bay Node",
+      "region": "Gulf Coast Wetlands",
+      "lat": 27.9506,
+      "lon": -82.4572,
+      "biome": "toxic_server_swamp",
+      "corp": "NullForge",
+      "connections": ["dc_compliance_core", "miami_bio_swamp", "dallas_wasteland_depot"]
+    },
+    {
+      "id": "miami_bio_swamp",
+      "name": "Miami Bio-Swamp",
+      "region": "South Florida Basin",
+      "lat": 25.7617,
+      "lon": -80.1918,
+      "biome": "toxic_server_swamp",
+      "corp": "NullForge",
+      "connections": ["tampa_bay_node"]
+    },
+    {
+      "id": "chicago_cryo_hub",
+      "name": "Chicago Cryo-Hub",
+      "region": "Great Lakes Basin",
+      "lat": 41.8781,
+      "lon": -87.6298,
+      "biome": "cryo_server_tundra",
+      "corp": "VektorCore",
+      "connections": ["nyc_spire", "dc_compliance_core", "dallas_wasteland_depot", "denver_cryo_peak"]
+    },
+    {
+      "id": "dallas_wasteland_depot",
+      "name": "Dallas Wasteland Depot",
+      "region": "Central Plains & Texas",
+      "lat": 32.7767,
+      "lon": -96.7970,
+      "biome": "corp_wasteland",
+      "corp": "VektorCore",
+      "connections": ["tampa_bay_node", "chicago_cryo_hub", "denver_cryo_peak", "phoenix_sun_forge"]
+    },
+    {
+      "id": "denver_cryo_peak",
+      "name": "Denver Cryo-Peak",
+      "region": "Rocky Mountain Front",
+      "lat": 39.7392,
+      "lon": -104.9903,
+      "biome": "cryo_server_tundra",
+      "corp": "VektorCore",
+      "connections": ["chicago_cryo_hub", "dallas_wasteland_depot", "vegas_orbital_scrapyard", "seattle_geothermal_foundry"]
+    },
+    {
+      "id": "vegas_orbital_scrapyard",
+      "name": "Vegas Orbital Scrapyard",
+      "region": "Mojave Sector",
+      "lat": 36.1699,
+      "lon": -115.1398,
+      "biome": "orbital_scrapyard",
+      "corp": "NullForge",
+      "connections": ["denver_cryo_peak", "phoenix_sun_forge", "la_neon_basin"]
+    },
+    {
+      "id": "phoenix_sun_forge",
+      "name": "Phoenix Sun Forge",
+      "region": "Sonoran Sector",
+      "lat": 33.4484,
+      "lon": -112.0740,
+      "biome": "orbital_scrapyard",
+      "corp": "NullForge",
+      "connections": ["dallas_wasteland_depot", "vegas_orbital_scrapyard", "la_neon_basin"]
+    },
+    {
+      "id": "seattle_geothermal_foundry",
+      "name": "Seattle Geothermal Foundry",
+      "region": "Pacific Northwest Arc",
+      "lat": 47.6062,
+      "lon": -122.3321,
+      "biome": "volcanic_foundry",
+      "corp": "OmniSynergy Dynamics",
+      "connections": ["denver_cryo_peak", "la_neon_basin"]
+    },
+    {
+      "id": "la_neon_basin",
+      "name": "LA Neon Basin",
+      "region": "Southern California Rim",
+      "lat": 34.0522,
+      "lon": -118.2437,
+      "biome": "volcanic_foundry",
+      "corp": "OmniSynergy Dynamics",
+      "connections": ["seattle_geothermal_foundry", "vegas_orbital_scrapyard", "phoenix_sun_forge"]
+    }
+  ]
+}

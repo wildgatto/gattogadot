@@ -46,6 +46,7 @@ func _run_all() -> void:
 	_test_phase5a_visuals()
 	_test_phase5b_hud_and_feedback()
 	_test_phase5c_workbench_escalation_schema()
+	_test_phase7a_us_geography()
 
 
 func _collect_json_files(dir_path: String, out: Array[String]) -> void:
@@ -692,3 +693,54 @@ func _test_phase5c_workbench_escalation_schema() -> void:
 		_assert(parsed is Dictionary and (parsed as Dictionary).has("id") and (parsed as Dictionary).has("missions"), "Invalid campaign JSON: %s" % cpath)
 
 	print("[OK] Phase 5C: WeaponWorkbench, EscalationArena, SaveManager sync, and campaign schema verified")
+
+
+func _test_phase7a_us_geography() -> void:
+	var us_map := load("res://core/world/us_world_map.gd")
+	_assert(us_map != null, "USWorldMap script should load")
+	if us_map == null:
+		return
+
+	# Lat/lon round-trip conversion
+	var nyc_w: Vector2 = us_map.latlon_to_world(40.7128, -74.0060)
+	var nyc_ll: Vector2 = us_map.world_to_latlon(nyc_w)
+	_assert(absf(nyc_ll.x - 40.7128) < 0.05 and absf(nyc_ll.y - (-74.0060)) < 0.05, "lat/lon round-trip failed for NYC")
+
+	# Elevation sanity: Rockies higher than Great Plains
+	var rockies_w: Vector2 = us_map.latlon_to_world(39.7392, -106.0)
+	var plains_w: Vector2 = us_map.latlon_to_world(39.0, -96.0)
+	var rockies_h: float = us_map.get_height(rockies_w.x, rockies_w.y)
+	var plains_h: float = us_map.get_height(plains_w.x, plains_w.y)
+	_assert(rockies_h > 0.0 and plains_h > 0.0, "Rockies and Great Plains must have positive elevation")
+	_assert(rockies_h > plains_h + 20.0, "Rockies (%.1f) should be higher than Great Plains (%.1f)" % [rockies_h, plains_h])
+
+	# Water detection: Atlantic, Pacific, Gulf, Great Lakes
+	var atlantic_w: Vector2 = us_map.latlon_to_world(35.0, -70.0)
+	var pacific_w: Vector2 = us_map.latlon_to_world(38.0, -124.8)
+	var gulf_w: Vector2 = us_map.latlon_to_world(26.0, -90.0)
+	var lake_sup_w: Vector2 = us_map.latlon_to_world(47.4, -87.7)
+	_assert(us_map.is_water(atlantic_w.x, atlantic_w.y), "Atlantic Ocean should be water")
+	_assert(us_map.is_water(pacific_w.x, pacific_w.y), "Pacific Ocean should be water")
+	_assert(us_map.is_water(gulf_w.x, gulf_w.y), "Gulf of Mexico should be water")
+	_assert(us_map.is_water(lake_sup_w.x, lake_sup_w.y), "Lake Superior should be water")
+
+	# 12 hubs & biome lookup
+	var hubs: Array = us_map.get_all_hubs()
+	_assert(hubs.size() == 12, "Expected 12 US Megacorp Hubs, got %d" % hubs.size())
+	for h in hubs:
+		var hid: String = str(h.get("id", ""))
+		var wp: Vector2 = us_map.get_hub_world_pos(hid)
+		var b: String = us_map.get_biome(wp.x, wp.y)
+		_assert(b != "" and b != "ocean", "Hub %s should be on a valid land biome (got %s)" % [hid, b])
+
+	# Flat hub-pad blending at nyc_spire
+	var nyc_hub_pos: Vector2 = us_map.get_hub_world_pos("nyc_spire")
+	var h0: float = us_map.get_height(nyc_hub_pos.x, nyc_hub_pos.y)
+	var h40: float = us_map.get_height(nyc_hub_pos.x + 40.0, nyc_hub_pos.y + 40.0)
+	_assert(absf(h0 - h40) < 0.01, "NYC Spire hub pad should be flat within 90m radius (%.2f vs %.2f)" % [h0, h40])
+
+	# Nearest hub check
+	var nearest: Dictionary = us_map.get_nearest_hub(nyc_hub_pos + Vector2(10.0, 10.0))
+	_assert(str(nearest.get("id", "")) == "nyc_spire", "Nearest hub to NYC Spire should be nyc_spire")
+
+	print("[OK] Phase 7A: USWorldMap geography, heightmap, water detection, 12 hubs & flat-pad blending verified")

@@ -79,3 +79,9 @@
 - Extended `core/autoloads/save_manager.gd` to persist `workbench.salvaged_parts` and `escalation.best_wave`.
 - Updated `docs/modding/schemas/campaign.schema.json` with all Milestone 3 & 4 objective types and fields.
 - Headless QA: 220 passed, 0 failed (all 8+ built-in campaigns validated).
+
+## Milestone 7 — Phase 7A (US Continental Geography Model, Heightmap & 12 Megacorp Hubs)
+- Created `packs/base_campaign/world/us_hubs.json` defining 12 US Megacorp Hubs with real lat/lon, biomes, controlling corps (`OmniSynergy Dynamics`, `VektorCore`, `NullForge`), and interstate highway connections.
+- Generated deterministic 512×256 `core/world/data/us_elevation.png` and `core/world/data/us_biomes.png` representing the contiguous US coastline silhouette, Great Lakes basins, Appalachian/Rockies/Sierra topography, and 6 regional biomes.
+- Implemented `core/world/us_world_map.gd` (`USWorldMap`) with lat/lon ↔ world conversions, bilinear height sampling, water detection, biome lookup, nearest-hub lookup, highway edges, and flat hub-pad blending (90m radius).
+- Gate: `245 passed, 0 failed`, import & `--quit-after 5` clean.
