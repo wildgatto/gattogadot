@@ -96,6 +96,8 @@ func _apply_rarity_visuals() -> void:
 	beam_mat.albedo_color = Color(_current_rarity_color.r * 1.25, _current_rarity_color.g * 1.25, _current_rarity_color.b * 1.25, 0.7)
 	beam_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	beam_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	beam_mat.render_priority = 1
+	_beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_beam.material_override = beam_mat
 	if _ground_ring:
 		var ring_mat := StandardMaterial3D.new()
@@ -104,6 +106,8 @@ func _apply_rarity_visuals() -> void:
 		ring_mat.albedo_color = Color(_current_rarity_color.r * 1.2, _current_rarity_color.g * 1.2, _current_rarity_color.b * 1.2, 0.6)
 		ring_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		ring_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		ring_mat.render_priority = 1
+		_ground_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_ground_ring.material_override = ring_mat
 
 

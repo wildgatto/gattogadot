@@ -43,6 +43,7 @@ func _build_billboard() -> void:
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.render_priority = 1
 	mat.albedo_color = Color(1.6, 1.6, 1.6, 1.0)
 	mat.albedo_texture = _viewport.get_texture()
 	quad.material = mat
@@ -50,6 +51,7 @@ func _build_billboard() -> void:
 	var mesh := MeshInstance3D.new()
 	mesh.name = "OmniStockBillboard"
 	mesh.mesh = quad
+	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mesh)
 
 

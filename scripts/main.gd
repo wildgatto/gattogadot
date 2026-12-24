@@ -219,7 +219,8 @@ func _load_neon_megacity_plaza() -> void:
 			false
 		)
 		barrier.name = "BlastBarrier_%d" % c_idx
-		barrier.position = cover_positions[c_idx] + Vector3(0.0, 0.6, 0.0)
+		barrier.position = cover_positions[c_idx]
+		_ground_on_y0(barrier)
 		plaza.add_child(barrier)
 
 	# Towering UplinkZone relay tower + live crashing OMNI stock billboard (above overpass at z = -28m)

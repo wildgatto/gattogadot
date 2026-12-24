@@ -135,6 +135,8 @@ static func _apply_cel_recursive(node: Node, accent_color: Color) -> void:
 				var normal_tex: Texture2D = null
 				if existing is StandardMaterial3D:
 					var std := existing as StandardMaterial3D
+					if std.albedo_texture != null:
+						continue
 					base_col = std.albedo_color
 					if std.emission_enabled:
 						emissive_energy = maxf(0.8, std.emission_energy_multiplier * 0.5)
