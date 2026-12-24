@@ -308,7 +308,7 @@ func _physics_process(delta: float) -> void:
 		if bike_camera != null:
 			var target_fov := _base_fov + (12.0 + tier_turbo_boost * 1.5 if wants_boost else 0.0)
 			bike_camera.fov = move_toward(bike_camera.fov, target_fov, 45.0 * delta)
-		if Input.is_action_just_pressed("jump"):
+		if Input.is_action_just_pressed("ui_accept"):
 			_trigger_jump_thruster()
 		if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 			_fire_plasma_turret()
