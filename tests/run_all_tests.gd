@@ -44,6 +44,7 @@ func _run_all() -> void:
 	_test_phase4d_relay_chain()
 	_test_phase4e_singularity_audit()
 	_test_evil_ai_harvester_system()
+	_test_milestone9_terrain_landmarks_sidemissions()
 	_test_phase5a_visuals()
 	_test_phase5b_hud_and_feedback()
 	_test_phase5c_workbench_escalation_schema()
@@ -1187,3 +1188,74 @@ func _test_evil_ai_harvester_system() -> void:
 	root.remove_child(hud)
 	hud.free()
 	print("[OK] Evil AI Harvester System: 50 states, 8 progressive tiers, vein beams & T8 boss HUD verified")
+
+
+func _test_milestone9_terrain_landmarks_sidemissions() -> void:
+	# 1. All 50 states exist in state_geography.json & side_missions.json with unique IDs/titles
+	var geo_file := FileAccess.open("res://packs/base_campaign/data/state_geography.json", FileAccess.READ)
+	_assert(geo_file != null, "state_geography.json must exist")
+	var geo_parsed: Variant = JSON.parse_string(geo_file.get_as_text())
+	_assert(geo_parsed is Dictionary, "state_geography.json must parse as Dictionary")
+	var geo_states: Array = (geo_parsed as Dictionary).get("states", [])
+	_assert(geo_states.size() == 50, "state_geography.json must contain exactly 50 states, got %d" % geo_states.size())
+	var lm_ids: Dictionary = {}
+	for entry in geo_states:
+		var lid := str((entry as Dictionary).get("landmark_id", ""))
+		_assert(not lid.is_empty(), "Every state must have a non-empty landmark_id")
+		_assert(not lm_ids.has(lid), "Duplicate landmark_id found: %s" % lid)
+		lm_ids[lid] = true
+
+	var sm_file := FileAccess.open("res://packs/base_campaign/data/side_missions.json", FileAccess.READ)
+	_assert(sm_file != null, "side_missions.json must exist")
+	var sm_parsed: Variant = JSON.parse_string(sm_file.get_as_text())
+	_assert(sm_parsed is Dictionary, "side_missions.json must parse as Dictionary")
+	var sm_list: Array = (sm_parsed as Dictionary).get("side_missions", [])
+	_assert(sm_list.size() == 50, "side_missions.json must contain at least 50 side missions, got %d" % sm_list.size())
+	var sm_titles: Dictionary = {}
+	for entry in sm_list:
+		var title := str((entry as Dictionary).get("title", ""))
+		_assert(not title.is_empty(), "Every side mission must have a non-empty title")
+		_assert(not sm_titles.has(title), "Duplicate side mission title found: %s" % title)
+		sm_titles[title] = true
+
+	# 2. Heightmap terrain non-flat for CO/HI/AZ/AK with flat arrival pad + MO Gateway Arch
+	var test_root := Node3D.new()
+	root.add_child(test_root)
+	for hub_id in ["denver_cryo_peak", "honolulu_caldera_ring", "phoenix_sun_forge", "anchorage_glacier_fjord"]:
+		var built := StateMapBuilder.build_hub_set_piece(test_root, hub_id, 0.0)
+		var pad_h := StateMapBuilder.sample_terrain_height(0.0, 0.0, hub_id)
+		_assert(is_equal_approx(pad_h, 0.0), "Arrival pad (0,0) must be flat for %s" % hub_id)
+		var min_y := INF
+		var max_y := -INF
+		for sx in range(-80, 81, 40):
+			for sz in range(-120, 41, 40):
+				var hy := StateMapBuilder.sample_terrain_height(float(sx), float(sz), hub_id)
+				min_y = minf(min_y, hy)
+				max_y = maxf(max_y, hy)
+		_assert(max_y > min_y + 1.0, "Terrain must be non-flat for %s (min=%.2f max=%.2f)" % [hub_id, min_y, max_y])
+		_assert(built.get("terrain_mesh") != null, "StateMapBuilder must generate terrain_mesh for %s" % hub_id)
+
+	var mo_built := StateMapBuilder.build_hub_set_piece(test_root, "st_louis_arch_gate", 0.0)
+	var mo_root := mo_built.get("root") as Node3D
+	_assert(mo_root != null and mo_root.find_child("GatewayArchLandmark", true, false) != null, "Missouri st_louis_arch_gate must spawn GatewayArchLandmark")
+	root.remove_child(test_root)
+	test_root.free()
+
+	# 3. Accept, complete, save/reload a Landmark Side Mission via MissionManager
+	var mm := MissionManager.new()
+	root.add_child(mm)
+	_assert(mm.accept_side_mission("st_louis_arch_gate"), "accept_side_mission should succeed for st_louis_arch_gate")
+	mm.advance_side_progress(10)
+	_assert(mm.side_ready_to_turn_in, "Side mission should be ready to turn in after reaching target")
+	_assert(mm.complete_side_mission("st_louis_arch_gate"), "complete_side_mission should succeed")
+	_assert(mm.is_side_mission_completed("st_louis_arch_gate"), "Side mission should be marked completed")
+	var saved := mm.to_save_dict()
+	var mm2 := MissionManager.new()
+	root.add_child(mm2)
+	mm2.from_save_dict(saved)
+	_assert(mm2.is_side_mission_completed("st_louis_arch_gate"), "Completed side mission must persist across save/reload")
+	root.remove_child(mm)
+	mm.free()
+	root.remove_child(mm2)
+	mm2.free()
+	print("[OK] Milestone 9: 50 state geography profiles, heightmaps, MO Gateway Arch & side mission persistence verified")

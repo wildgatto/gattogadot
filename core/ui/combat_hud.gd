@@ -35,6 +35,8 @@ const ELEMENT_SHORT: Dictionary = {
 
 var _shield_break_flash: float = 0.0
 var _last_shield: float = -1.0
+var _main_objective_text: String = ""
+var _side_objective_text: String = ""
 
 @onready var _boss_backdrop: PanelContainer = get_node_or_null("%BossBackdrop") as PanelContainer
 @onready var _boss_name_label: Label = get_node_or_null("%BossNameLabel") as Label
@@ -129,10 +131,13 @@ func update_region_readout(hub_name: String, biome_label: String) -> void:
 
 
 func update_mission_tracker(objective_text: String, relay_progress: String = "", stock_price: float = -1.0) -> void:
+	_main_objective_text = objective_text
 	if _mission_label:
 		var text := objective_text
 		if not relay_progress.is_empty():
 			text += "\nRELAY CHAIN: %s" % relay_progress
+		if not _side_objective_text.is_empty():
+			text += "\n%s" % _side_objective_text
 		_mission_label.text = text
 	if _stock_label:
 		if stock_price >= 0.0:
@@ -140,6 +145,11 @@ func update_mission_tracker(objective_text: String, relay_progress: String = "",
 			_stock_label.text = "OMNI  $%.2f  ▼" % stock_price
 		else:
 			_stock_label.visible = false
+
+
+func update_side_mission_tracker(side_text: String) -> void:
+	_side_objective_text = side_text
+	update_mission_tracker(_main_objective_text)
 
 
 func _refresh_slot_ui() -> void:

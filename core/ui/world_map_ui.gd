@@ -187,6 +187,9 @@ func _rebuild_sidebar_list() -> void:
 		_sidebar_list.remove_child(c)
 		c.queue_free()
 	var liberated := _get_liberated_hubs()
+	var side_done_list: Array[String] = SaveManager.completed_side_mission_hubs if SaveManager != null else []
+	if _liberated_label != null:
+		_liberated_label.text = "STATES LIBERATED: %d / 50   |   SIDE MISSIONS: %d / 50" % [liberated.size(), side_done_list.size()]
 	var hubs := USWorldMap.get_all_hubs()
 	hubs.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return str(a.get("state_code", "")) < str(b.get("state_code", ""))
@@ -198,12 +201,16 @@ func _rebuild_sidebar_list() -> void:
 		var hid := str(h.get("id", ""))
 		var code := str(h.get("state_code", ""))
 		var is_lib := liberated.has(hid)
+		var is_side := side_done_list.has(hid)
 		var btn := Button.new()
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		btn.text = "%s %s — %s" % ["✓" if is_lib else "•", code, str(h.get("name", hid))]
+		var badge := "★" if (is_lib and is_side) else ("✓" if is_lib else "•")
+		btn.text = "%s %s — %s" % [badge, code, str(h.get("name", hid))]
 		btn.custom_minimum_size = Vector2(0.0, 26.0)
 		btn.add_theme_font_size_override("font_size", 12)
-		if is_lib:
+		if is_lib and is_side:
+			btn.add_theme_color_override("font_color", Color(1.0, 0.85, 0.25))
+		elif is_lib:
 			btn.add_theme_color_override("font_color", Color(0.25, 1.0, 0.45))
 		btn.pressed.connect(func() -> void: select_hub(hid))
 		_sidebar_list.add_child(btn)

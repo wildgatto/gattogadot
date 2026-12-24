@@ -5,12 +5,204 @@ class_name StateMapBuilder
 ## 12 US state hubs in USWorldMap. Optimized for Intel Iris Xe (no heavy shaders/shadows).
 
 const GovernorNPCScene: PackedScene = preload("res://core/npcs/governor_npc.tscn")
+const STATE_GEOGRAPHY_PATH: String = "res://packs/base_campaign/data/state_geography.json"
+
+const TERRAIN_SIZE: float = 400.0
+const TERRAIN_GRID: int = 56
+const PLATEAU_INNER_RADIUS: float = 16.0
+const PLATEAU_OUTER_RADIUS: float = 34.0
+
+static var _geo_loaded: bool = false
+static var _geo_by_hub: Dictionary = {}
+static var _active_geo: Dictionary = {}
+static var _active_anchor_y: float = 0.0
+
+
+static func _ensure_geo_loaded() -> void:
+	if _geo_loaded:
+		return
+	_geo_loaded = true
+	_geo_by_hub.clear()
+	if not FileAccess.file_exists(STATE_GEOGRAPHY_PATH):
+		return
+	var f := FileAccess.open(STATE_GEOGRAPHY_PATH, FileAccess.READ)
+	if f == null:
+		return
+	var parsed: Variant = JSON.parse_string(f.get_as_text())
+	if parsed is Dictionary:
+		var list: Variant = (parsed as Dictionary).get("states", [])
+		if list is Array:
+			for entry in (list as Array):
+				if entry is Dictionary:
+					var d := entry as Dictionary
+					_geo_by_hub[str(d.get("hub_id", ""))] = d
+
+
+static func get_state_geography(hub_id: String) -> Dictionary:
+	_ensure_geo_loaded()
+	var rid := USWorldMap.resolve_hub_id(hub_id)
+	if _geo_by_hub.has(rid):
+		return (_geo_by_hub[rid] as Dictionary).duplicate(true)
+	if _geo_by_hub.has(hub_id):
+		return (_geo_by_hub[hub_id] as Dictionary).duplicate(true)
+	return {}
+
+
+static func sample_terrain_height(x: float, z: float, hub_id: String = "") -> float:
+	var geo := _active_geo
+	if not hub_id.is_empty():
+		var g := get_state_geography(hub_id)
+		if not g.is_empty():
+			geo = g
+	if geo.is_empty() or str(geo.get("landmark_type", "")) == "nyc_hero":
+		return _active_anchor_y
+	var max_h := float(geo.get("max_height", 12.0))
+	if max_h <= 0.01:
+		return _active_anchor_y
+	var profile := str(geo.get("elevation_profile", "rolling_hills"))
+	var nscale := float(geo.get("noise_scale", 0.018))
+	var rdir_rad := deg_to_rad(float(geo.get("ridge_direction", 0.0)))
+	var rx := x * cos(rdir_rad) - z * sin(rdir_rad)
+	var rz := x * sin(rdir_rad) + z * cos(rdir_rad)
+
+	var wave_a := sin(rx * nscale * 2.1 + 0.4) * cos(rz * nscale * 1.9 - 0.3)
+	var wave_b := sin((rx + rz) * nscale * 3.7) * 0.45
+	var raw_h := 0.0
+	var dist := Vector2(x, z).length()
+
+	match profile:
+		"rockies_wall":
+			var wall := clampf((-z - 20.0) / 140.0, 0.0, 1.0)
+			raw_h = max_h * (0.28 + 0.72 * wall) * (0.58 + 0.42 * absf(wave_a + wave_b * 0.5))
+		"volcanic_island":
+			var d_norm := clampf(absf(Vector2(x, z + 62.0).length() - 36.0) / 70.0, 0.0, 1.0)
+			raw_h = max_h * (1.0 - d_norm * 0.85) * (0.7 + 0.3 * wave_a)
+		"red_rock_canyon":
+			var terrace := floorf((wave_a * 0.5 + 0.5) * 4.0) / 4.0
+			raw_h = max_h * (0.2 + 0.8 * terrace)
+		"glacier_fjord":
+			var valley := smoothstep(14.0, 95.0, absf(x))
+			raw_h = max_h * valley * (0.62 + 0.38 * absf(wave_a + wave_b))
+		"coastal_peninsula":
+			var slope := clampf((-z + 30.0) / 180.0, 0.0, 1.0)
+			raw_h = lerpf(-1.8, max_h * (0.6 + 0.4 * wave_a), slope)
+		"bayou_basin":
+			raw_h = lerpf(-1.1, max_h * 0.6, clampf(0.5 + 0.5 * wave_a, 0.0, 1.0))
+		"great_lakes_bluff":
+			var bluff := smoothstep(-60.0, 40.0, -x)
+			raw_h = lerpf(-1.2, max_h * (0.65 + 0.35 * wave_b), bluff)
+		"appalachian_ridges":
+			raw_h = max_h * (0.25 + 0.75 * absf(sin(rx * nscale * 2.4))) * (0.75 + 0.25 * cos(rz * nscale * 2.0))
+		"river_valley":
+			var bank := smoothstep(16.0, 100.0, absf(x))
+			raw_h = max_h * bank * (0.55 + 0.45 * wave_a)
+		"desert_basin":
+			raw_h = max_h * (0.15 + 0.85 * absf(wave_a * 0.7 + wave_b * 0.5))
+		"great_plains":
+			raw_h = max_h * (0.22 + 0.45 * (wave_a * 0.5 + 0.5) + 0.2 * wave_b)
+		_:
+			raw_h = max_h * (0.25 + 0.55 * (wave_a * 0.5 + 0.5) + 0.2 * wave_b)
+
+	# Smoothly flatten Arrival Pad plateau around (0, 0)
+	if dist <= PLATEAU_INNER_RADIUS:
+		return _active_anchor_y
+	var blend := smoothstep(PLATEAU_INNER_RADIUS, PLATEAU_OUTER_RADIUS, dist)
+	return _active_anchor_y + lerpf(0.0, raw_h, blend)
+
+
+static func _build_heightmap_terrain(root: Node3D, hub_id: String, geo: Dictionary) -> MeshInstance3D:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+	var half := TERRAIN_SIZE * 0.5
+	var step := TERRAIN_SIZE / float(TERRAIN_GRID)
+	var max_h := maxf(float(geo.get("max_height", 12.0)), 1.0)
+	var low_col := Color.from_string(str(geo.get("low_color", "#4a7a40")), Color(0.29, 0.48, 0.25))
+	var mid_col := Color.from_string(str(geo.get("mid_color", "#6b8848")), Color(0.42, 0.53, 0.28))
+	var high_col := Color.from_string(str(geo.get("high_color", "#8a8272")), Color(0.54, 0.51, 0.45))
+	var peak_col := Color.from_string(str(geo.get("peak_color", "#eef4fa")), Color(0.93, 0.96, 0.98))
+
+	var heights: Array[float] = []
+	var colors: Array[Color] = []
+	var stride := TERRAIN_GRID + 1
+	heights.resize(stride * stride)
+	colors.resize(stride * stride)
+
+	for gz in range(stride):
+		var wz := -half + float(gz) * step
+		for gx in range(stride):
+			var wx := -half + float(gx) * step
+			var hy := sample_terrain_height(wx, wz, hub_id) - _active_anchor_y
+			var idx := gz * stride + gx
+			heights[idx] = hy
+			var t := clampf((hy + 2.0) / (max_h + 2.0), 0.0, 1.0)
+			var col: Color
+			if t < 0.33:
+				col = low_col.lerp(mid_col, t / 0.33)
+			elif t < 0.68:
+				col = mid_col.lerp(high_col, (t - 0.33) / 0.35)
+			else:
+				col = high_col.lerp(peak_col, (t - 0.68) / 0.32)
+			colors[idx] = col
+
+	for gz in range(TERRAIN_GRID):
+		var wz0 := -half + float(gz) * step
+		var wz1 := wz0 + step
+		for gx in range(TERRAIN_GRID):
+			var wx0 := -half + float(gx) * step
+			var wx1 := wx0 + step
+			var i00 := gz * stride + gx
+			var i10 := gz * stride + (gx + 1)
+			var i01 := (gz + 1) * stride + gx
+			var i11 := (gz + 1) * stride + (gx + 1)
+
+			var v00 := Vector3(wx0, heights[i00], wz0)
+			var v10 := Vector3(wx1, heights[i10], wz0)
+			var v01 := Vector3(wx0, heights[i01], wz1)
+			var v11 := Vector3(wx1, heights[i11], wz1)
+
+			st.set_color(colors[i00]); st.add_vertex(v00)
+			st.set_color(colors[i10]); st.add_vertex(v10)
+			st.set_color(colors[i01]); st.add_vertex(v01)
+
+			st.set_color(colors[i10]); st.add_vertex(v10)
+			st.set_color(colors[i11]); st.add_vertex(v11)
+			st.set_color(colors[i01]); st.add_vertex(v01)
+
+	st.generate_normals()
+	var mesh := st.commit()
+
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.roughness = 0.88
+	mat.metallic = 0.05
+
+	var mi := MeshInstance3D.new()
+	mi.name = "StateHeightmapTerrain_%s" % hub_id
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.create_trimesh_collision()
+	root.add_child(mi)
+	return mi
+
 
 static func build_hub_set_piece(parent: Node3D, hub_id: String, anchor_y: float = 0.0) -> Dictionary:
 	var root := Node3D.new()
 	root.name = "StateSetPiece_%s" % hub_id
 	root.position = Vector3(0.0, anchor_y, 0.0)
 	parent.add_child(root)
+
+	var geo := get_state_geography(hub_id)
+	_active_geo = geo
+	_active_anchor_y = anchor_y
+
+	# Walkable 3D ArrayMesh heightmap terrain (skipped only for nyc_spire flat hero core)
+	var terrain_mesh: MeshInstance3D = null
+	if not geo.is_empty() and str(geo.get("landmark_type", "")) != "nyc_hero":
+		terrain_mesh = _build_heightmap_terrain(root, hub_id, geo)
+		if bool(geo.get("has_water", false)):
+			var wl := float(geo.get("water_level", -0.5))
+			_add_water_plane(root, Vector3(0.0, wl, 0.0), Vector2(TERRAIN_SIZE, TERRAIN_SIZE), Color(0.08, 0.42, 0.62, 0.78))
 
 	# Marked Fast Travel arrival pad with collision
 	var pad := StaticBody3D.new()
@@ -90,23 +282,37 @@ static func build_hub_set_piece(parent: Node3D, hub_id: String, anchor_y: float 
 		_:
 			_build_prairie_wind(root)
 
-	var gov_pos := Vector3(0.0, anchor_y, -4.2)
-	# Signature state-specific landmark accents
-	if hub_id == "st_louis_gateway_node":
-		_build_gateway_arch(root, Vector3(0.0, 0.0, -48.0))
-	elif family == "red_rock_canyon":
-		_build_red_rock_arch(root, Vector3(0.0, 0.0, -44.0))
+	var gov_pos := Vector3(0.0, sample_terrain_height(0.0, -4.2, hub_id), -4.2)
+	var lm_type := str(geo.get("landmark_type", ""))
+	var lm_name := str(geo.get("landmark_name", ""))
+	var lm_id := str(geo.get("landmark_id", ""))
+	var lm_xz := Vector2(0.0, -48.0)
+	var lm_y := sample_terrain_height(lm_xz.x, lm_xz.y, hub_id) - anchor_y
+	var lm_pos := Vector3(lm_xz.x, lm_y, lm_xz.y)
+
+	# Signature state-specific landmark accents (50 unique landmarks; MO uses st_louis_arch_gate)
+	if hub_id == "st_louis_arch_gate" or hub_id == "st_louis_gateway_node" or lm_type == "gateway_arch":
+		_build_gateway_arch(root, lm_pos)
+	elif lm_type == "red_rock_arch":
+		_build_red_rock_arch(root, lm_pos)
+	elif not lm_type.is_empty() and lm_type != "nyc_hero":
+		_build_signature_landmark(root, lm_type, lm_pos)
+
+	if not lm_name.is_empty() and lm_type != "nyc_hero":
+		_add_landmark_plaque(root, lm_pos + Vector3(0.0, 9.5, 6.0), lm_id, lm_name)
+		_spawn_side_mission_terminal(root, hub_id, lm_pos + Vector3(6.0, 0.0, 12.0), lm_name)
 
 	var zones := {
-		"outpost": Vector3(0.0, anchor_y, -28.0),
+		"outpost": Vector3(0.0, sample_terrain_height(0.0, -28.0, hub_id), -28.0),
 		"relays": [
-			Vector3(-22.0, anchor_y, -24.0),
-			Vector3(0.0, anchor_y, -38.0),
-			Vector3(24.0, anchor_y, -22.0),
+			Vector3(-22.0, sample_terrain_height(-22.0, -24.0, hub_id), -24.0),
+			Vector3(0.0, sample_terrain_height(0.0, -38.0, hub_id), -38.0),
+			Vector3(24.0, sample_terrain_height(24.0, -22.0, hub_id), -22.0),
 		],
-		"convoy_start": Vector3(-34.0, anchor_y + 0.5, -26.0),
-		"convoy_end": Vector3(34.0, anchor_y + 0.5, -26.0),
-		"boss_arena": Vector3(0.0, anchor_y, -34.0),
+		"convoy_start": Vector3(-34.0, sample_terrain_height(-34.0, -26.0, hub_id) + 0.5, -26.0),
+		"convoy_end": Vector3(34.0, sample_terrain_height(34.0, -26.0, hub_id) + 0.5, -26.0),
+		"boss_arena": Vector3(0.0, sample_terrain_height(0.0, -34.0, hub_id), -34.0),
+		"landmark": lm_pos + Vector3(0.0, anchor_y, 0.0),
 	}
 
 	return {
@@ -115,7 +321,149 @@ static func build_hub_set_piece(parent: Node3D, hub_id: String, anchor_y: float 
 		"zones": zones,
 		"theme": theme_info,
 		"terrain_family": family,
+		"terrain_mesh": terrain_mesh,
+		"geography": geo,
+		"landmark_id": lm_id,
+		"landmark_name": lm_name,
 	}
+
+
+static func _add_landmark_plaque(parent: Node3D, pos: Vector3, lm_id: String, lm_name: String) -> void:
+	var plaque := Label3D.new()
+	plaque.name = "LandmarkPlaque_%s" % lm_id
+	plaque.text = "★ %s" % lm_name.to_upper()
+	plaque.position = pos
+	plaque.modulate = Color(1.0, 0.82, 0.28)
+	plaque.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	plaque.font_size = 36
+	parent.add_child(plaque)
+
+
+static func _spawn_side_mission_terminal(parent: Node3D, hub_id: String, pos: Vector3, lm_name: String) -> Node3D:
+	var term := Node3D.new()
+	term.name = "SideMissionTerminal_%s" % hub_id
+	var ground_y := sample_terrain_height(pos.x, pos.z, hub_id) - _active_anchor_y
+	term.position = Vector3(pos.x, ground_y, pos.z)
+	term.set_meta("side_mission_hub_id", hub_id)
+	term.add_to_group("side_mission_terminals")
+
+	_add_box(term, Vector3(0.0, 1.1, 0.0), Vector3(1.1, 2.2, 0.7), Color(0.22, 0.18, 0.12), true)
+	var amber := Color(1.0, 0.68, 0.12)
+	var glow := MeshInstance3D.new()
+	var gbox := BoxMesh.new()
+	gbox.size = Vector3(0.85, 0.9, 0.18)
+	var gmat := StandardMaterial3D.new()
+	gmat.albedo_color = amber
+	gmat.emission_enabled = true
+	gmat.emission = amber
+	gmat.emission_energy_multiplier = 2.8
+	gbox.material = gmat
+	glow.mesh = gbox
+	glow.position = Vector3(0.0, 1.45, 0.36)
+	term.add_child(glow)
+
+	var lbl := Label3D.new()
+	lbl.text = "[E] LANDMARK SIDE MISSION\n%s" % lm_name.to_upper()
+	lbl.position = Vector3(0.0, 3.0, 0.0)
+	lbl.modulate = amber
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.font_size = 24
+	term.add_child(lbl)
+
+	parent.add_child(term)
+	return term
+
+
+static func _build_signature_landmark(root: Node3D, lm_type: String, pos: Vector3) -> void:
+	var node := Node3D.new()
+	node.name = "SignatureLandmark_%s" % lm_type
+	node.position = pos
+	root.add_child(node)
+	match lm_type:
+		"rocket_test_stand", "launch_pad":
+			_add_box(node, Vector3(0.0, 10.0, 0.0), Vector3(2.8, 20.0, 2.8), Color(0.88, 0.90, 0.94), false)
+			_add_box(node, Vector3(0.0, 22.0, 0.0), Vector3(1.6, 5.0, 1.6), Color(0.90, 0.25, 0.18), false)
+			_add_emissive_pillar(node, Vector3(3.2, 7.0, 0.0), Color(1.0, 0.55, 0.16))
+		"glacier_pipeline":
+			_add_box(node, Vector3(0.0, 3.5, 0.0), Vector3(38.0, 1.8, 1.8), Color(0.72, 0.80, 0.88), false)
+			for px in [-14.0, 0.0, 14.0]:
+				_add_box(node, Vector3(px, 1.8, 0.0), Vector3(1.2, 3.6, 1.2), Color(0.42, 0.50, 0.58), false)
+		"canyon_span", "causeway_bridge", "twin_tower_bridge", "gorge_bridge", "foundry_bridge", "suspension_bridge_red":
+			var deck_col := Color(0.84, 0.26, 0.18) if lm_type == "suspension_bridge_red" else Color(0.72, 0.76, 0.80)
+			_add_box(node, Vector3(0.0, 5.5, 0.0), Vector3(44.0, 1.1, 5.0), deck_col, false)
+			for px in [-14.0, 14.0]:
+				_add_box(node, Vector3(px, 11.0, 0.0), Vector3(2.0, 18.0, 2.4), deck_col, false)
+		"diamond_dome", "peach_dome", "cheese_dome":
+			var dcol := Color(0.96, 0.62, 0.24) if lm_type == "peach_dome" else (Color(0.95, 0.84, 0.28) if lm_type == "cheese_dome" else Color(0.78, 0.90, 0.98))
+			var dome := MeshInstance3D.new()
+			var sm := SphereMesh.new()
+			sm.radius = 9.0
+			sm.height = 10.0
+			var mat := StandardMaterial3D.new()
+			mat.albedo_color = dcol
+			mat.roughness = 0.28
+			mat.metallic = 0.35
+			sm.material = mat
+			dome.mesh = sm
+			dome.position = Vector3(0.0, 4.0, 0.0)
+			node.add_child(dome)
+		"summit_observatory", "space_needle", "colonial_spire", "toll_spire", "radar_tower":
+			_add_box(node, Vector3(0.0, 11.0, 0.0), Vector3(2.4, 22.0, 2.4), Color(0.86, 0.90, 0.95), false)
+			_add_emissive_pillar(node, Vector3(0.0, 23.0, 0.0), Color(0.22, 0.92, 1.0))
+		"volcanic_caldera", "crater_overlook", "geyser_basin":
+			_add_mountain_peak(node, Vector3(0.0, 8.0, 0.0), 16.0, 18.0, Color(0.24, 0.20, 0.18), Color(1.0, 0.38, 0.12))
+			_add_emissive_pillar(node, Vector3(0.0, 16.0, 0.0), Color(1.0, 0.42, 0.10))
+		"lighthouse":
+			_add_box(node, Vector3(0.0, 8.0, 0.0), Vector3(4.2, 16.0, 4.2), Color(0.95, 0.95, 0.96), false)
+			_add_box(node, Vector3(0.0, 11.5, 0.0), Vector3(4.5, 3.2, 4.5), Color(0.86, 0.16, 0.16), false)
+			_add_emissive_pillar(node, Vector3(0.0, 17.5, 0.0), Color(1.0, 0.94, 0.45))
+		"ferris_pier":
+			var wheel := MeshInstance3D.new()
+			var tm := TorusMesh.new()
+			tm.inner_radius = 8.5
+			tm.outer_radius = 9.5
+			var wm := StandardMaterial3D.new()
+			wm.albedo_color = Color(1.0, 0.32, 0.68)
+			wm.emission_enabled = true
+			wm.emission = Color(1.0, 0.32, 0.68)
+			wm.emission_energy_multiplier = 2.0
+			tm.material = wm
+			wheel.mesh = tm
+			wheel.position = Vector3(0.0, 11.0, 0.0)
+			node.add_child(wheel)
+		"wind_turbine_array", "oil_windmill":
+			for tx in [-10.0, 0.0, 10.0]:
+				_add_box(node, Vector3(tx, 9.0, 0.0), Vector3(0.9, 18.0, 0.9), Color(0.94, 0.96, 0.98), false)
+				_add_box(node, Vector3(tx, 18.0, 0.6), Vector3(8.0, 0.6, 0.4), Color(0.98, 0.86, 0.32), false)
+		"dish_array":
+			for dx in [-10.0, 0.0, 10.0]:
+				_add_box(node, Vector3(dx, 3.0, 0.0), Vector3(1.6, 6.0, 1.6), Color(0.80, 0.82, 0.86), false)
+				_add_box(node, Vector3(dx, 6.5, 0.5), Vector3(5.5, 0.7, 5.5), Color(0.92, 0.94, 0.98), false)
+		"refinery_derrick", "energy_derrick":
+			_add_box(node, Vector3(0.0, 10.0, 0.0), Vector3(3.2, 20.0, 3.2), Color(0.28, 0.24, 0.20), false)
+			_add_box(node, Vector3(0.0, 20.5, 0.0), Vector3(7.0, 1.4, 1.4), Color(0.95, 0.55, 0.16), false)
+		"neon_marquee", "music_amphitheater":
+			_add_box(node, Vector3(0.0, 7.0, 0.0), Vector3(22.0, 10.0, 2.5), Color(0.14, 0.12, 0.22), false)
+			_add_emissive_pillar(node, Vector3(-11.5, 7.0, 1.2), Color(1.0, 0.18, 0.68))
+			_add_emissive_pillar(node, Vector3(11.5, 7.0, 1.2), Color(0.18, 0.92, 1.0))
+		"cliff_monument":
+			_add_box(node, Vector3(0.0, 9.0, 0.0), Vector3(28.0, 16.0, 9.0), Color(0.76, 0.74, 0.70), false)
+		"cloud_mirror":
+			var bean := MeshInstance3D.new()
+			var bs := SphereMesh.new()
+			bs.radius = 6.5
+			bs.height = 8.0
+			var bmat := StandardMaterial3D.new()
+			bmat.albedo_color = Color(0.86, 0.90, 0.96)
+			bmat.metallic = 0.95
+			bmat.roughness = 0.08
+			bs.material = bmat
+			bean.mesh = bs
+			bean.position = Vector3(0.0, 4.0, 0.0)
+			node.add_child(bean)
+		_:
+			_add_box(node, Vector3(0.0, 6.0, 0.0), Vector3(14.0, 12.0, 6.0), Color(0.72, 0.76, 0.82), false)
+			_add_emissive_pillar(node, Vector3(0.0, 13.0, 0.0), Color(0.22, 0.90, 1.0))
 
 
 ## Spawns a glowing Natural Resource Vein / Extraction Rig tinted with the state's
@@ -127,7 +475,8 @@ static func build_resource_vein(parent: Node3D, state_code: String, pos: Vector3
 
 	var vein := Node3D.new()
 	vein.name = "ResourceVein_%s" % state_code.to_upper()
-	vein.position = pos
+	var snapped_y := sample_terrain_height(pos.x, pos.z)
+	vein.position = Vector3(pos.x, snapped_y, pos.z)
 
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = col
@@ -167,7 +516,9 @@ static func spawn_state_harvester_wave(parent: Node3D, state_code: String, cente
 		var radius := 6.5 + float(i % 2) * 2.5
 		var unit := EvilAIHarvester.new()
 		unit.configure(state_code, tiers[i], vein)
-		unit.position = center + Vector3(cos(angle) * radius, 0.0, sin(angle) * radius)
+		var ux := center.x + cos(angle) * radius
+		var uz := center.z + sin(angle) * radius
+		unit.position = Vector3(ux, sample_terrain_height(ux, uz), uz)
 		parent.add_child(unit)
 		units.append(unit)
 	return {"vein": vein, "harvesters": units}
