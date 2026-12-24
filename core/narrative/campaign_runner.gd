@@ -153,6 +153,8 @@ func _complete_current_mission(mission: Dictionary) -> void:
 	if vo_done != "":
 		SignalBus.ai_log_message.emit(vo_done)
 	var xp_reward := int(mission.get("reward_xp", 150))
+	if AudioManager != null and AudioManager.has_method("play_mission_complete"):
+		AudioManager.play_mission_complete()
 	SignalBus.objective_event.emit("mission_completed", str(mission.get("id", "")), PackedStringArray(["xp:%d" % xp_reward]), self)
 	current_mission_index += 1
 	_start_current_mission()

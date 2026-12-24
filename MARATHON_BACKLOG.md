@@ -15,7 +15,7 @@
 - [x] T13 — Build core/autoloads/save_manager.gd persisting level, skills, 4-slot weapons, alignment flags, and campaign progress to user://saves/profile.json
 - [x] T14 — Build core/ui/mod_manager_ui.tscn (M key) listing mounted packs, content counts, enable/disable toggles in user://mods_config.json, and validation badges
 - [x] T15 — Create docs/modding/README.md, JSON schemas (manifest, campaign, weapon_parts), and a working docs/modding/example_pack/ template
-- [ ] T16 — Build core/autoloads/audio_manager.gd using AudioStreamGenerator for procedural sci-fi SFX (fire, reload, dash, grapple, shield crack, explosion, loot chime)
+- [x] T16 — Build core/autoloads/audio_manager.gd using AudioStreamGenerator for procedural sci-fi SFX (fire, reload, dash, grapple, shield crack, explosion, loot chime)
 - [ ] T17 — Build core/vfx/vfx_factory.gd with pooled GPUParticles3D (elemental hits, explosions, muzzle flashes, dash streaks, glowing grapple tether beam)
 - [ ] T18 — Build tests/run_all_tests.gd validating all JSONs, 500 rolled weapons, 6x3 elemental matrix, 30 procedural sectors + 10 dungeons with 0 orphan nodes, save/load, and CampaignRunner
 - [ ] T19 — Audit all .gd files in core/ and scripts/ for static typing, null-safety, clean signal disconnects, and zero parser warnings; pass tests/run_all_tests.gd
