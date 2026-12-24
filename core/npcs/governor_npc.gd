@@ -37,6 +37,7 @@ func setup(data: Dictionary) -> void:
 
 func _ready() -> void:
 	add_to_group("governors")
+	add_to_group("governor_npc")
 	add_to_group("interactables")
 	if _visual_root == null:
 		_rebuild_visuals()
@@ -80,8 +81,9 @@ func get_interaction_prompt() -> String:
 	return get_interact_prompt()
 
 
-func interact() -> void:
+func interact(_interactor: Node = null) -> String:
 	interacted.emit(governor_data, self)
+	return "Talking to %s" % npc_name
 
 
 func set_mission_state(new_state: String) -> void:

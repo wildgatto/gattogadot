@@ -41,6 +41,7 @@ var tier_plasma_turret: int = 0
 
 func _ready() -> void:
 	add_to_group("vehicles")
+	add_to_group("hover_bike")
 	add_to_group("interactables")
 	if bike_camera != null:
 		_base_fov = bike_camera.fov

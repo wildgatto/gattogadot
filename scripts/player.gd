@@ -335,11 +335,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif key_code >= KEY_1 and key_code <= KEY_4:
 			_select_slot(key_code - KEY_1)
 
-	if event.is_action_pressed("interact") and _current_interactable != null:
+	if (event.is_action_pressed("interact") or key_code == KEY_E) and not overlay_open and _current_interactable != null:
 		if _current_interactable.has_method("interact"):
-			var result_msg: String = _current_interactable.interact(self)
+			var res: Variant = _current_interactable.interact(self)
+			var result_msg: String = str(res) if res != null else ""
 			interaction_triggered.emit(_current_interactable, result_msg)
-			SignalBus.ai_log_message.emit(result_msg)
+			if not result_msg.is_empty():
+				SignalBus.ai_log_message.emit(result_msg)
 			_refresh_prompt()
 
 	if not overlay_open and (event.is_action_pressed("summon_vehicle") or key_code == KEY_V):
@@ -534,10 +536,25 @@ func _on_vitals_changed(_c: float, _m: float) -> void:
 
 func _check_interactable() -> void:
 	var detected: Node = null
-	if interact_ray != null and interact_ray.is_colliding():
+	var best_dist: float = 5.5
+	var my_pos := global_position
+
+	var groups := ["hover_bike", "loot_crate", "governor_npc", "interactables"]
+	for g in groups:
+		for n in get_tree().get_nodes_in_group(g):
+			if not (n is Node3D) or not is_instance_valid(n):
+				continue
+			if n == self or not n.visible:
+				continue
+			var d := my_pos.distance_to((n as Node3D).global_position)
+			if d <= best_dist:
+				best_dist = d
+				detected = n
+
+	if detected == null and interact_ray != null and interact_ray.is_colliding():
 		var node: Node = interact_ray.get_collider() as Node
 		while node != null:
-			if node.has_method("get_interaction_prompt"):
+			if node.has_method("get_interaction_prompt") or node.has_method("interact"):
 				detected = node
 				break
 			node = node.get_parent()
@@ -552,7 +569,16 @@ func _check_interactable() -> void:
 
 
 func _refresh_prompt() -> void:
-	if _current_interactable and _current_interactable.has_method("get_interaction_prompt"):
+	if _current_interactable == null:
+		interaction_prompt_changed.emit("")
+		return
+	if _current_interactable.is_in_group("hover_bike"):
+		interaction_prompt_changed.emit("[E] RIDE HOVER BIKE")
+	elif _current_interactable.is_in_group("loot_crate") or _current_interactable.is_in_group("loot_crates"):
+		interaction_prompt_changed.emit("[E] OPEN LOOT CRATE")
+	elif _current_interactable.is_in_group("governor_npc") or _current_interactable.is_in_group("governors"):
+		interaction_prompt_changed.emit("[E] TALK TO GOVERNOR")
+	elif _current_interactable.has_method("get_interaction_prompt"):
 		interaction_prompt_changed.emit(_current_interactable.get_interaction_prompt())
 	else:
 		interaction_prompt_changed.emit("")

@@ -20,6 +20,7 @@ const LootPickupScene: PackedScene = preload("res://core/combat/loot_pickup.tscn
 const UplinkZoneScript = preload("res://core/narrative/uplink_zone.gd")
 const ConvoyHaulerScript = preload("res://core/narrative/convoy_hauler.gd")
 const EnemyBaseScript = preload("res://core/enemies/enemy_base.gd")
+const TutorialHarvesterShowcaseScript = preload("res://core/enemies/tutorial_harvester_showcase.gd")
 const SUNSET_HDRI_PATH := "res://packs/base_campaign/assets/environments/hdri/industrial_sunset_puresky_2k.exr"
 const URBAN_FACADE_SHADER: Shader = preload("res://core/visuals/urban_facade.gdshader")
 const HoloStockBillboardScript = preload("res://core/visuals/holo_stock_billboard.gd")
@@ -53,6 +54,9 @@ var _omni_stock_price: float = 94.20
 var _stock_billboard: Node3D = null
 var _minimap_timer: float = 0.0
 var _convoy_ref: Node3D = null
+var _showcase_tier: int = 0
+var _active_showcase_parent: Node3D = null
+var _active_showcase_node: Node3D = null
 
 
 func _ready() -> void:
@@ -174,8 +178,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not key_event.pressed or key_event.echo:
 		return
 	var code := key_event.keycode if key_event.keycode != 0 else key_event.physical_keycode
-	if code == KEY_N or code == KEY_M:
+	if code == KEY_M:
 		_toggle_world_map()
+		if get_viewport():
+			get_viewport().set_input_as_handled()
+	elif code == KEY_N:
+		_spawn_next_harvester_tier()
 		if get_viewport():
 			get_viewport().set_input_as_handled()
 	elif code == KEY_B or code == KEY_I:
@@ -595,14 +603,28 @@ func _load_neon_megacity_plaza() -> void:
 	embers.position = Vector3(0.0, 2.0, -20.0)
 	plaza.add_child(embers)
 
-	# Ready HoverBike on the left, grounded cleanly on plaza floor (ground_y + 0.6m)
-	var bike_pos := Vector3(-6.5, 0.6, -7.5)
+	# Ready HoverBike 5.0m forward-left of player spawn, snapped to ground_y + 0.65m
+	var bike_pos := Vector3(-3.5, 0.65, -1.5)
 	if HoverBikeScene != null:
 		var bike := HoverBikeScene.instantiate() as Node3D
 		bike.name = "ReadyHoverBike"
 		bike.position = bike_pos
 		bike.rotation_degrees = Vector3(0.0, 28.0, 0.0)
 		plaza.add_child(bike)
+		# Subtle cyan ground ring under the Hover Bike
+		var bike_ring := MeshInstance3D.new()
+		var bt := TorusMesh.new()
+		bt.inner_radius = 1.65
+		bt.outer_radius = 1.82
+		var brm := StandardMaterial3D.new()
+		brm.albedo_color = Color(0.18, 0.90, 1.0)
+		brm.emission_enabled = true
+		brm.emission = Color(0.18, 0.90, 1.0)
+		brm.emission_energy_multiplier = 2.0
+		bt.material = brm
+		bike_ring.mesh = bt
+		bike_ring.position = Vector3(bike_pos.x, 0.04, bike_pos.z)
+		plaza.add_child(bike_ring)
 		print("[TUTORIAL] HoverBike pos: %s" % str(bike.position))
 
 	# 1 friendly cyan subverted corp_drone hovering upper-right
@@ -615,23 +637,10 @@ func _load_neon_megacity_plaza() -> void:
 	ally_drone.position = Vector3(4.5, 3.6, -8.5)
 	plaza.add_child(ally_drone)
 
-	# 3 hostile red corp_enforcers ahead in clear formation
-	var enforcer_positions := [
-		Vector3(-4.2, 0.1, -18.0),
-		Vector3(0.2, 0.1, -21.0),
-		Vector3(4.8, 0.1, -18.0),
-	]
-	for e_idx in range(enforcer_positions.size()):
-		var enforcer := EnemyBaseScript.new()
-		enforcer.name = "CorpEnforcer_%d" % e_idx
-		enforcer.enemy_id = "corp_enforcer"
-		enforcer.faction = "HOSTILE"
-		enforcer.max_bio = 120.0
-		enforcer.max_shield = 60.0
-		enforcer.body_color = StylizedMeshFactory.HOSTILE_RED
-		enforcer.body_height = 1.9
-		enforcer.position = enforcer_positions[e_idx]
-		plaza.add_child(enforcer)
+	# 8-Tier Evil AI Harvester Showcase Gauntlet (starts with Tier 1 Scrapper)
+	_active_showcase_parent = plaza
+	_showcase_tier = 0
+	_spawn_next_harvester_tier()
 
 	# ConvoyHauler crossing the overpass
 	var convoy := ConvoyHaulerScript.new()
@@ -642,8 +651,8 @@ func _load_neon_megacity_plaza() -> void:
 	plaza.add_child(convoy)
 	_convoy_ref = convoy
 
-	# Unmistakable glowing Loot Crate on the plaza floor (~6-8m front-right of player spawn)
-	var crate_pos := Vector3(3.5, 0.0, -4.5)
+	# Unmistakable glowing Loot Crate 5.0m forward-right of player spawn
+	var crate_pos := Vector3(3.5, 0.0, -1.5)
 	var crate := _build_tutorial_loot_crate(crate_pos)
 	plaza.add_child(crate)
 	print("[TUTORIAL] LootCrate pos: %s" % str(crate.position))
@@ -675,7 +684,7 @@ func _load_neon_megacity_plaza() -> void:
 	_spawn_governor_for_hub(plaza, "nyc_spire", Vector3(2.8, 0.0, -3.6))
 	var gov_glb := _active_governor.loaded_glb_path if (_active_governor != null and is_instance_valid(_active_governor)) else "none"
 	print("[TUTORIAL] Governor GLB: %s" % gov_glb)
-	print("[TUTORIAL] Live AI enemies active: %d" % enforcer_positions.size())
+	print("[TUTORIAL] Live Evil AI Showcase active: Tier %d" % _showcase_tier)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	SignalBus.sector_loaded.emit("Neon Megacity Ruins", "neon_megacity_ruins", 6001, "neon_megacity_ruins")
 	SignalBus.ai_log_message.emit("[OVERRIDE] Entered Neon Megacity Ruins. OMNI shares plummeting.")
@@ -748,6 +757,7 @@ func _build_tutorial_loot_crate(pos: Vector3) -> StaticBody3D:
 	crate.name = "TutorialLootCrate"
 	crate.position = pos
 	crate.add_to_group("interactables")
+	crate.add_to_group("loot_crate")
 	crate.add_to_group("loot_crates")
 
 	var col := CollisionShape3D.new()
@@ -772,23 +782,23 @@ func _build_tutorial_loot_crate(pos: Vector3) -> StaticBody3D:
 	body_mesh.position = Vector3(0.0, 0.425, 0.0)
 	crate.add_child(body_mesh)
 
-	# Tall golden vertical beacon beam
+	# 15m-tall golden vertical beacon beam
 	var beam := MeshInstance3D.new()
 	beam.name = "GoldenBeaconBeam"
 	var cyl := CylinderMesh.new()
-	cyl.top_radius = 0.12
-	cyl.bottom_radius = 0.28
-	cyl.height = 10.0
+	cyl.top_radius = 0.14
+	cyl.bottom_radius = 0.32
+	cyl.height = 15.0
 	var bmat := StandardMaterial3D.new()
 	bmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	bmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	bmat.albedo_color = Color(1.0, 0.82, 0.18, 0.38)
+	bmat.albedo_color = Color(1.0, 0.82, 0.18, 0.42)
 	bmat.emission_enabled = true
 	bmat.emission = Color(1.0, 0.82, 0.18)
-	bmat.emission_energy_multiplier = 3.2
+	bmat.emission_energy_multiplier = 3.5
 	cyl.material = bmat
 	beam.mesh = cyl
-	beam.position = Vector3(0.0, 5.0, 0.0)
+	beam.position = Vector3(0.0, 7.5, 0.0)
 	crate.add_child(beam)
 
 	var light := OmniLight3D.new()
@@ -930,3 +940,26 @@ func _apply_biome_atmosphere(biome: BiomeProfile) -> void:
 		sky_mat.sky_top_color = biome.sky_top_color
 		sky_mat.sky_horizon_color = biome.sky_horizon_color
 		sky_mat.ground_horizon_color = biome.sky_horizon_color
+
+
+func _spawn_next_harvester_tier() -> void:
+	if _active_showcase_parent == null or not is_instance_valid(_active_showcase_parent):
+		return
+	if _active_showcase_node != null and is_instance_valid(_active_showcase_node):
+		_active_showcase_node.queue_free()
+		_active_showcase_node = null
+	_showcase_tier = (_showcase_tier % 8) + 1
+	var harvester := TutorialHarvesterShowcaseScript.new()
+	harvester.setup(_showcase_tier, Vector3(0.0, 0.0, -18.0))
+	harvester.defeated.connect(_on_showcase_harvester_defeated)
+	_active_showcase_parent.add_child(harvester)
+	_active_showcase_node = harvester
+	if hud != null and hud.has_method("set_mission_text"):
+		hud.call("set_mission_text", "EVIL AI T%d/8  |  [N] Next Tier  |  [M] 50-State Map" % _showcase_tier)
+
+
+func _on_showcase_harvester_defeated(tier_num: int) -> void:
+	SignalBus.ai_log_message.emit("[OVERRIDE] Evil AI Tier %d shattered! Next tier incoming..." % tier_num)
+	var tw := create_tween()
+	tw.tween_interval(2.0)
+	tw.tween_callback(_spawn_next_harvester_tier)
