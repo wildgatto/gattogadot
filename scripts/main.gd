@@ -5,6 +5,7 @@ extends Node3D
 const CampaignRunnerScript = preload("res://core/narrative/campaign_runner.gd")
 const SkillTreeScript = preload("res://core/progression/skill_tree.gd")
 const SkillTreeUIScene: PackedScene = preload("res://core/ui/skill_tree_ui.tscn")
+const ModManagerUIScene: PackedScene = preload("res://core/ui/mod_manager_ui.tscn")
 
 @onready var world_env: WorldEnvironment = $WorldEnvironment
 @onready var world_container: Node3D = $WorldContainer
@@ -14,6 +15,7 @@ const SkillTreeUIScene: PackedScene = preload("res://core/ui/skill_tree_ui.tscn"
 var campaign_runner: Node = null
 var skill_tree: Node = null
 var skill_tree_ui: CanvasLayer = null
+var mod_manager_ui: CanvasLayer = null
 
 
 func _ready() -> void:
@@ -34,6 +36,9 @@ func _ready() -> void:
 	add_child(skill_tree_ui)
 	if skill_tree_ui.has_method("bind_skill_tree"):
 		skill_tree_ui.bind_skill_tree(skill_tree)
+
+	mod_manager_ui = ModManagerUIScene.instantiate() as CanvasLayer
+	add_child(mod_manager_ui)
 
 	if SaveManager != null and SaveManager.has_method("bind_runtime"):
 		SaveManager.bind_runtime(player, skill_tree, campaign_runner)

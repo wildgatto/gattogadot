@@ -4,10 +4,60 @@ extends Node
 
 const BASE_MANIFEST_PATH: String = "res://packs/base_campaign/manifest.json"
 const USER_MODS_DIR: String = "user://mods"
+const MODS_CONFIG_PATH: String = "user://mods_config.json"
+
+var _disabled_packs: Dictionary = {}
+var _discovered_packs: Array[Dictionary] = []
 
 
 func _ready() -> void:
+	_load_mods_config()
 	load_all_packs()
+
+
+func _load_mods_config() -> void:
+	_disabled_packs.clear()
+	if not FileAccess.file_exists(MODS_CONFIG_PATH):
+		return
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(MODS_CONFIG_PATH))
+	if parsed is Dictionary and (parsed as Dictionary).get("disabled") is Array:
+		for pid in (parsed as Dictionary)["disabled"]:
+			var id_str := str(pid)
+			if id_str != "" and id_str != "base_campaign":
+				_disabled_packs[id_str] = true
+
+
+func _save_mods_config() -> void:
+	var disabled_list: Array[String] = []
+	for pid in _disabled_packs.keys():
+		if bool(_disabled_packs[pid]):
+			disabled_list.append(str(pid))
+	var file := FileAccess.open(MODS_CONFIG_PATH, FileAccess.WRITE)
+	if file != null:
+		file.store_string(JSON.stringify({"disabled": disabled_list}, "\t"))
+
+
+func is_pack_enabled(pack_id: String) -> bool:
+	if pack_id == "base_campaign":
+		return true
+	return not bool(_disabled_packs.get(pack_id, false))
+
+
+func set_pack_enabled(pack_id: String, enabled: bool) -> void:
+	if pack_id == "base_campaign":
+		return
+	if enabled:
+		_disabled_packs.erase(pack_id)
+	else:
+		_disabled_packs[pack_id] = true
+	_save_mods_config()
+	for info in _discovered_packs:
+		if str(info.get("id", "")) == pack_id:
+			info["enabled"] = enabled
+
+
+func get_discovered_packs() -> Array[Dictionary]:
+	return _discovered_packs
 
 
 func load_all_packs() -> void:
@@ -69,6 +119,23 @@ func _load_manifest_file(manifest_path: String, _pack_root: String) -> void:
 
 	var manifest: Dictionary = data
 	var pack_id: String = str(manifest.get("id", "unknown_pack"))
+	var enabled: bool = is_pack_enabled(pack_id)
+	var valid: bool = manifest.has("id") and manifest.has("name") and manifest.has("version")
+	_discovered_packs.append({
+		"id": pack_id,
+		"name": str(manifest.get("name", pack_id)),
+		"version": str(manifest.get("version", "0.0.0")),
+		"author": str(manifest.get("author", "Unknown")),
+		"maps": (manifest.get("maps", []) as Array).size(),
+		"biomes": (manifest.get("biomes", []) as Array).size(),
+		"campaigns": (manifest.get("campaigns", []) as Array).size(),
+		"loot_tables": (manifest.get("loot_tables", []) as Array).size(),
+		"status": "VALID" if valid else "WARN",
+		"enabled": enabled,
+		"locked": pack_id == "base_campaign",
+	})
+	if not enabled:
+		return
 	ContentRegistry.register_pack(pack_id, manifest)
 
 	# Load Biomes
