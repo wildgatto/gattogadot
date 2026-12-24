@@ -79,17 +79,26 @@ func _apply_rarity_visuals() -> void:
 		mat.emission = _current_rarity_color
 		mat.emission_energy_multiplier = 1.4
 		_weapon_box.material_override = mat
-	if _beam:
-		var beam_mat := StandardMaterial3D.new()
-		beam_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		beam_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-		beam_mat.albedo_color = Color(_current_rarity_color.r, _current_rarity_color.g, _current_rarity_color.b, 0.72)
-		beam_mat.emission_enabled = true
-		beam_mat.emission = _current_rarity_color
-		beam_mat.emission_energy_multiplier = _beam_base_emission
-		beam_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		beam_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-		_beam.material_override = beam_mat
+	if _beam == null:
+		_beam = MeshInstance3D.new()
+		_beam.name = "RarityBeam"
+		add_child(_beam)
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.06
+	cyl.bottom_radius = 0.22
+	cyl.height = 8.5
+	_beam.mesh = cyl
+	_beam.position = Vector3(0.0, 4.25, 0.0)
+	var beam_mat := StandardMaterial3D.new()
+	beam_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	beam_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	beam_mat.albedo_color = Color(_current_rarity_color.r, _current_rarity_color.g, _current_rarity_color.b, 0.7)
+	beam_mat.emission_enabled = true
+	beam_mat.emission = _current_rarity_color
+	beam_mat.emission_energy_multiplier = _beam_base_emission
+	beam_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	beam_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_beam.material_override = beam_mat
 	if _ground_ring:
 		var ring_mat := StandardMaterial3D.new()
 		ring_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA

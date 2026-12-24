@@ -127,39 +127,56 @@ static func _apply_cel_recursive(node: Node, accent_color: Color) -> void:
 		if mi.mesh != null:
 			for i in range(mi.mesh.get_surface_count()):
 				var existing := mi.get_active_material(i)
-				if existing is ShaderMaterial and (existing as ShaderMaterial).shader == CEL_SHADER:
+				if existing is ShaderMaterial and CEL_SHADER != null and (existing as ShaderMaterial).shader == CEL_SHADER:
 					continue
-				var cel := ShaderMaterial.new()
-				cel.shader = CEL_SHADER
 				var base_col := Color(0.75, 0.78, 0.84)
 				var emissive_energy := 0.15
+				var albedo_tex: Texture2D = null
+				var normal_tex: Texture2D = null
 				if existing is StandardMaterial3D:
 					var std := existing as StandardMaterial3D
 					base_col = std.albedo_color
 					if std.emission_enabled:
 						emissive_energy = maxf(0.8, std.emission_energy_multiplier * 0.5)
-					if std.albedo_texture != null:
-						cel.set_shader_parameter("albedo_texture", std.albedo_texture)
-					if std.normal_texture != null:
-						cel.set_shader_parameter("normal_texture", std.normal_texture)
-				cel.set_shader_parameter("albedo_color", base_col)
-				cel.set_shader_parameter("rim_color", accent_color)
-				cel.set_shader_parameter("rim_strength", 0.55)
-				cel.set_shader_parameter("emission_color", accent_color)
-				cel.set_shader_parameter("emission_energy", emissive_energy)
-				mi.set_surface_override_material(i, cel)
+					albedo_tex = std.albedo_texture
+					normal_tex = std.normal_texture
+				if CEL_SHADER != null:
+					var cel := ShaderMaterial.new()
+					cel.shader = CEL_SHADER
+					if albedo_tex != null:
+						cel.set_shader_parameter("albedo_texture", albedo_tex)
+					if normal_tex != null:
+						cel.set_shader_parameter("normal_texture", normal_tex)
+					cel.set_shader_parameter("albedo_color", base_col)
+					cel.set_shader_parameter("rim_color", accent_color)
+					cel.set_shader_parameter("rim_strength", 0.55)
+					cel.set_shader_parameter("emission_color", accent_color)
+					cel.set_shader_parameter("emission_energy", emissive_energy)
+					mi.set_surface_override_material(i, cel)
+				else:
+					var fallback_mat := StandardMaterial3D.new()
+					fallback_mat.albedo_color = base_col
+					fallback_mat.albedo_texture = albedo_tex
+					if normal_tex != null:
+						fallback_mat.normal_enabled = true
+						fallback_mat.normal_texture = normal_tex
+					fallback_mat.emission_enabled = emissive_energy > 0.01
+					fallback_mat.emission = accent_color
+					fallback_mat.emission_energy_multiplier = emissive_energy
+					mi.set_surface_override_material(i, fallback_mat)
 	for child in node.get_children():
 		_apply_cel_recursive(child, accent_color)
 
 
-## Uniformly scales root so its combined MeshInstance3D AABB height matches target_height.
+## Uniformly scales root so its maximum combined MeshInstance3D AABB extent matches target_size.
 static func normalize_bounds(root: Node3D, target_height: float) -> void:
 	if root == null or target_height <= 0.0:
 		return
 	var bounds := _compute_aabb(root)
-	if bounds.size.y <= 0.001:
+	var max_extent := maxf(bounds.size.x, maxf(bounds.size.y, bounds.size.z))
+	if max_extent <= 0.001:
 		return
-	var factor := target_height / bounds.size.y
+	var factor := target_height / max_extent
 	root.scale = root.scale * factor
 
 

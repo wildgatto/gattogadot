@@ -141,27 +141,27 @@ func _load_neon_megacity_plaza() -> void:
 	floor_body.add_child(floor_mesh)
 	plaza.add_child(floor_body)
 
-	# Elevated concrete overpass bridge with urban facade shader
+	# Elevated concrete overpass bridge (sleek narrow bridge at z = -24m)
 	var overpass := MeshInstance3D.new()
 	overpass.name = "OverpassBridge"
 	var obox := BoxMesh.new()
-	obox.size = Vector3(120.0, 1.4, 9.0)
+	obox.size = Vector3(50.0, 1.2, 5.0)
 	var facade_mat := ShaderMaterial.new()
 	facade_mat.shader = URBAN_FACADE_SHADER
 	facade_mat.set_shader_parameter("neon_color", StylizedMeshFactory.OMNI_AMBER)
 	facade_mat.set_shader_parameter("window_density", 12.0)
 	obox.material = facade_mat
 	overpass.mesh = obox
-	overpass.position = Vector3(0.0, 6.2, -34.0)
+	overpass.position = Vector3(0.0, 6.5, -24.0)
 	plaza.add_child(overpass)
 
-	for px in [-28.0, -8.0, 12.0, 32.0]:
+	for px in [-20.0, -7.0, 7.0, 20.0]:
 		var pillar := MeshInstance3D.new()
 		var pbox := BoxMesh.new()
-		pbox.size = Vector3(2.4, 6.5, 2.8)
+		pbox.size = Vector3(2.0, 6.5, 2.2)
 		pbox.material = facade_mat
 		pillar.mesh = pbox
-		pillar.position = Vector3(px, 3.0, -34.0)
+		pillar.position = Vector3(px, 3.25, -24.0)
 		plaza.add_child(pillar)
 
 	# Ruined multi-story skyline buildings (clear 28m open-sky radius around spawn)
@@ -222,11 +222,11 @@ func _load_neon_megacity_plaza() -> void:
 		barrier.position = cover_positions[c_idx] + Vector3(0.0, 0.6, 0.0)
 		plaza.add_child(barrier)
 
-	# Towering UplinkZone relay tower + live crashing OMNI stock billboard (centered above overpass)
+	# Towering UplinkZone relay tower + live crashing OMNI stock billboard (above overpass at z = -28m)
 	var uplink := UplinkZoneScript.new()
 	uplink.name = "UplinkZone"
 	uplink.add_to_group("uplink_zones")
-	uplink.position = Vector3(0.0, 0.0, -39.0)
+	uplink.position = Vector3(0.0, 0.0, -28.0)
 	plaza.add_child(uplink)
 
 	var tower_mesh := AssetResolver.build_stylized_box(Vector3(2.2, 18.0, 2.2), Color(0.14, 0.16, 0.20), StylizedMeshFactory.HOSTILE_RED)
@@ -236,7 +236,7 @@ func _load_neon_megacity_plaza() -> void:
 	_stock_billboard = HoloStockBillboardScript.new()
 	_stock_billboard.name = "HoloStockBillboard"
 	_stock_billboard.billboard_size = Vector2(14.0, 8.5)
-	_stock_billboard.position = Vector3(0.0, 15.8, 1.8)
+	_stock_billboard.position = Vector3(0.0, 12.5, 1.5)
 	uplink.add_child(_stock_billboard)
 
 	# Cool cyan bounce fill light near the plaza center
@@ -304,7 +304,7 @@ func _load_neon_megacity_plaza() -> void:
 	var convoy := ConvoyHaulerScript.new()
 	convoy.name = "ConvoyHauler"
 	convoy.add_to_group("convoy_haulers")
-	convoy.waypoints = [Vector3(-42.0, 7.6, -34.0), Vector3(42.0, 7.6, -34.0)]
+	convoy.waypoints = [Vector3(-25.0, 7.6, -24.0), Vector3(25.0, 7.6, -24.0)]
 	convoy.move_speed = 4.5
 	plaza.add_child(convoy)
 	_convoy_ref = convoy
