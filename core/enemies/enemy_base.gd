@@ -85,6 +85,8 @@ func _build_body() -> void:
 		true
 	)
 	_visual_root.name = "VisualRoot"
+	if enemy_id.contains("enforcer"):
+		_visual_root.rotation.y += PI
 	add_child(_visual_root)
 
 	# Keep a reference to the first MeshInstance3D for legacy hit-flash compatibility

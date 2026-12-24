@@ -196,7 +196,6 @@ func _load_neon_megacity_plaza() -> void:
 			b_neon,
 			false
 		)
-		_apply_shader_recursive(b_node, fmat)
 		b_node.name = "SkylineBuilding_%d" % idx
 		var b_pos: Vector3 = spec["pos"]
 		b_node.position = Vector3(b_pos.x, 0.0, b_pos.z)
@@ -270,7 +269,8 @@ func _load_neon_megacity_plaza() -> void:
 	if HoverBikeScene != null:
 		var bike := HoverBikeScene.instantiate() as Node3D
 		bike.name = "ReadyHoverBike"
-		bike.position = Vector3(-5.2, 0.4, -7.0)
+		bike.position = Vector3(-7.0, 0.0, -9.0)
+		bike.rotation_degrees = Vector3(0.0, 28.0, 0.0)
 		plaza.add_child(bike)
 
 	# 1 friendly cyan subverted corp_drone hovering upper-right

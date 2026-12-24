@@ -65,6 +65,7 @@ const TARGET_WEAPON_LENGTH: float = 0.75
 
 func _ready() -> void:
 	position = _base_pos
+	var has_glb := not AssetResolver.list_preferred_models(WEAPONS_DIR, PREFERRED_WEAPON_PATTERNS, EXCLUDED_PART_PATTERNS).is_empty()
 	_model_root = AssetResolver.instantiate_preferred_or_fallback(
 		WEAPONS_DIR,
 		PREFERRED_WEAPON_PATTERNS,
@@ -77,7 +78,8 @@ func _ready() -> void:
 	_orient_and_scale_weapon(_model_root, TARGET_WEAPON_LENGTH)
 	add_child(_model_root)
 	_collect_emissive_mats(_model_root)
-	_build_robotic_arms()
+	if not has_glb:
+		_build_robotic_arms()
 
 	_muzzle_light = OmniLight3D.new()
 	_muzzle_light.position = Vector3(0.0, 0.04, -0.45)
@@ -128,6 +130,7 @@ func _orient_and_scale_weapon(root: Node3D, target_length: float) -> void:
 		return
 	if combined.size.x > combined.size.z:
 		root.rotation.y += PI * 0.5
+	root.rotation.y += PI
 	var factor := target_length / horizontal_len
 	root.scale = root.scale * factor
 

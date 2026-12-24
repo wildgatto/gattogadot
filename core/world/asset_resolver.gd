@@ -181,6 +181,7 @@ static func normalize_bounds(root: Node3D, target_height: float) -> void:
 		return
 	var factor := target_height / max_extent
 	root.scale = root.scale * factor
+	root.position.y -= bounds.position.y * factor
 
 
 static func _compute_aabb(root: Node) -> AABB:
