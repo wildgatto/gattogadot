@@ -49,6 +49,10 @@ var _vehicle_bar: HBoxContainer = null
 var _vehicle_boost_lbl: Label = null
 var _vehicle_jump_lbl: Label = null
 var _vehicle_shield_lbl: Label = null
+var _crosshair_label: Label = null
+var _prompt_label: Label = null
+var _keybind_strip: Label = null
+var _help_overlay: PanelContainer = null
 
 @onready var _boss_backdrop: PanelContainer = get_node_or_null("%BossBackdrop") as PanelContainer
 @onready var _boss_name_label: Label = get_node_or_null("%BossNameLabel") as Label
@@ -196,6 +200,77 @@ func _build_milestone10_overlays() -> void:
 	_vehicle_shield_lbl.add_theme_stylebox_override("normal", _make_panel_style(Color(0.45, 1.0, 0.55, 0.85)))
 	_vehicle_bar.add_child(_vehicle_shield_lbl)
 
+	# Crisp center crosshair
+	_crosshair_label = Label.new()
+	_crosshair_label.name = "Crosshair"
+	_crosshair_label.text = "+"
+	_crosshair_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_crosshair_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_crosshair_label.set_anchors_preset(Control.PRESET_CENTER)
+	_crosshair_label.offset_left = -16.0
+	_crosshair_label.offset_right = 16.0
+	_crosshair_label.offset_top = -16.0
+	_crosshair_label.offset_bottom = 16.0
+	_crosshair_label.add_theme_font_size_override("font_size", 22)
+	_crosshair_label.modulate = Color(0.90, 0.98, 1.0, 0.88)
+	_crosshair_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_crosshair_label)
+
+	# Center-bottom [E] interaction prompt
+	_prompt_label = Label.new()
+	_prompt_label.name = "InteractionPrompt"
+	_prompt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_prompt_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_prompt_label.offset_left = -220.0
+	_prompt_label.offset_right = 220.0
+	_prompt_label.offset_top = -148.0
+	_prompt_label.offset_bottom = -114.0
+	_prompt_label.add_theme_stylebox_override("normal", _make_panel_style(Color(1.0, 0.82, 0.24, 0.9)))
+	_prompt_label.add_theme_font_size_override("font_size", 16)
+	_prompt_label.visible = false
+	_prompt_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_prompt_label)
+
+	# Compact bottom-left keybind strip
+	_keybind_strip = Label.new()
+	_keybind_strip.name = "KeybindStrip"
+	_keybind_strip.text = "LMB Shoot | E Interact | M Map | Esc Pause | H Help"
+	_keybind_strip.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	_keybind_strip.offset_left = 18.0
+	_keybind_strip.offset_right = 460.0
+	_keybind_strip.offset_top = -34.0
+	_keybind_strip.offset_bottom = -10.0
+	_keybind_strip.add_theme_font_size_override("font_size", 13)
+	_keybind_strip.modulate = Color(0.86, 0.92, 0.98, 0.78)
+	_keybind_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_keybind_strip)
+
+	# Toggleable controls help overlay (H)
+	_help_overlay = PanelContainer.new()
+	_help_overlay.name = "ControlsHelpOverlay"
+	_help_overlay.set_anchors_preset(Control.PRESET_CENTER)
+	_help_overlay.offset_left = -260.0
+	_help_overlay.offset_right = 260.0
+	_help_overlay.offset_top = -150.0
+	_help_overlay.offset_bottom = 150.0
+	_help_overlay.add_theme_stylebox_override("panel", _make_panel_style(Color(0.18, 0.85, 1.0, 0.9)))
+	_help_overlay.visible = false
+	add_child(_help_overlay)
+
+	var help_lbl := Label.new()
+	help_lbl.text = (
+		"CONTROLS\n\n" +
+		"WASD: Move    |    Space: Jump / Glide    |    Shift: Sprint\n" +
+		"LMB: Shoot    |    RMB: Aim / Zoom    |    R: Reload\n" +
+		"1-4 / Tab: Switch Weapon    |    E: Interact\n" +
+		"V: Summon Hover Bike    |    M / N: 50-State Map\n" +
+		"I / B: Inventory / Workbench    |    Esc: Pause Menu"
+	)
+	help_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	help_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	help_lbl.add_theme_font_size_override("font_size", 14)
+	_help_overlay.add_child(help_lbl)
+
 
 func update_vehicle_hud(mounted: bool, boost_pct: float, jump_pct: float, shield_pct: float) -> void:
 	if _vehicle_bar == null:
@@ -315,8 +390,17 @@ func _refresh_slot_ui() -> void:
 		_ammo_label.text = "%d / %d" % [int(cur.get("ammo", 0)), int(cur.get("reserve", 0))]
 
 
-func set_prompt(_prompt_text: String) -> void:
-	pass
+func set_prompt(prompt_text: String) -> void:
+	if _prompt_label == null:
+		return
+	var clean := prompt_text.strip_edges()
+	_prompt_label.text = clean
+	_prompt_label.visible = not clean.is_empty()
+
+
+func toggle_controls_help() -> void:
+	if _help_overlay != null:
+		_help_overlay.visible = not _help_overlay.visible
 
 
 func show_log(_message: String) -> void:

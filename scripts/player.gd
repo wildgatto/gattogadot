@@ -67,6 +67,9 @@ func _ready() -> void:
 	_setup_weapon_viewmodel()
 	_setup_loadout()
 	_emit_cooldowns()
+	if interact_ray != null:
+		interact_ray.target_position = Vector3(0.0, 0.0, -5.0)
+		interact_ray.enabled = true
 
 
 func _setup_outline_pass() -> void:
@@ -202,6 +205,9 @@ func _apply_hitscan_damage(target: Node, weapon: ProceduralWeaponData, is_crit: 
 	while node != null:
 		if node.has_method("receive_hit"):
 			node.call("receive_hit", amount, weapon.element, is_crit, hit_pos)
+			var hud_node := get_tree().get_first_node_in_group("combat_hud")
+			if hud_node != null and hud_node.has_method("show_hitmarker"):
+				hud_node.call("show_hitmarker", is_crit)
 			return
 		node = node.get_parent()
 
@@ -324,12 +330,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif key_code >= KEY_1 and key_code <= KEY_4:
 			_select_slot(key_code - KEY_1)
 
-	if event.is_action_pressed("ui_cancel"):
-		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-		else:
-			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-
 	if event.is_action_pressed("interact") and _current_interactable != null:
 		if _current_interactable.has_method("interact"):
 			var result_msg: String = _current_interactable.interact(self)
@@ -361,6 +361,9 @@ func _physics_process(delta: float) -> void:
 	_ordnance_cd_timer = maxf(0.0, _ordnance_cd_timer - delta)
 	_repkit_cd_timer = maxf(0.0, _repkit_cd_timer - delta)
 	_tick_combat(delta)
+	if camera != null:
+		var target_fov := 48.0 if (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_action_pressed("alt_fire")) else 75.0
+		camera.fov = lerpf(camera.fov, target_fov, clampf(delta * 12.0, 0.0, 1.0))
 	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_action_pressed("fire"):
 		_try_fire()
 	_emit_cooldowns()
@@ -519,10 +522,13 @@ func _on_vitals_changed(_c: float, _m: float) -> void:
 
 func _check_interactable() -> void:
 	var detected: Node = null
-	if interact_ray.is_colliding():
-		var collider := interact_ray.get_collider()
-		if collider and collider.has_method("get_interaction_prompt"):
-			detected = collider
+	if interact_ray != null and interact_ray.is_colliding():
+		var node: Node = interact_ray.get_collider() as Node
+		while node != null:
+			if node.has_method("get_interaction_prompt"):
+				detected = node
+				break
+			node = node.get_parent()
 
 	if detected != _current_interactable:
 		if _current_interactable and _current_interactable.has_method("set_highlighted"):

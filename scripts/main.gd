@@ -10,6 +10,7 @@ const WorldMapUIScene: PackedScene = preload("res://core/ui/world_map_ui.tscn")
 const WorkbenchUIScene: PackedScene = preload("res://core/ui/workbench_ui.tscn")
 const WeaponWorkbenchScript = preload("res://core/combat/weapon_workbench.gd")
 const DialogueUIScene: PackedScene = preload("res://core/ui/dialogue_ui.tscn")
+const PauseMenuScript = preload("res://core/ui/pause_menu.gd")
 const MissionManagerScript = preload("res://core/missions/mission_manager.gd")
 const GovernorNPCScene: PackedScene = preload("res://core/npcs/governor_npc.tscn")
 const StateMapBuilderScript = preload("res://core/world/state_map_builder.gd")
@@ -40,6 +41,7 @@ var workbench: WeaponWorkbench = null
 var workbench_ui: CanvasLayer = null
 var mission_manager: MissionManager = null
 var dialogue_ui: DialogueUI = null
+var pause_menu: CanvasLayer = null
 var _active_governor: GovernorNPC = null
 var _active_zones: Dictionary = {}
 var _active_hub_id: String = "nyc_spire"
@@ -116,6 +118,10 @@ func _ready() -> void:
 	dialogue_ui.accept_mission_pressed.connect(_on_accept_gov_mission)
 	dialogue_ui.turn_in_mission_pressed.connect(_on_turn_in_gov_mission)
 
+	pause_menu = PauseMenuScript.new()
+	pause_menu.name = "PauseMenu"
+	add_child(pause_menu)
+
 	AssetResolver.print_model_diagnostics()
 	_load_neon_megacity_plaza()
 	_sync_hud_from_player()
@@ -157,25 +163,39 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not key_event.pressed or key_event.echo:
 		return
 	var code := key_event.keycode if key_event.keycode != 0 else key_event.physical_keycode
-	if code == KEY_N:
+	if code == KEY_N or code == KEY_M:
 		_toggle_world_map()
 		if get_viewport():
 			get_viewport().set_input_as_handled()
-	elif code == KEY_B:
+	elif code == KEY_B or code == KEY_I:
 		_toggle_workbench()
 		if get_viewport():
 			get_viewport().set_input_as_handled()
+	elif code == KEY_H:
+		if hud != null and hud.has_method("toggle_controls_help"):
+			hud.call("toggle_controls_help")
+		if get_viewport():
+			get_viewport().set_input_as_handled()
 	elif code == KEY_ESCAPE:
-		if _is_world_map_open() or (workbench_ui != null and workbench_ui.visible):
+		if _is_world_map_open() or (workbench_ui != null and workbench_ui.visible) or (skill_tree_ui != null and skill_tree_ui.visible) or (mod_manager_ui != null and mod_manager_ui.visible):
 			_close_overlay_set()
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+			if get_viewport():
+				get_viewport().set_input_as_handled()
+		elif pause_menu != null:
+			if pause_menu.visible:
+				if not pause_menu.is_settings_open():
+					pause_menu.close_pause()
+			else:
+				pause_menu.open_pause()
 			if get_viewport():
 				get_viewport().set_input_as_handled()
 
 
 func is_overlay_open() -> bool:
 	return (
-		_is_world_map_open()
+		(pause_menu != null and pause_menu.visible)
+		or _is_world_map_open()
 		or (workbench_ui != null and workbench_ui.visible)
 		or (skill_tree_ui != null and skill_tree_ui.visible)
 		or (mod_manager_ui != null and mod_manager_ui.visible)

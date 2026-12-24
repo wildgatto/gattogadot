@@ -1,0 +1,323 @@
+class_name SettingsMenu
+extends CanvasLayer
+
+## Shared Settings panel usable from both Main Menu and in-game Pause Menu.
+## Applies Graphics Preset, Display Mode, Audio Bus volumes, and Mouse Sensitivity.
+
+signal closed()
+
+const SETTINGS_PATH: String = "user://settings.cfg"
+
+var graphics_preset: String = "high"  # "high" | "laptop_low"
+var display_mode: int = 0  # 0=Windowed, 1=Borderless, 2=Fullscreen
+var master_vol: float = 0.85
+var music_vol: float = 0.70
+var sfx_vol: float = 0.85
+var voice_vol: float = 0.90
+var mouse_sensitivity: float = 0.0025
+
+var _root: Control = null
+var _preset_btn: OptionButton = null
+var _display_btn: OptionButton = null
+var _master_slider: HSlider = null
+var _music_slider: HSlider = null
+var _sfx_slider: HSlider = null
+var _voice_slider: HSlider = null
+var _sens_slider: HSlider = null
+var _sens_val_lbl: Label = null
+
+
+func _ready() -> void:
+	layer = 40
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	load_settings()
+	_build_ui()
+	visible = false
+
+
+func open_panel() -> void:
+	load_settings()
+	_sync_widgets()
+	visible = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func close_panel() -> void:
+	save_settings()
+	visible = false
+	closed.emit()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not visible:
+		return
+	if event.is_action_pressed("ui_cancel"):
+		close_panel()
+		if get_viewport():
+			get_viewport().set_input_as_handled()
+
+
+func _build_ui() -> void:
+	_root = Control.new()
+	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(_root)
+
+	var dimmer := ColorRect.new()
+	dimmer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dimmer.color = Color(0.02, 0.04, 0.07, 0.78)
+	_root.add_child(dimmer)
+
+	var panel := PanelContainer.new()
+	panel.set_anchors_preset(Control.PRESET_CENTER)
+	panel.offset_left = -360.0
+	panel.offset_right = 360.0
+	panel.offset_top = -270.0
+	panel.offset_bottom = 270.0
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.06, 0.09, 0.14, 0.96)
+	sb.border_color = Color(0.18, 0.85, 1.0, 0.75)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(8)
+	sb.set_content_margin_all(20)
+	panel.add_theme_stylebox_override("panel", sb)
+	_root.add_child(panel)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 12)
+	panel.add_child(vbox)
+
+	var title := Label.new()
+	title.text = "SETTINGS"
+	title.add_theme_font_size_override("font_size", 26)
+	title.modulate = Color(0.22, 0.90, 1.0)
+	vbox.add_child(title)
+
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vbox.add_child(scroll)
+
+	var body := VBoxContainer.new()
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.add_theme_constant_override("separation", 10)
+	scroll.add_child(body)
+
+	# Graphics preset
+	var preset_row := _make_row("Graphics Preset")
+	_preset_btn = OptionButton.new()
+	_preset_btn.add_item("High (RX 7800 XT)", 0)
+	_preset_btn.add_item("Laptop Low", 1)
+	_preset_btn.custom_minimum_size = Vector2(220, 0)
+	_preset_btn.item_selected.connect(func(idx: int) -> void:
+		graphics_preset = "high" if idx == 0 else "laptop_low"
+		apply_graphics_preset()
+	)
+	preset_row.add_child(_preset_btn)
+	body.add_child(preset_row)
+
+	# Display mode
+	var disp_row := _make_row("Display Mode")
+	_display_btn = OptionButton.new()
+	_display_btn.add_item("Windowed", 0)
+	_display_btn.add_item("Borderless", 1)
+	_display_btn.add_item("Fullscreen", 2)
+	_display_btn.custom_minimum_size = Vector2(220, 0)
+	_display_btn.item_selected.connect(func(idx: int) -> void:
+		display_mode = idx
+		apply_display_mode()
+	)
+	disp_row.add_child(_display_btn)
+	body.add_child(disp_row)
+
+	# Audio sliders
+	_master_slider = _add_slider_row(body, "Master Volume", 0.0, 1.0, 0.05, master_vol, func(v: float) -> void:
+		master_vol = v
+		apply_audio_settings()
+	)
+	_music_slider = _add_slider_row(body, "Music Volume", 0.0, 1.0, 0.05, music_vol, func(v: float) -> void:
+		music_vol = v
+		apply_audio_settings()
+	)
+	_sfx_slider = _add_slider_row(body, "SFX Volume", 0.0, 1.0, 0.05, sfx_vol, func(v: float) -> void:
+		sfx_vol = v
+		apply_audio_settings()
+	)
+	_voice_slider = _add_slider_row(body, "Voice Volume", 0.0, 1.0, 0.05, voice_vol, func(v: float) -> void:
+		voice_vol = v
+		apply_audio_settings()
+	)
+
+	# Mouse sensitivity
+	var sens_row := _make_row("Mouse Sensitivity")
+	var sens_box := HBoxContainer.new()
+	sens_box.add_theme_constant_override("separation", 8)
+	_sens_slider = HSlider.new()
+	_sens_slider.min_value = 0.0005
+	_sens_slider.max_value = 0.0080
+	_sens_slider.step = 0.0001
+	_sens_slider.value = mouse_sensitivity
+	_sens_slider.custom_minimum_size = Vector2(160, 0)
+	_sens_val_lbl = Label.new()
+	_sens_val_lbl.custom_minimum_size = Vector2(52, 0)
+	_sens_slider.value_changed.connect(func(v: float) -> void:
+		mouse_sensitivity = v
+		if _sens_val_lbl:
+			_sens_val_lbl.text = "%.4f" % v
+		apply_mouse_sensitivity()
+	)
+	sens_box.add_child(_sens_slider)
+	sens_box.add_child(_sens_val_lbl)
+	sens_row.add_child(sens_box)
+	body.add_child(sens_row)
+
+	# Keybind reference
+	var sep := HSeparator.new()
+	body.add_child(sep)
+
+	var kb_header := Label.new()
+	kb_header.text = "KEYBIND REFERENCE"
+	kb_header.add_theme_font_size_override("font_size", 16)
+	kb_header.modulate = Color(1.0, 0.78, 0.25)
+	body.add_child(kb_header)
+
+	var kb_lbl := Label.new()
+	kb_lbl.text = (
+		"WASD: Move    |    Space: Jump / Glide    |    Shift: Sprint\n" +
+		"Left Click: Fire    |    Right Click: Aim / Zoom    |    R: Reload\n" +
+		"E: Interact    |    1-4 / Tab: Switch Weapon    |    V: Hover Bike\n" +
+		"M / N: 50-State Map & Missions    |    I / B: Inventory / Workbench\n" +
+		"H: Toggle Controls Help    |    Esc: Pause Menu"
+	)
+	kb_lbl.add_theme_font_size_override("font_size", 13)
+	kb_lbl.modulate = Color(0.84, 0.90, 0.96)
+	body.add_child(kb_lbl)
+
+	var btn_row := HBoxContainer.new()
+	btn_row.alignment = BoxContainer.ALIGNMENT_END
+	var close_btn := Button.new()
+	close_btn.text = "Save & Close"
+	close_btn.custom_minimum_size = Vector2(140, 38)
+	close_btn.pressed.connect(close_panel)
+	btn_row.add_child(close_btn)
+	vbox.add_child(btn_row)
+
+
+func _make_row(label_text: String) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var lbl := Label.new()
+	lbl.text = label_text
+	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(lbl)
+	return row
+
+
+func _add_slider_row(parent: Node, label_text: String, min_v: float, max_v: float, step_v: float, cur_v: float, on_change: Callable) -> HSlider:
+	var row := _make_row(label_text)
+	var slider := HSlider.new()
+	slider.min_value = min_v
+	slider.max_value = max_v
+	slider.step = step_v
+	slider.value = cur_v
+	slider.custom_minimum_size = Vector2(220, 0)
+	slider.value_changed.connect(on_change)
+	row.add_child(slider)
+	parent.add_child(row)
+	return slider
+
+
+func _sync_widgets() -> void:
+	if _preset_btn:
+		_preset_btn.selected = 0 if graphics_preset == "high" else 1
+	if _display_btn:
+		_display_btn.selected = clampi(display_mode, 0, 2)
+	if _master_slider:
+		_master_slider.value = master_vol
+	if _music_slider:
+		_music_slider.value = music_vol
+	if _sfx_slider:
+		_sfx_slider.value = sfx_vol
+	if _voice_slider:
+		_voice_slider.value = voice_vol
+	if _sens_slider:
+		_sens_slider.value = mouse_sensitivity
+	if _sens_val_lbl:
+		_sens_val_lbl.text = "%.4f" % mouse_sensitivity
+
+
+func apply_all() -> void:
+	apply_graphics_preset()
+	apply_display_mode()
+	apply_audio_settings()
+	apply_mouse_sensitivity()
+
+
+func apply_graphics_preset() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var is_high := graphics_preset == "high"
+	var vp := get_viewport()
+	if vp:
+		vp.scaling_3d_scale = 1.0 if is_high else 0.75
+	var we := get_tree().root.find_child("WorldEnvironment", true, false) as WorldEnvironment
+	if we and we.environment:
+		we.environment.glow_enabled = is_high
+		we.environment.ssao_enabled = false
+		we.environment.volumetric_fog_enabled = false
+
+
+func apply_display_mode() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	match display_mode:
+		1:
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+			DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, true)
+		2:
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN)
+		_:
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+			DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, false)
+
+
+func apply_audio_settings() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var master_idx := AudioServer.get_bus_index("Master")
+	if master_idx != -1:
+		AudioServer.set_bus_volume_db(master_idx, linear_to_db(maxf(master_vol, 0.001)))
+	if AudioManager != null:
+		if AudioManager.has_method("set_music_volume_db"):
+			AudioManager.set_music_volume_db(linear_to_db(maxf(music_vol, 0.001)))
+		if AudioManager.has_method("set_voice_volume_db"):
+			AudioManager.set_voice_volume_db(linear_to_db(maxf(voice_vol, 0.001)))
+
+
+func apply_mouse_sensitivity() -> void:
+	var player := get_tree().get_first_node_in_group("player")
+	if player != null and "mouse_sensitivity" in player:
+		player.set("mouse_sensitivity", mouse_sensitivity)
+
+
+func save_settings() -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("video", "graphics_preset", graphics_preset)
+	cfg.set_value("video", "display_mode", display_mode)
+	cfg.set_value("audio", "master", master_vol)
+	cfg.set_value("audio", "music", music_vol)
+	cfg.set_value("audio", "sfx", sfx_vol)
+	cfg.set_value("audio", "voice", voice_vol)
+	cfg.set_value("controls", "mouse_sensitivity", mouse_sensitivity)
+	cfg.save(SETTINGS_PATH)
+
+
+func load_settings() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(SETTINGS_PATH) != OK:
+		return
+	graphics_preset = str(cfg.get_value("video", "graphics_preset", "high"))
+	display_mode = int(cfg.get_value("video", "display_mode", 0))
+	master_vol = float(cfg.get_value("audio", "master", 0.85))
+	music_vol = float(cfg.get_value("audio", "music", 0.70))
+	sfx_vol = float(cfg.get_value("audio", "sfx", 0.85))
+	voice_vol = float(cfg.get_value("audio", "voice", 0.90))
+	mouse_sensitivity = float(cfg.get_value("controls", "mouse_sensitivity", 0.0025))

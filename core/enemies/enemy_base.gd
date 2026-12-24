@@ -213,6 +213,10 @@ func _acquire_target() -> Node3D:
 
 
 ## Hitscan entry point used by the player weapon system (mirrors EnemyRaider).
+func take_damage(amount: float, element: int = 0, is_crit: bool = false) -> bool:
+	return receive_hit(amount, element, is_crit, global_position + Vector3(0.0, body_height * 0.6, 0.0))
+
+
 func receive_hit(amount: float, element: int, is_crit: bool, hit_pos: Vector3) -> bool:
 	if _dead:
 		return false
@@ -265,6 +269,9 @@ func _on_died(_owner: Node, _killer: Node) -> void:
 		return
 	_dead = true
 	_spawn_loot_drop()
+	var sb := get_node_or_null("/root/SignalBus")
+	if sb != null and sb.has_signal("objective_event"):
+		sb.objective_event.emit("enemy_killed", enemy_id, PackedStringArray([enemy_id, "faction:%s" % faction]), self)
 	enemy_died.emit(self)
 	queue_free()
 
