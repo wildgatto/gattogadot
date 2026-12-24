@@ -50,6 +50,7 @@ func _run_all() -> void:
 	_test_phase7a_us_geography()
 	_test_phase7b_us_terrain_streaming()
 	_test_phase7c_world_map_and_fast_travel()
+	_test_phase7d_live_overlays_and_hotkeys()
 
 
 func _collect_json_files(dir_path: String, out: Array[String]) -> void:
@@ -893,3 +894,74 @@ func _test_phase6b_live_startup_scene() -> void:
 	root.remove_child(inst)
 	inst.free()
 	print("[OK] Phase 6B: live main.tscn CombatHUD, 4-slot loadout, and sunset megacity plaza verified")
+
+
+func _make_key_event(code: Key) -> InputEventKey:
+	var ev := InputEventKey.new()
+	ev.keycode = code
+	ev.physical_keycode = code
+	ev.pressed = true
+	ev.echo = false
+	return ev
+
+
+func _test_phase7d_live_overlays_and_hotkeys() -> void:
+	var main_scene: PackedScene = load("res://scenes/main.tscn")
+	_assert(main_scene != null, "scenes/main.tscn failed to load for Phase 7D")
+	if main_scene == null:
+		return
+	var inst := main_scene.instantiate()
+	root.add_child(inst)
+
+	var map_ui := inst.get_node_or_null("WorldMapUI") as CanvasLayer
+	var wb_ui := inst.get_node_or_null("WorkbenchUI") as CanvasLayer
+	var player := inst.get_node_or_null("Player")
+	var hud := inst.get_node_or_null("CombatHUD")
+	_assert(map_ui != null, "scenes/main.tscn must instantiate WorldMapUI")
+	_assert(wb_ui != null, "scenes/main.tscn must instantiate WorkbenchUI")
+	_assert(map_ui != null and not bool(map_ui.get("is_open")), "WorldMapUI should start closed in main.tscn")
+	_assert(wb_ui != null and not wb_ui.visible, "WorkbenchUI should start hidden in main.tscn")
+
+	# N toggles WorldMapUI
+	inst.call("_unhandled_input", _make_key_event(KEY_N))
+	_assert(map_ui != null and bool(map_ui.get("is_open")), "KEY_N should open WorldMapUI")
+
+	# B switches to WorkbenchUI and hides WorldMapUI
+	inst.call("_unhandled_input", _make_key_event(KEY_B))
+	_assert(wb_ui != null and wb_ui.visible, "KEY_B should open WorkbenchUI")
+	_assert(map_ui != null and not bool(map_ui.get("is_open")), "KEY_B should close WorldMapUI")
+
+	# Escape closes open overlays
+	inst.call("_unhandled_input", _make_key_event(KEY_ESCAPE))
+	_assert(wb_ui != null and not wb_ui.visible, "KEY_ESCAPE should close WorkbenchUI")
+	_assert(map_ui != null and not bool(map_ui.get("is_open")), "KEY_ESCAPE should keep WorldMapUI closed")
+
+	# V summons HoverBike
+	if player != null:
+		player.call("_unhandled_input", _make_key_event(KEY_V))
+		var bike := inst.get_node_or_null("SummonedHoverBike")
+		_assert(bike != null, "KEY_V should summon SummonedHoverBike")
+
+		# Tab cycles active weapon slot 0 -> 1
+		_assert(int(player.call("get_active_slot")) == 0, "Initial weapon slot should be 0")
+		player.call("_unhandled_input", _make_key_event(KEY_TAB))
+		_assert(int(player.call("get_active_slot")) == 1, "KEY_TAB should cycle weapon slot to 1")
+
+	# Fast Travel nyc_spire -> tampa_bay_node
+	if map_ui != null:
+		var ok: bool = bool(map_ui.call("fast_travel_to", "tampa_bay_node"))
+		_assert(ok, "Fast travel to tampa_bay_node should succeed from main.tscn")
+		_assert(inst.get_node_or_null("WorldContainer/USOpenWorld_tampa_bay_node") != null, "USOpenWorld_tampa_bay_node should be mounted")
+		_assert(not bool(map_ui.get("is_open")), "WorldMapUI should close after fast travel")
+		if hud != null:
+			_assert(str(inst.get("_active_region_banner")).contains("TAMPA BAY NODE"), "Region banner should update to TAMPA BAY NODE")
+
+		# Return to nyc_spire cleanly restores NeonMegacityRuins
+		var back_ok: bool = bool(map_ui.call("fast_travel_to", "nyc_spire"))
+		_assert(back_ok, "Fast travel back to nyc_spire should succeed")
+		_assert(inst.get_node_or_null("WorldContainer/NeonMegacityRuins") != null, "Returning to nyc_spire should restore NeonMegacityRuins")
+		_assert(inst.get_node_or_null("WorldContainer/USOpenWorld_tampa_bay_node") == null, "Returning to nyc_spire should clear previous US world node")
+
+	root.remove_child(inst)
+	inst.free()
+	print("[OK] Phase 7D: live main.tscn overlays (N/B/Esc), HoverBike (V), Weapon Cycle (Tab) & Fast Travel verified")

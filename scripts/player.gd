@@ -246,6 +246,28 @@ func _cycle_slot(direction: int = 1) -> void:
 	_emit_loadout()
 
 
+func _select_slot(slot_idx: int) -> void:
+	if slot_idx < 0 or slot_idx >= _loadout.size() or slot_idx == _active_slot:
+		return
+	if _is_reloading():
+		_reload_timer = -1.0
+		if _weapon_vm:
+			_weapon_vm.set_reloading(false)
+	_active_slot = slot_idx
+	_apply_active_weapon()
+	SignalBus.ai_log_message.emit("[OVERRIDE] Equipping %s" % _current_weapon().display_name)
+	_emit_loadout()
+
+
+func _is_any_overlay_open() -> bool:
+	var scene := get_tree().current_scene
+	if scene != null and scene.has_method("is_overlay_open"):
+		return bool(scene.call("is_overlay_open"))
+	if get_parent() != null and get_parent().has_method("is_overlay_open"):
+		return bool(get_parent().call("is_overlay_open"))
+	return false
+
+
 func _apply_active_weapon() -> void:
 	_fire_cd_timer = 0.0
 	if _weapon_vm:
@@ -288,8 +310,19 @@ func _unhandled_input(event: InputEvent) -> void:
 	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		if event.is_action_pressed("reload"):
 			_start_reload()
-		if event.is_action_pressed("weapon_wheel"):
+
+	var overlay_open: bool = _is_any_overlay_open()
+	var is_key_press: bool = event is InputEventKey and bool((event as InputEventKey).pressed) and not bool((event as InputEventKey).echo)
+	var key_code: int = 0
+	if is_key_press:
+		var ke := event as InputEventKey
+		key_code = ke.keycode if ke.keycode != 0 else ke.physical_keycode
+
+	if not overlay_open:
+		if event.is_action_pressed("weapon_wheel") or key_code == KEY_TAB:
 			_cycle_slot(1)
+		elif key_code >= KEY_1 and key_code <= KEY_4:
+			_select_slot(key_code - KEY_1)
 
 	if event.is_action_pressed("ui_cancel"):
 		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
@@ -304,7 +337,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			SignalBus.ai_log_message.emit(result_msg)
 			_refresh_prompt()
 
-	if event.is_action_pressed("summon_vehicle") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	if not overlay_open and (event.is_action_pressed("summon_vehicle") or key_code == KEY_V):
 		_summon_hover_bike()
 
 	if event.is_action_pressed("grapple") and _grapple_cd_timer <= 0.0:
@@ -382,14 +415,28 @@ func _physics_process(delta: float) -> void:
 
 
 func _summon_hover_bike() -> void:
-	var root := get_tree().current_scene
-	if root == null:
+	var host: Node = get_tree().current_scene
+	if host == null:
+		host = get_parent()
+	if host == null:
 		return
 	if _spawned_bike == null or not is_instance_valid(_spawned_bike):
 		_spawned_bike = HOVER_BIKE_SCENE.instantiate() as Node3D
-		root.add_child(_spawned_bike)
+		_spawned_bike.name = "SummonedHoverBike"
+		host.add_child(_spawned_bike)
 	var forward := -transform.basis.z
-	_spawned_bike.global_position = global_position + forward * 3.5 + Vector3(0.0, 1.0, 0.0)
+	var target_xz := global_position + forward * 4.0
+	var spawn_y := global_position.y
+	if get_world_3d() != null and get_world_3d().direct_space_state != null:
+		var q := PhysicsRayQueryParameters3D.create(
+			Vector3(target_xz.x, global_position.y + 4.0, target_xz.z),
+			Vector3(target_xz.x, global_position.y - 10.0, target_xz.z)
+		)
+		q.exclude = [get_rid()]
+		var hit := get_world_3d().direct_space_state.intersect_ray(q)
+		if not hit.is_empty():
+			spawn_y = float(hit.get("position").y) + 0.8
+	_spawned_bike.global_position = Vector3(target_xz.x, spawn_y, target_xz.z)
 	_spawned_bike.rotation = Vector3(0.0, rotation.y, 0.0)
 	SignalBus.ai_log_message.emit("[OVERRIDE] Hover-bike summoned. Press E to mount.")
 

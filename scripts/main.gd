@@ -6,6 +6,9 @@ const CampaignRunnerScript = preload("res://core/narrative/campaign_runner.gd")
 const SkillTreeScript = preload("res://core/progression/skill_tree.gd")
 const SkillTreeUIScene: PackedScene = preload("res://core/ui/skill_tree_ui.tscn")
 const ModManagerUIScene: PackedScene = preload("res://core/ui/mod_manager_ui.tscn")
+const WorldMapUIScene: PackedScene = preload("res://core/ui/world_map_ui.tscn")
+const WorkbenchUIScene: PackedScene = preload("res://core/ui/workbench_ui.tscn")
+const WeaponWorkbenchScript = preload("res://core/combat/weapon_workbench.gd")
 const HoverBikeScene: PackedScene = preload("res://core/vehicles/hover_bike.tscn")
 const LootPickupScene: PackedScene = preload("res://core/combat/loot_pickup.tscn")
 const UplinkZoneScript = preload("res://core/narrative/uplink_zone.gd")
@@ -28,6 +31,11 @@ var campaign_runner: Node = null
 var skill_tree: Node = null
 var skill_tree_ui: CanvasLayer = null
 var mod_manager_ui: CanvasLayer = null
+var world_map_ui: CanvasLayer = null
+var workbench: WeaponWorkbench = null
+var workbench_ui: CanvasLayer = null
+var _active_hub_id: String = "nyc_spire"
+var _active_region_banner: String = "BREACH PLAZA // INTERCEPT CONVOY"
 var _omni_stock_price: float = 94.20
 var _stock_billboard: Node3D = null
 var _minimap_timer: float = 0.0
@@ -59,6 +67,30 @@ func _ready() -> void:
 
 	mod_manager_ui = ModManagerUIScene.instantiate() as CanvasLayer
 	add_child(mod_manager_ui)
+
+	world_map_ui = WorldMapUIScene.instantiate() as CanvasLayer
+	world_map_ui.name = "WorldMapUI"
+	if "handle_hotkey_internally" in world_map_ui:
+		world_map_ui.handle_hotkey_internally = false
+	add_child(world_map_ui)
+	if world_map_ui.has_method("set_open"):
+		world_map_ui.call("set_open", false)
+	else:
+		world_map_ui.visible = false
+	if world_map_ui.has_signal("fast_travel_requested"):
+		world_map_ui.connect("fast_travel_requested", _on_fast_travel_requested)
+
+	workbench = WeaponWorkbenchScript.new()
+	workbench.name = "WeaponWorkbench"
+	add_child(workbench)
+	workbench_ui = WorkbenchUIScene.instantiate() as CanvasLayer
+	workbench_ui.name = "WorkbenchUI"
+	if "handle_hotkey_internally" in workbench_ui:
+		workbench_ui.handle_hotkey_internally = false
+	workbench_ui.visible = false
+	add_child(workbench_ui)
+	if workbench_ui.has_method("bind_workbench"):
+		workbench_ui.call("bind_workbench", workbench)
 
 	if SaveManager != null and SaveManager.has_method("bind_runtime"):
 		SaveManager.bind_runtime(player, skill_tree, campaign_runner)
@@ -97,9 +129,136 @@ func _sync_hud_from_player() -> void:
 		hud.update_vitals(hc.current_health, hc.max_health, hc.current_shield, hc.max_shield)
 
 
+func _unhandled_input(event: InputEvent) -> void:
+	if not (event is InputEventKey):
+		return
+	var key_event := event as InputEventKey
+	if not key_event.pressed or key_event.echo:
+		return
+	var code := key_event.keycode if key_event.keycode != 0 else key_event.physical_keycode
+	if code == KEY_N:
+		_toggle_world_map()
+		if get_viewport():
+			get_viewport().set_input_as_handled()
+	elif code == KEY_B:
+		_toggle_workbench()
+		if get_viewport():
+			get_viewport().set_input_as_handled()
+	elif code == KEY_ESCAPE:
+		if _is_world_map_open() or (workbench_ui != null and workbench_ui.visible):
+			_close_overlay_set()
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+			if get_viewport():
+				get_viewport().set_input_as_handled()
+
+
+func is_overlay_open() -> bool:
+	return (
+		_is_world_map_open()
+		or (workbench_ui != null and workbench_ui.visible)
+		or (skill_tree_ui != null and skill_tree_ui.visible)
+		or (mod_manager_ui != null and mod_manager_ui.visible)
+	)
+
+
+func _is_world_map_open() -> bool:
+	if world_map_ui == null:
+		return false
+	if "is_open" in world_map_ui:
+		return bool(world_map_ui.get("is_open"))
+	return world_map_ui.visible
+
+
+func _close_overlay_set() -> void:
+	if world_map_ui != null:
+		if world_map_ui.has_method("set_open"):
+			world_map_ui.call("set_open", false)
+		else:
+			world_map_ui.visible = false
+	if workbench_ui != null:
+		workbench_ui.visible = false
+	if skill_tree_ui != null:
+		skill_tree_ui.visible = false
+	if mod_manager_ui != null:
+		mod_manager_ui.visible = false
+
+
+func _toggle_world_map() -> void:
+	if world_map_ui == null:
+		return
+	var will_open := not _is_world_map_open()
+	_close_overlay_set()
+	if will_open:
+		if world_map_ui.has_method("set_open"):
+			world_map_ui.call("set_open", true)
+		else:
+			world_map_ui.visible = true
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	else:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _toggle_workbench() -> void:
+	if workbench_ui == null:
+		return
+	var will_open := not workbench_ui.visible
+	_close_overlay_set()
+	if will_open:
+		workbench_ui.visible = true
+		if workbench_ui.has_method("refresh"):
+			workbench_ui.call("refresh")
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	else:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _on_fast_travel_requested(hub_id: String) -> void:
+	if hub_id == "nyc_spire":
+		_active_hub_id = "nyc_spire"
+		_active_region_banner = "BREACH PLAZA // INTERCEPT CONVOY"
+		_load_neon_megacity_plaza()
+		_close_overlay_set()
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		_update_minimap_and_ticker()
+		return
+
+	var hub: Dictionary = USWorldMap.get_hub(hub_id)
+	if hub.is_empty():
+		SignalBus.ai_log_message.emit("[OVERRIDE] Unknown US hub id: %s" % hub_id)
+		return
+
+	_active_hub_id = hub_id
+	_clear_world()
+
+	var gen := SectorGenerator.new()
+	gen.name = "USOpenWorld_%s" % hub_id
+	gen.us_world_mode = true
+	gen.enable_chunk_streaming = true
+	world_container.add_child(gen)
+	var spawn_pos: Vector3 = gen.teleport_to_us_hub(hub_id)
+
+	var biome_id: String = str(hub.get("biome", "corp_wasteland"))
+	var biome: BiomeProfile = ContentRegistry.get_biome(biome_id)
+	_apply_biome_atmosphere(biome)
+	if world_env != null and world_env.environment != null:
+		# Keep lightweight for Intel Iris Xe
+		world_env.environment.sdfgi_enabled = false
+		world_env.environment.ssao_enabled = false
+		world_env.environment.volumetric_fog_enabled = false
+
+	player.global_position = spawn_pos
+	player.velocity = Vector3.ZERO
+	_active_region_banner = "%s // %s" % [str(hub.get("name", hub_id)).to_upper(), USWorldMap.get_biome_label(biome_id)]
+	_close_overlay_set()
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	_update_minimap_and_ticker()
+	SignalBus.sector_loaded.emit(str(hub.get("name", hub_id)), hub_id, 7001, biome_id)
+	SignalBus.ai_log_message.emit("[OVERRIDE] Fast traveled to %s (%s)." % [str(hub.get("name", hub_id)), USWorldMap.get_biome_label(biome_id)])
+
+
 func _update_minimap_and_ticker() -> void:
 	if hud.has_method("update_mission_tracker"):
-		hud.update_mission_tracker("BREACH PLAZA // INTERCEPT CONVOY", "1/3", _omni_stock_price)
+		hud.update_mission_tracker(_active_region_banner, "1/3", _omni_stock_price)
 
 
 func _load_neon_megacity_plaza() -> void:

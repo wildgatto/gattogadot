@@ -9,6 +9,7 @@ signal fast_travel_requested(hub_id: String)
 signal map_toggled(is_open: bool)
 
 var is_open: bool = false
+var handle_hotkey_internally: bool = true
 var selected_hub_id: String = "nyc_spire"
 var player_us_pos: Vector2 = Vector2.ZERO
 var player_yaw_rad: float = 0.0
@@ -39,6 +40,8 @@ func bind_world(sector_gen: Node, player: Node3D) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if not handle_hotkey_internally:
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if (event as InputEventKey).keycode == KEY_N:
 			toggle_map()

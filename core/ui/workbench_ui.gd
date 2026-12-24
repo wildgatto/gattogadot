@@ -8,6 +8,7 @@ extends CanvasLayer
 @onready var _parts_label: Label = get_node_or_null("%PartsLabel") as Label
 
 var workbench: WeaponWorkbench = null
+var handle_hotkey_internally: bool = true
 
 
 func _ready() -> void:
@@ -15,6 +16,8 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if not handle_hotkey_internally:
+		return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_B:
 		visible = not visible
 		refresh()
