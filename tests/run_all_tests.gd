@@ -39,6 +39,7 @@ func _run_all() -> void:
 	_test_campaign_runner()
 	_test_milestone3_campaigns_and_bounties()
 	_test_phase4a_drone_subversion()
+	_test_phase4b_convoy_hauler()
 
 
 func _collect_json_files(dir_path: String, out: Array[String]) -> void:
@@ -330,3 +331,44 @@ func _test_phase4a_drone_subversion() -> void:
 	root.remove_child(hostile)
 	hostile.free()
 	print("[OK] Phase 4A: drone subversion, ally targeting, and friendly_fire_protocol verified")
+
+
+func _test_phase4b_convoy_hauler() -> void:
+	var convoy_script: GDScript = load("res://core/narrative/convoy_hauler.gd")
+	var convoy: Node3D = convoy_script.new()
+	var pts: Array[Vector3] = [Vector3.ZERO, Vector3(10.0, 0.0, 0.0)]
+	convoy.set("waypoints", pts)
+	convoy.set("move_speed", 5.0)
+	root.add_child(convoy)
+
+	# Travel along waypoints to escape
+	convoy.call("_physics_process", 1.0)
+	_assert(convoy.global_position.x > 4.0 and not bool(convoy.get("has_escaped")), "Convoy should advance along waypoints")
+	convoy.call("_physics_process", 2.0)
+	_assert(bool(convoy.get("has_escaped")), "Convoy should escape upon reaching final waypoint")
+
+	# Reset and destroy all 3 shield pylons
+	convoy.call("reset_convoy")
+	_assert(not bool(convoy.get("has_escaped")) and int(convoy.call("get_remaining_pylons")) == 3, "reset_convoy should restore 3 pylons")
+	convoy.call("damage_pylon", 0, 100.0)
+	convoy.call("damage_pylon", 1, 100.0)
+	convoy.call("damage_pylon", 2, 100.0)
+	_assert(bool(convoy.get("is_disabled")) and bool(convoy.get("core_dropped")), "Destroying 3 pylons should disable convoy and drop core")
+
+	# Campaign load & convoy_intercepted completion
+	var cr_script: GDScript = load("res://core/narrative/campaign_runner.gd")
+	var cr: Node = cr_script.new()
+	root.add_child(cr)
+	var loaded: bool = bool(cr.call("load_campaign", "res://packs/base_campaign/campaigns/hostile_supply_chain.json"))
+	_assert(loaded, "Failed to load hostile_supply_chain.json")
+	var sb := root.get_node_or_null("/root/SignalBus")
+	if loaded and sb != null:
+		sb.emit_signal("objective_event", "sector_visited", "corp_wasteland", PackedStringArray([]), cr)
+		sb.emit_signal("objective_event", "convoy_intercepted", "omni_hauler_alpha", PackedStringArray(["convoy", "black_box_core"]), cr)
+		_assert(int(cr.get("current_mission_index")) == 1, "Expected hostile_supply_chain to advance to mission 1 after convoy_intercepted")
+
+	root.remove_child(cr)
+	cr.free()
+	root.remove_child(convoy)
+	convoy.free()
+	print("[OK] Phase 4B: ConvoyHauler, pylons, escape reset, and hostile_supply_chain verified")

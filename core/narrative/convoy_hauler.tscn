@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/narrative/convoy_hauler.gd" id="1_convoy"]
+
+[node name="ConvoyHauler" type="Node3D"]
+script = ExtResource("1_convoy")

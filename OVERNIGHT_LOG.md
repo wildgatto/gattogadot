@@ -36,3 +36,8 @@
 - Added `enemy_id` filtering in `core/narrative/campaign_runner.gd` to support `enemy_subverted` objectives.
 - Created 3-mission `packs/base_campaign/campaigns/friendly_fire_protocol.json` campaign in `toxic_server_swamp`.
 - Added Phase 4A tests in `tests/run_all_tests.gd` (116 passed, 0 failed).
+
+## Phase 4B — Hostile Supply Chain (Hover-Bike Convoy Heist)
+- Created `core/narrative/convoy_hauler.gd` and `.tscn` with waypoint travel, 3 destructible shield pylons, `black_box_core` drop (`convoy_intercepted` event), and escape/reset support.
+- Created 3-mission `packs/base_campaign/campaigns/hostile_supply_chain.json` spanning `corp_wasteland` → `orbital_scrapyard` with branching choice (`sell_to_vektorcore` vs. `decrypt_for_self`).
+- Added Phase 4B tests in `tests/run_all_tests.gd` (124 passed, 0 failed).
