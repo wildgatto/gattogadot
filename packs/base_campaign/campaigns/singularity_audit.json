@@ -1,0 +1,86 @@
+{
+  "id": "base:singularity_audit",
+  "title": "Singularity Audit",
+  "missions": [
+    {
+      "id": "sa_m1_audit_summons",
+      "title": "Subpoena of the Core",
+      "reward_xp": 400,
+      "voiceover_start": "Every corporation you burned just filed a joint audit. Your alignment history from previous campaigns will determine who shows up in the final Vault Dungeon.",
+      "voiceover_complete": "Audit ledger verified. Final dungeon parameters locked to your alignment profile.",
+      "objectives": [
+        {
+          "id": "access_ledger",
+          "label": "Access Singularity Audit Terminal",
+          "event": "interacted",
+          "tag": "terminal",
+          "count": 1
+        },
+        {
+          "id": "clear_auditors",
+          "label": "Eliminate Audit Enforcers",
+          "event": "enemy_killed",
+          "tag": "corp_enforcer",
+          "count": 3
+        }
+      ]
+    },
+    {
+      "id": "sa_m2_final_vault",
+      "title": "The Final Vault",
+      "reward_xp": 750,
+      "voiceover_start": "Breach the Singularity Vault Dungeon. Expect the reinforcement faction that matches your dominant alignment.",
+      "alignment_variant": {
+        "chaos_saboteur": {
+          "reinforcement_faction": "omnisynergy_riot_division",
+          "boss_modifier": "overloaded_shields",
+          "voiceover": "Chaos Saboteur detected. Deploying OmniSynergy Riot Division and destabilized plasma shielding.",
+          "reward_blueprint": "blueprint_anarchy_arc_cannon"
+        },
+        "cold_takeover": {
+          "reinforcement_faction": "vektorcore_black_ops",
+          "boss_modifier": "executive_armor",
+          "voiceover": "Cold Takeover detected. VektorCore Black Ops are here to renegotiate your ownership stake.",
+          "reward_blueprint": "blueprint_monopoly_rail_lance"
+        },
+        "rogue_wild_card": {
+          "reinforcement_faction": "nullforge_autonomous_wardens",
+          "boss_modifier": "balanced_adaptive",
+          "voiceover": "Rogue Wild Card detected. NullForge doesn't know whether to arrest you or promote you.",
+          "reward_blueprint": "blueprint_wildcard_singularity_rifle"
+        }
+      },
+      "objectives": [
+        {
+          "id": "breach_final_vault",
+          "label": "Breach Singularity Vault Dungeon",
+          "event": "dungeon_breached",
+          "count": 1
+        },
+        {
+          "id": "defeat_auditor_prime",
+          "label": "Defeat Auditor Prime",
+          "event": "boss_defeated",
+          "boss_id": "archon_9",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "sa_m3_audit_complete",
+      "title": "Closing Statement",
+      "reward_xp": 1000,
+      "voiceover_start": "Stamp the final audit ledger to claim your legendary blueprint and close the Singularity Audit.",
+      "voiceover_complete": "Audit closed. OmniSynergy, VektorCore, and NullForge have all been placed on permanent hold.",
+      "objectives": [
+        {
+          "id": "stamp_ledger",
+          "label": "Finalize Singularity Audit",
+          "event": "interacted",
+          "tag": "terminal",
+          "count": 1
+        }
+      ]
+    }
+  ]
+}

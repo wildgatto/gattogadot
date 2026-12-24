@@ -42,6 +42,7 @@ func _run_all() -> void:
 	_test_phase4b_convoy_hauler()
 	_test_phase4c_mirror_boss()
 	_test_phase4d_relay_chain()
+	_test_phase4e_singularity_audit()
 
 
 func _collect_json_files(dir_path: String, out: Array[String]) -> void:
@@ -453,3 +454,46 @@ func _test_phase4d_relay_chain() -> void:
 	root.remove_child(rcm)
 	rcm.free()
 	print("[OK] Phase 4D: RelayChainManager, ticker, timeout reset, and quarterly_earnings_sabotage verified")
+
+
+func _test_phase4e_singularity_audit() -> void:
+	var cr_script: GDScript = load("res://core/narrative/campaign_runner.gd")
+	var sm_script: GDScript = load("res://core/autoloads/save_manager.gd")
+	var cr: Node = cr_script.new()
+	var sm: Node = sm_script.new()
+	root.add_child(cr)
+	root.add_child(sm)
+
+	var loaded: bool = bool(cr.call("load_campaign", "res://packs/base_campaign/campaigns/singularity_audit.json"))
+	_assert(loaded, "Failed to load singularity_audit.json")
+
+	# Test all 3 alignment paths
+	cr.set("alignment_flags", {"chaos_saboteur": 2, "cold_takeover": 0})
+	_assert(str(cr.call("get_dominant_alignment")) == "chaos_saboteur", "Expected chaos_saboteur dominant alignment")
+	cr.set("current_mission_index", 1)
+	var v_chaos: Dictionary = cr.call("get_active_alignment_variant")
+	_assert(str(v_chaos.get("reward_blueprint", "")) == "blueprint_anarchy_arc_cannon", "Expected anarchy arc cannon blueprint for chaos_saboteur")
+
+	cr.set("alignment_flags", {"chaos_saboteur": 1, "cold_takeover": 3})
+	_assert(str(cr.call("get_dominant_alignment")) == "cold_takeover", "Expected cold_takeover dominant alignment")
+	var v_cold: Dictionary = cr.call("get_active_alignment_variant")
+	_assert(str(v_cold.get("reward_blueprint", "")) == "blueprint_monopoly_rail_lance", "Expected monopoly rail lance blueprint for cold_takeover")
+
+	cr.set("alignment_flags", {"chaos_saboteur": 1, "cold_takeover": 1})
+	_assert(str(cr.call("get_dominant_alignment")) == "rogue_wild_card", "Expected rogue_wild_card when tied")
+	var v_wild: Dictionary = cr.call("get_active_alignment_variant")
+	_assert(str(v_wild.get("reward_blueprint", "")) == "blueprint_wildcard_singularity_rifle", "Expected wildcard rifle blueprint for rogue_wild_card")
+
+	# Verify SaveManager persistence of alignment flags
+	sm.set("_campaign_runner", cr)
+	var snap: Dictionary = sm.call("build_save_dict")
+	cr.set("alignment_flags", {})
+	sm.call("apply_save_dict", snap)
+	var restored: Dictionary = cr.get("alignment_flags")
+	_assert(int(restored.get("chaos_saboteur", 0)) == 1 and int(restored.get("cold_takeover", 0)) == 1, "SaveManager should persist alignment flag tallies")
+
+	root.remove_child(sm)
+	sm.free()
+	root.remove_child(cr)
+	cr.free()
+	print("[OK] Phase 4E: alignment persistence, 3 endings, and singularity_audit verified")

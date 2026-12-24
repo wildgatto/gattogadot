@@ -129,7 +129,7 @@ func select_choice(choice_key: Variant) -> bool:
 
 	var flag := str(chosen.get("alignment_flag", ""))
 	if flag != "":
-		alignment_flags[flag] = true
+		alignment_flags[flag] = int(alignment_flags.get(flag, 0)) + 1 if typeof(alignment_flags.get(flag, 0)) == TYPE_INT else 1
 	var vo := str(chosen.get("voiceover", ""))
 	if vo != "" and SignalBus != null:
 		SignalBus.ai_log_message.emit(vo)
@@ -286,10 +286,37 @@ func _is_current_mission_complete(mission: Dictionary) -> bool:
 	return true
 
 
+## Returns the player's dominant alignment ("chaos_saboteur", "cold_takeover",
+## or "rogue_wild_card" when tied or zero).
+func get_dominant_alignment() -> String:
+	var chaos := int(alignment_flags.get("chaos_saboteur", 0))
+	var cold := int(alignment_flags.get("cold_takeover", 0))
+	if chaos > cold:
+		return "chaos_saboteur"
+	elif cold > chaos:
+		return "cold_takeover"
+	return "rogue_wild_card"
+
+
+## Resolves the active alignment_variant dictionary on a mission (if present).
+func get_active_alignment_variant(mission: Dictionary = {}) -> Dictionary:
+	var m := mission if not mission.is_empty() else get_current_mission()
+	var variants: Variant = m.get("alignment_variant", {})
+	if typeof(variants) != TYPE_DICTIONARY:
+		return {}
+	var dom := get_dominant_alignment()
+	var vdict: Dictionary = variants as Dictionary
+	if vdict.has(dom) and vdict[dom] is Dictionary:
+		return vdict[dom] as Dictionary
+	if vdict.has("rogue_wild_card") and vdict["rogue_wild_card"] is Dictionary:
+		return vdict["rogue_wild_card"] as Dictionary
+	return {}
+
+
 func _complete_current_mission(mission: Dictionary) -> void:
 	var drift_key := str(mission.get("alignment_flag", ""))
 	if drift_key != "":
-		alignment_flags[drift_key] = true
+		alignment_flags[drift_key] = int(alignment_flags.get(drift_key, 0)) + 1 if typeof(alignment_flags.get(drift_key, 0)) == TYPE_INT else 1
 	var vo_done := str(mission.get("voiceover_complete", ""))
 	if vo_done != "" and SignalBus != null:
 		SignalBus.ai_log_message.emit(vo_done)

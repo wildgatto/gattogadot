@@ -52,3 +52,9 @@
 - Created `core/narrative/relay_chain_manager.gd` with 3-relay synchronized countdown, wave escalation signals, timeout reset, live `OMNI: $420.00` -> `$0.00` stock-ticker updates, and `relay_chain` objective event emission.
 - Created 3-mission `packs/base_campaign/campaigns/quarterly_earnings_sabotage.json` across `corp_wasteland` and `neon_megacity_ruins` with `crash_stock_zero` vs. `short_sell_acquire_nullforge` choices.
 - Added Phase 4D tests in `tests/run_all_tests.gd` (141 passed, 0 failed).
+
+## Phase 4E — Singularity Audit (Alignment-Driven Capstone Finale)
+- Updated `core/narrative/campaign_runner.gd` to tally `alignment_flags`, compute `get_dominant_alignment()` (`chaos_saboteur`, `cold_takeover`, `rogue_wild_card`), and resolve `get_active_alignment_variant()`.
+- Created 3-mission `packs/base_campaign/campaigns/singularity_audit.json` with 3 alignment-driven endings, reinforcement factions, boss modifiers, and legendary blueprint rewards.
+- Updated `docs/modding/README.md` with new Milestone 4 objective types and `alignment_variant` documentation.
+- Added Phase 4E tests in `tests/run_all_tests.gd` (151 passed, 0 failed).
