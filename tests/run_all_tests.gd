@@ -45,6 +45,7 @@ func _run_all() -> void:
 	_test_phase4e_singularity_audit()
 	_test_evil_ai_harvester_system()
 	_test_milestone9_terrain_landmarks_sidemissions()
+	_test_milestone10_combat_juice_and_abilities()
 	_test_phase5a_visuals()
 	_test_phase5b_hud_and_feedback()
 	_test_phase5c_workbench_escalation_schema()
@@ -1282,3 +1283,76 @@ func _test_milestone9_terrain_landmarks_sidemissions() -> void:
 	root.remove_child(mm2)
 	mm2.free()
 	print("[OK] Milestone 9: 50 state geography profiles, heightmaps, MO Gateway Arch & side mission persistence verified")
+
+
+func _test_milestone10_combat_juice_and_abilities() -> void:
+	# 1. ProceduralSFX initializes cleanly in headless mode
+	var sfx := ProceduralSFX.new()
+	root.add_child(sfx)
+	_assert(sfx.is_initialized, "ProceduralSFX must initialize cleanly")
+	sfx.play_laser_shot(0)
+	sfx.play_plasma_shot(1)
+	sfx.play_shield_crack()
+	sfx.play_crit_ding()
+	sfx.play_loot_beam_chime(2)
+	sfx.play_ability_cast("emp")
+	sfx.set_hover_bike_hum(true, 0.5)
+	sfx.set_hover_bike_hum(false, 0.0)
+	root.remove_child(sfx)
+	sfx.free()
+
+	# 2. CombatJuice quality preset toggle drives TERRAIN_GRID density
+	CombatJuice.set_quality_preset("high")
+	_assert(StateMapBuilder.get_effective_terrain_grid() == 112, "High / RX 7800 XT preset must use TERRAIN_GRID=112")
+	CombatJuice.set_quality_preset("low")
+	_assert(StateMapBuilder.get_effective_terrain_grid() == 56, "Laptop Low preset must use TERRAIN_GRID=56")
+	CombatJuice.set_quality_preset("high")
+
+	# 3. PlayerAbilities: cooldowns, Hijack faction flip, EMP shield strip, Ping
+	var ab := PlayerAbilities.new()
+	var arena := Node3D.new()
+	var caster := Node3D.new()
+	arena.add_child(caster)
+	arena.add_child(ab)
+	root.add_child(arena)
+
+	var h_t1 := EvilAIHarvester.new()
+	h_t1.configure("FL", 1)
+	arena.add_child(h_t1)
+	h_t1.global_position = Vector3(5.0, 0.0, 0.0)
+
+	var h_boss := EvilAIHarvester.new()
+	h_boss.configure("CA", 8)
+	arena.add_child(h_boss)
+	h_boss.global_position = Vector3(6.0, 0.0, 0.0)
+
+	_assert(not ab.trigger_hijack(caster, h_boss), "Hijack must NOT succeed on Tier 8 boss")
+	_assert(ab.trigger_hijack(caster, h_t1), "Hijack must succeed on Tier 1 harvester")
+	_assert(h_t1.faction == "ALLY", "Hijacked harvester must flip faction to ALLY")
+	_assert(not ab.is_ready("hijack"), "Hijack must enter cooldown after trigger")
+	_assert(not ab.trigger_hijack(caster, h_t1), "Hijack must reject while on cooldown")
+
+	# EMP shield strip & stun
+	h_boss.health.current_shield = 50.0
+	var emp_hits := ab.trigger_emp(caster)
+	_assert(emp_hits >= 1, "EMP must hit nearby hostile enemy")
+	_assert(is_equal_approx(h_boss.health.current_shield, 0.0), "EMP must strip shields to 0")
+	_assert(not ab.is_ready("emp"), "EMP must enter cooldown after trigger")
+
+	# Ping
+	ab.trigger_ping(caster)
+	_assert(not ab.is_ready("ping"), "Ping must enter cooldown after trigger")
+	ab.reset_cooldowns()
+	_assert(ab.is_ready("hijack") and ab.is_ready("emp") and ab.is_ready("ping"), "reset_cooldowns must restore all abilities")
+
+	# 4. Landmark .glb fallback & interactive Area3D console
+	var missing_glb := StateMapBuilder.resolve_landmark_model("nonexistent_landmark_xyz", "st_louis_arch_gate", Vector2.ZERO)
+	_assert(missing_glb == null, "resolve_landmark_model must gracefully return null when .glb is absent")
+	var mo_built := StateMapBuilder.build_hub_set_piece(arena, "st_louis_arch_gate", 0.0)
+	var mo_root := mo_built.get("root") as Node3D
+	var console := mo_root.find_child("LandmarkConsole_st_louis_arch_gate", true, false) as Area3D
+	_assert(console != null, "State landmark must attach interactive LandmarkConsole Area3D")
+
+	root.remove_child(arena)
+	arena.free()
+	print("[OK] Milestone 10: ProceduralSFX, quality toggle, PlayerAbilities, EMP, Hijack & Landmark Console verified")

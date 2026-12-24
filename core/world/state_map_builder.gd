@@ -8,9 +8,104 @@ const GovernorNPCScene: PackedScene = preload("res://core/npcs/governor_npc.tscn
 const STATE_GEOGRAPHY_PATH: String = "res://packs/base_campaign/data/state_geography.json"
 
 const TERRAIN_SIZE: float = 400.0
-const TERRAIN_GRID: int = 56
+const TERRAIN_GRID: int = 112
+const TERRAIN_GRID_LOW: int = 56
 const PLATEAU_INNER_RADIUS: float = 16.0
 const PLATEAU_OUTER_RADIUS: float = 34.0
+
+
+static func get_effective_terrain_grid() -> int:
+	return TERRAIN_GRID if CombatJuice.is_high_quality() else TERRAIN_GRID_LOW
+
+
+## Checks AssetResolver for models/landmarks/<landmark_id> (both <id>.glb and <id>/*.glb).
+## When found, instantiates, normalizes scale/grounding via sample_terrain_height(),
+## enables shadow casting, and builds trimesh StaticBody3D collision.
+static func resolve_landmark_model(landmark_id: String, hub_id: String, world_xz: Vector2, target_height: float = 18.0) -> Node3D:
+	if landmark_id.is_empty():
+		return null
+	var folder := "%s/landmarks/%s" % [AssetResolver.MODELS_ROOT, landmark_id]
+	var models := AssetResolver.list_models(folder)
+	if models.is_empty():
+		return null
+	var res := ResourceLoader.load(models[0])
+	if not (res is PackedScene):
+		return null
+	var inst := (res as PackedScene).instantiate()
+	if not (inst is Node3D):
+		return null
+	var node := inst as Node3D
+	node.name = "LandmarkGLB_%s" % landmark_id
+	AssetResolver.normalize_bounds(node, target_height)
+	var gy := sample_terrain_height(world_xz.x, world_xz.y, hub_id) - _active_anchor_y
+	node.position = Vector3(world_xz.x, gy, world_xz.y)
+	_enable_shadows_and_collision(node)
+	return node
+
+
+static func _enable_shadows_and_collision(node: Node) -> void:
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		if mi.mesh != null:
+			mi.create_trimesh_collision()
+	for child in node.get_children():
+		_enable_shadows_and_collision(child)
+
+
+## Attaches an interactive Area3D + glowing Landmark Console (E prompt) to every state landmark.
+static func attach_landmark_console(root: Node3D, hub_id: String, world_xz: Vector2) -> Area3D:
+	var console_area := Area3D.new()
+	console_area.name = "LandmarkConsole_%s" % hub_id
+	console_area.add_to_group("landmark_consoles")
+	console_area.set_meta("hub_id", hub_id)
+	console_area.set_meta("prompt", "[E] Scan Landmark & Side Mission")
+	var gy := sample_terrain_height(world_xz.x, world_xz.y, hub_id) - _active_anchor_y
+	console_area.position = Vector3(world_xz.x, gy, world_xz.y)
+
+	var col := CollisionShape3D.new()
+	var shape := SphereShape3D.new()
+	shape.radius = 4.2
+	col.shape = shape
+	col.position = Vector3(0.0, 1.2, 0.0)
+	console_area.add_child(col)
+
+	var pedestal := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = Vector3(0.75, 1.25, 0.5)
+	var pmat := StandardMaterial3D.new()
+	pmat.albedo_color = Color(0.14, 0.18, 0.26)
+	pmat.metallic = 0.65
+	pmat.roughness = 0.35
+	box.material = pmat
+	pedestal.mesh = box
+	pedestal.position = Vector3(0.0, 0.625, 0.0)
+	console_area.add_child(pedestal)
+
+	var screen := MeshInstance3D.new()
+	var sbox := BoxMesh.new()
+	sbox.size = Vector3(0.62, 0.38, 0.08)
+	var smat := StandardMaterial3D.new()
+	smat.albedo_color = Color(0.16, 0.92, 1.0)
+	smat.emission_enabled = true
+	smat.emission = Color(0.16, 0.92, 1.0)
+	smat.emission_energy_multiplier = 3.0
+	sbox.material = smat
+	screen.mesh = sbox
+	screen.position = Vector3(0.0, 1.38, 0.0)
+	console_area.add_child(screen)
+
+	if CombatJuice.is_high_quality():
+		var glow := OmniLight3D.new()
+		glow.light_color = Color(0.16, 0.92, 1.0)
+		glow.light_energy = 1.6
+		glow.omni_range = 6.5
+		glow.shadow_enabled = false
+		glow.position = Vector3(0.0, 1.6, 0.0)
+		console_area.add_child(glow)
+
+	root.add_child(console_area)
+	return console_area
 
 static var _geo_loaded: bool = false
 static var _geo_by_hub: Dictionary = {}
@@ -114,8 +209,9 @@ static func _build_heightmap_terrain(root: Node3D, hub_id: String, geo: Dictiona
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 
+	var grid := get_effective_terrain_grid()
 	var half := TERRAIN_SIZE * 0.5
-	var step := TERRAIN_SIZE / float(TERRAIN_GRID)
+	var step := TERRAIN_SIZE / float(grid)
 	var max_h := maxf(float(geo.get("max_height", 12.0)), 1.0)
 	var low_col := Color.from_string(str(geo.get("low_color", "#4a7a40")), Color(0.29, 0.48, 0.25))
 	var mid_col := Color.from_string(str(geo.get("mid_color", "#6b8848")), Color(0.42, 0.53, 0.28))
@@ -124,7 +220,7 @@ static func _build_heightmap_terrain(root: Node3D, hub_id: String, geo: Dictiona
 
 	var heights: Array[float] = []
 	var colors: Array[Color] = []
-	var stride := TERRAIN_GRID + 1
+	var stride := grid + 1
 	heights.resize(stride * stride)
 	colors.resize(stride * stride)
 
@@ -145,10 +241,10 @@ static func _build_heightmap_terrain(root: Node3D, hub_id: String, geo: Dictiona
 				col = high_col.lerp(peak_col, (t - 0.68) / 0.32)
 			colors[idx] = col
 
-	for gz in range(TERRAIN_GRID):
+	for gz in range(grid):
 		var wz0 := -half + float(gz) * step
 		var wz1 := wz0 + step
-		for gx in range(TERRAIN_GRID):
+		for gx in range(grid):
 			var wx0 := -half + float(gx) * step
 			var wx1 := wx0 + step
 			var i00 := gz * stride + gx
@@ -203,6 +299,13 @@ static func build_hub_set_piece(parent: Node3D, hub_id: String, anchor_y: float 
 		if bool(geo.get("has_water", false)):
 			var wl := float(geo.get("water_level", -0.5))
 			_add_water_plane(root, Vector3(0.0, wl, 0.0), Vector2(TERRAIN_SIZE, TERRAIN_SIZE), Color(0.08, 0.42, 0.62, 0.78))
+
+	# Interactive Landmark Console (E prompt) + optional .glb landmark hot-swap
+	var landmark_id := str(geo.get("landmark_id", ""))
+	var landmark_glb := resolve_landmark_model(landmark_id, hub_id, Vector2(0.0, -38.0))
+	if landmark_glb != null:
+		root.add_child(landmark_glb)
+	var landmark_console := attach_landmark_console(root, hub_id, Vector2(4.0, -14.0))
 
 	# Marked Fast Travel arrival pad with collision
 	var pad := StaticBody3D.new()

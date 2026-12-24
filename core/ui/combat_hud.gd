@@ -37,6 +37,14 @@ var _shield_break_flash: float = 0.0
 var _last_shield: float = -1.0
 var _main_objective_text: String = ""
 var _side_objective_text: String = ""
+var _hitmarker_timer: float = 0.0
+var _hitmarker_crit: bool = false
+var _damage_arc_timer: float = 0.0
+var _damage_arc_angle: float = 0.0
+var _hitmarker_label: Label = null
+var _damage_arc_label: Label = null
+var _ability_bar: HBoxContainer = null
+var _ability_labels: Dictionary = {}
 
 @onready var _boss_backdrop: PanelContainer = get_node_or_null("%BossBackdrop") as PanelContainer
 @onready var _boss_name_label: Label = get_node_or_null("%BossNameLabel") as Label
@@ -60,6 +68,7 @@ var _side_objective_text: String = ""
 func _ready() -> void:
 	add_to_group("combat_hud")
 	_apply_hud_styles()
+	_build_milestone10_overlays()
 
 
 func _make_panel_style(border_color: Color = Color(0.18, 0.85, 1.0, 0.65)) -> StyleBoxFlat:
@@ -97,6 +106,101 @@ func _process(delta: float) -> void:
 		_shield_break_flash = maxf(_shield_break_flash - delta * 2.5, 0.0)
 		if _shield_bar:
 			_shield_bar.modulate = Color(1.0, 0.25, 0.25).lerp(Color.WHITE, 1.0 - _shield_break_flash)
+	if _hitmarker_timer > 0.0:
+		_hitmarker_timer = maxf(_hitmarker_timer - delta, 0.0)
+		if _hitmarker_label != null:
+			_hitmarker_label.visible = _hitmarker_timer > 0.0
+			_hitmarker_label.modulate = Color(1.0, 0.72, 0.12, _hitmarker_timer / 0.16) if _hitmarker_crit else Color(1.0, 1.0, 1.0, _hitmarker_timer / 0.12)
+	if _damage_arc_timer > 0.0:
+		_damage_arc_timer = maxf(_damage_arc_timer - delta, 0.0)
+		if _damage_arc_label != null:
+			_damage_arc_label.visible = _damage_arc_timer > 0.0
+			_damage_arc_label.rotation = _damage_arc_angle
+			_damage_arc_label.modulate = Color(1.0, 0.22, 0.18, clampf(_damage_arc_timer / 0.55, 0.0, 1.0))
+
+
+func _build_milestone10_overlays() -> void:
+	_hitmarker_label = Label.new()
+	_hitmarker_label.name = "HitmarkerLabel"
+	_hitmarker_label.text = "X"
+	_hitmarker_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hitmarker_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_hitmarker_label.set_anchors_preset(Control.PRESET_CENTER)
+	_hitmarker_label.offset_left = -20.0
+	_hitmarker_label.offset_right = 20.0
+	_hitmarker_label.offset_top = -20.0
+	_hitmarker_label.offset_bottom = 20.0
+	_hitmarker_label.visible = false
+	add_child(_hitmarker_label)
+
+	_damage_arc_label = Label.new()
+	_damage_arc_label.name = "DamageArcLabel"
+	_damage_arc_label.text = "^"
+	_damage_arc_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_damage_arc_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_damage_arc_label.set_anchors_preset(Control.PRESET_CENTER)
+	_damage_arc_label.offset_left = -16.0
+	_damage_arc_label.offset_right = 16.0
+	_damage_arc_label.offset_top = -72.0
+	_damage_arc_label.offset_bottom = -40.0
+	_damage_arc_label.pivot_offset = Vector2(16.0, 56.0)
+	_damage_arc_label.visible = false
+	add_child(_damage_arc_label)
+
+	_ability_bar = HBoxContainer.new()
+	_ability_bar.name = "AbilityBar"
+	_ability_bar.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_ability_bar.offset_left = -150.0
+	_ability_bar.offset_right = 150.0
+	_ability_bar.offset_top = -62.0
+	_ability_bar.offset_bottom = -18.0
+	_ability_bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	_ability_bar.add_theme_constant_override("separation", 10)
+	add_child(_ability_bar)
+
+	var defs := [
+		["hijack", "[Q] HIJACK"],
+		["emp", "[F] EMP"],
+		["ping", "[C] PING"],
+	]
+	for d in defs:
+		var lbl := Label.new()
+		lbl.text = d[1]
+		lbl.add_theme_stylebox_override("normal", _make_panel_style(Color(0.18, 0.90, 1.0, 0.8)))
+		_ability_bar.add_child(lbl)
+		_ability_labels[d[0]] = lbl
+
+
+func show_hitmarker(is_crit: bool = false) -> void:
+	_hitmarker_crit = is_crit
+	_hitmarker_timer = 0.16 if is_crit else 0.12
+	if _hitmarker_label != null:
+		_hitmarker_label.visible = true
+		_hitmarker_label.text = "✦" if is_crit else "×"
+
+
+func show_damage_direction(angle_rad: float) -> void:
+	_damage_arc_angle = angle_rad
+	_damage_arc_timer = 0.55
+	if _damage_arc_label != null:
+		_damage_arc_label.visible = true
+		_damage_arc_label.rotation = angle_rad
+
+
+func update_ability_cooldown(ability_id: String, remaining: float) -> void:
+	var lbl := _ability_labels.get(ability_id) as Label
+	if lbl == null:
+		return
+	var key_map := {"hijack": "Q", "emp": "F", "ping": "C"}
+	var name_map := {"hijack": "HIJACK", "emp": "EMP", "ping": "PING"}
+	var k := str(key_map.get(ability_id, "?"))
+	var n := str(name_map.get(ability_id, ability_id.to_upper()))
+	if remaining <= 0.05:
+		lbl.text = "[%s] %s" % [k, n]
+		lbl.modulate = Color(1.0, 1.0, 1.0, 1.0)
+	else:
+		lbl.text = "[%s] %.1fs" % [k, remaining]
+		lbl.modulate = Color(0.55, 0.62, 0.72, 0.75)
 
 
 func update_vitals(hp: float, max_hp: float, shield: float, max_shield: float) -> void:

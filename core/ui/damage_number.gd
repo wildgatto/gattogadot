@@ -60,9 +60,19 @@ func setup(amount: float, element_name: String = "KINETIC", is_crit: bool = fals
 	var col := get_element_color(element_name)
 	if resistance_tag.to_upper() == "IMMUNE":
 		col = Color(0.75, 0.78, 0.85)
+	elif is_crit:
+		col = Color(1.0, 0.78, 0.12)
 	_label.text = format_callout(amount, is_crit, is_shield_crit, resistance_tag)
 	_label.modulate = col
-	_label.font_size = 56 if (is_crit or is_shield_crit) else 42
+	_label.outline_modulate = Color(0.06, 0.04, 0.08, 1.0)
+	_label.outline_size = 14 if (is_crit or is_shield_crit) else 10
+	_label.font_size = 64 if is_crit else (56 if is_shield_crit else 42)
+	if is_crit or is_shield_crit:
+		scale = Vector3.ONE * 1.45
+		var tw := create_tween()
+		tw.tween_property(self, "scale", Vector3.ONE * 1.0, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	else:
+		scale = Vector3.ONE
 
 
 func _process(delta: float) -> void:
