@@ -20,6 +20,7 @@ var _bound: bool = false
 var salvaged_parts: Dictionary = {}
 var escalation_best_wave: int = 0
 var discovered_hubs: Array[String] = ["nyc_spire"]
+var discovered_landmarks: Array[String] = []
 var completed_mission_hubs: Array[String] = []
 var completed_side_mission_hubs: Array[String] = []
 var completed_side_mission_ids: Array[String] = []
@@ -77,7 +78,7 @@ func build_save_dict() -> Dictionary:
 		"campaign": {},
 		"workbench": {"salvaged_parts": salvaged_parts.duplicate(true)},
 		"escalation": {"best_wave": escalation_best_wave},
-		"world": {"discovered_hubs": discovered_hubs.duplicate()},
+		"world": {"discovered_hubs": discovered_hubs.duplicate(), "discovered_landmarks": discovered_landmarks.duplicate()},
 		"missions": {"completed_hubs": completed_mission_hubs.duplicate(), "completed_side_hubs": completed_side_mission_hubs.duplicate(), "completed_side_mission_ids": completed_side_mission_ids.duplicate(), "unlocked_act_perks": unlocked_act_perks.duplicate(), "credits": mission_credits},
 		"legendaries": {"owned": owned_legendaries.duplicate(), "equipped": equipped_legendary_id},
 		"resources": state_resources.duplicate(true),
@@ -170,6 +171,13 @@ func apply_save_dict(data: Dictionary) -> void:
 		if dh_v is Array:
 			for h in (dh_v as Array):
 				discover_hub(str(h))
+		var dl_v: Variant = (world_v as Dictionary).get("discovered_landmarks", [])
+		if dl_v is Array:
+			discovered_landmarks.clear()
+			for lid in (dl_v as Array):
+				var sl := str(lid)
+				if not sl.is_empty() and not discovered_landmarks.has(sl):
+					discovered_landmarks.append(sl)
 	var mis_v: Variant = data.get("missions", {})
 	if mis_v is Dictionary:
 		var md: Dictionary = mis_v
@@ -284,6 +292,20 @@ func discover_hub(hub_id: String) -> void:
 		return
 	if not discovered_hubs.has(hub_id):
 		discovered_hubs.append(hub_id)
+
+
+func discover_landmark(landmark_id: String, bonus_credits: int = 75) -> bool:
+	if landmark_id.is_empty() or discovered_landmarks.has(landmark_id):
+		return false
+	discovered_landmarks.append(landmark_id)
+	mission_credits += maxi(0, bonus_credits)
+	if _mission_manager != null and _mission_manager.get("credits") != null:
+		_mission_manager.set("credits", int(_mission_manager.get("credits")) + maxi(0, bonus_credits))
+	return true
+
+
+func is_landmark_discovered(landmark_id: String) -> bool:
+	return discovered_landmarks.has(landmark_id)
 
 
 func unlock_legendary(weapon_id: String) -> void:

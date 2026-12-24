@@ -65,7 +65,7 @@ static func attach_landmark_console(root: Node3D, hub_id: String, world_xz: Vect
 		console_area.set_meta("landmark_id", landmark_id)
 	if not mission_id.is_empty():
 		console_area.set_meta("mission_id", mission_id)
-	console_area.set_meta("prompt", "[E] Scan Landmark & Side Mission")
+	console_area.set_meta("prompt", "[E] Inspect Landmark & History")
 	var gy := sample_terrain_height(world_xz.x, world_xz.y, hub_id) - _active_anchor_y
 	console_area.position = Vector3(world_xz.x, gy, world_xz.y)
 
