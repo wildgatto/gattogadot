@@ -20,3 +20,5 @@
 - **Task 11 (T11)**: Created `core/narrative/campaign_runner.gd` and `packs/base_campaign/campaigns/compliance_override.json` (3 chained missions: Signal Breach, Sector Sweep, Hostile Takeover) with rogue-AI voiceover logs and Alignment Drift flags. Registered `campaigns` in `manifest.json`, `ModLoader`, and `ContentRegistry`, and wired `CampaignRunner` into `scripts/main.gd`. Also aligned `SignalBus.ai_log_message` calls in `encore_terminal.gd` and `campaign_runner.gd`.
 
 - **Task 12 (T12)**: Added `toggle_skill_tree` (`K`) to `project.godot`, built `core/progression/skill_tree.gd` (XP/leveling + 3 branches × 4 skills: Subversion, Overclock, Ballistics) and `core/ui/skill_tree_ui.tscn` (overlay UI toggling mouse capture), and wired `SkillTree`, `SkillTreeUI`, and preloaded `CampaignRunner` into `scripts/main.gd`.
+
+- **Task 13 (T13)**: Built `core/autoloads/save_manager.gd` and registered `SaveManager` autoload in `project.godot`. Serializes/restores SkillTree progression, 4-slot procedural weapon loadout, and CampaignRunner progress + Alignment Drift flags to `user://saves/profile.json` with auto-save on sector travel, mission completion, and skill unlock.

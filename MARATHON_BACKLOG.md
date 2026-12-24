@@ -12,7 +12,7 @@
 - [x] T10 — Add summon_vehicle (V) to project.godot and build core/vehicles/hover_bike.gd + .tscn summonable in open procedural sectors
 - [x] T11 — Build core/narrative/campaign_runner.gd and packs/base_campaign/campaigns/compliance_override.json (3 chained missions + rogue-AI voiceover logs + Alignment Drift flags) displayed on HUD
 - [x] T12 — Build core/progression/skill_tree.gd and overlay UI (K key) with XP/leveling and 3 branches (Subversion, Overclock, Ballistics) modifying real player stats
-- [ ] T13 — Build core/autoloads/save_manager.gd persisting level, skills, 4-slot weapons, alignment flags, and campaign progress to user://saves/profile.json
+- [x] T13 — Build core/autoloads/save_manager.gd persisting level, skills, 4-slot weapons, alignment flags, and campaign progress to user://saves/profile.json
 - [ ] T14 — Build core/ui/mod_manager_ui.tscn (M key) listing mounted packs, content counts, enable/disable toggles in user://mods_config.json, and validation badges
 - [ ] T15 — Create docs/modding/README.md, JSON schemas (manifest, campaign, weapon_parts), and a working docs/modding/example_pack/ template
 - [ ] T16 — Build core/autoloads/audio_manager.gd using AudioStreamGenerator for procedural sci-fi SFX (fire, reload, dash, grapple, shield crack, explosion, loot chime)

@@ -24,6 +24,7 @@ _mcp_game_helper="*res://addons/godot_ai/runtime/game_helper.gd"
 SignalBus="*res://core/autoloads/signal_bus.gd"
 ContentRegistry="*res://core/autoloads/content_registry.gd"
 ModLoader="*res://core/autoloads/mod_loader.gd"
+SaveManager="*res://core/autoloads/save_manager.gd"
 
 [editor_plugins]
 

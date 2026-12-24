@@ -35,6 +35,9 @@ func _ready() -> void:
 	if skill_tree_ui.has_method("bind_skill_tree"):
 		skill_tree_ui.bind_skill_tree(skill_tree)
 
+	if SaveManager != null and SaveManager.has_method("bind_runtime"):
+		SaveManager.bind_runtime(player, skill_tree, campaign_runner)
+
 	var default_map: MapDefinition = ContentRegistry.get_default_map()
 	if default_map != null:
 		_load_registered_map(default_map)

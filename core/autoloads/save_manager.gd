@@ -1,0 +1,175 @@
+extends Node
+
+## T13: Cross-World Save/Load Persistence.
+## Serializes SkillTree progression, 4-slot procedural weapon loadout,
+## and CampaignRunner progress / Alignment Drift flags to user://saves/profile.json.
+
+const SAVE_DIR: String = "user://saves"
+const SAVE_PATH: String = "user://saves/profile.json"
+const SAVE_VERSION: int = 1
+
+const WeaponDataScript = preload("res://core/combat/weapon_data.gd")
+
+var _player: Node = null
+var _skill_tree: Node = null
+var _campaign_runner: Node = null
+var _bound: bool = false
+
+
+func _ready() -> void:
+	if SignalBus != null:
+		if SignalBus.has_signal("sector_travel_requested") and not SignalBus.sector_travel_requested.is_connected(_on_sector_travel_requested):
+			SignalBus.sector_travel_requested.connect(_on_sector_travel_requested)
+		if SignalBus.has_signal("objective_event") and not SignalBus.objective_event.is_connected(_on_objective_event):
+			SignalBus.objective_event.connect(_on_objective_event)
+
+
+func _exit_tree() -> void:
+	if SignalBus != null:
+		if SignalBus.has_signal("sector_travel_requested") and SignalBus.sector_travel_requested.is_connected(_on_sector_travel_requested):
+			SignalBus.sector_travel_requested.disconnect(_on_sector_travel_requested)
+		if SignalBus.has_signal("objective_event") and SignalBus.objective_event.is_connected(_on_objective_event):
+			SignalBus.objective_event.disconnect(_on_objective_event)
+
+
+func bind_runtime(player_node: Node, skill_tree_node: Node, campaign_runner_node: Node) -> void:
+	_player = player_node
+	_skill_tree = skill_tree_node
+	_campaign_runner = campaign_runner_node
+	_bound = true
+	if _skill_tree != null and _skill_tree.has_signal("skill_unlocked"):
+		if not _skill_tree.skill_unlocked.is_connected(_on_skill_unlocked):
+			_skill_tree.skill_unlocked.connect(_on_skill_unlocked)
+	load_profile()
+
+
+func build_save_dict() -> Dictionary:
+	var data: Dictionary = {
+		"version": SAVE_VERSION,
+		"saved_at_unix": Time.get_unix_time_from_system(),
+		"skill_tree": {},
+		"loadout": {"active_slot": 0, "slots": []},
+		"campaign": {},
+	}
+	if _skill_tree != null:
+		data["skill_tree"] = {
+			"level": int(_skill_tree.get("level")),
+			"xp": int(_skill_tree.get("xp")),
+			"xp_to_next": int(_skill_tree.get("xp_to_next")),
+			"skill_points": int(_skill_tree.get("skill_points")),
+			"unlocked": _skill_tree.get("unlocked").duplicate(true) if _skill_tree.get("unlocked") is Dictionary else {},
+		}
+	if _player != null:
+		var raw_slots: Variant = _player.get("weapon_slots")
+		if raw_slots is Array:
+			var serialized_slots: Array = []
+			for w in raw_slots:
+				if w != null and w.has_method("to_dict"):
+					serialized_slots.append(w.to_dict())
+			data["loadout"] = {
+				"active_slot": int(_player.get("active_slot")),
+				"slots": serialized_slots,
+			}
+	if _campaign_runner != null:
+		data["campaign"] = {
+			"campaign_id": str(_campaign_runner.get("campaign_id")),
+			"current_mission_index": int(_campaign_runner.get("current_mission_index")),
+			"is_completed": bool(_campaign_runner.get("is_completed")),
+			"objective_progress": _campaign_runner.get("objective_progress").duplicate(true) if _campaign_runner.get("objective_progress") is Dictionary else {},
+			"alignment_flags": _campaign_runner.get("alignment_flags").duplicate(true) if _campaign_runner.get("alignment_flags") is Dictionary else {},
+		}
+	return data
+
+
+func save_profile(path: String = SAVE_PATH) -> bool:
+	if not DirAccess.dir_exists_absolute(SAVE_DIR) and path.begins_with(SAVE_DIR):
+		DirAccess.make_dir_recursive_absolute(SAVE_DIR)
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if file == null:
+		push_warning("SaveManager: failed to open %s for writing." % path)
+		return false
+	file.store_string(JSON.stringify(build_save_dict(), "\t"))
+	return true
+
+
+func load_profile(path: String = SAVE_PATH) -> bool:
+	if not FileAccess.file_exists(path):
+		return false
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		return false
+	var parsed: Variant = JSON.parse_string(file.get_as_text())
+	if typeof(parsed) != TYPE_DICTIONARY:
+		push_warning("SaveManager: malformed JSON in %s; falling back to fresh profile." % path)
+		return false
+	apply_save_dict(parsed as Dictionary)
+	return true
+
+
+func apply_save_dict(data: Dictionary) -> void:
+	var st_v: Variant = data.get("skill_tree", {})
+	if _skill_tree != null and st_v is Dictionary:
+		var st: Dictionary = st_v
+		_skill_tree.set("level", maxi(1, int(st.get("level", 1))))
+		_skill_tree.set("xp", maxi(0, int(st.get("xp", 0))))
+		_skill_tree.set("xp_to_next", maxi(10, int(st.get("xp_to_next", 100))))
+		_skill_tree.set("skill_points", maxi(0, int(st.get("skill_points", 1))))
+		if st.get("unlocked") is Dictionary:
+			_skill_tree.set("unlocked", (st["unlocked"] as Dictionary).duplicate(true))
+		if _skill_tree.has_signal("progression_changed"):
+			_skill_tree.emit_signal(
+				"progression_changed",
+				int(_skill_tree.get("level")),
+				int(_skill_tree.get("xp")),
+				int(_skill_tree.get("xp_to_next")),
+				int(_skill_tree.get("skill_points"))
+			)
+
+	var lo_v: Variant = data.get("loadout", {})
+	if _player != null and lo_v is Dictionary:
+		var lo: Dictionary = lo_v
+		var slots_v: Variant = lo.get("slots", [])
+		if slots_v is Array and not (slots_v as Array).is_empty():
+			var restored: Array = []
+			for entry in (slots_v as Array):
+				if entry is Dictionary:
+					var w: Variant = WeaponDataScript.new()
+					if w != null and w.has_method("from_dict"):
+						w.call("from_dict", entry as Dictionary)
+						restored.append(w)
+			if not restored.is_empty():
+				_player.set("weapon_slots", restored)
+				var active_idx := clampi(int(lo.get("active_slot", 0)), 0, restored.size() - 1)
+				_player.set("active_slot", active_idx)
+				if _player.has_method("_emit_loadout"):
+					_player.call("_emit_loadout")
+
+	var cp_v: Variant = data.get("campaign", {})
+	if _campaign_runner != null and cp_v is Dictionary:
+		var cp: Dictionary = cp_v
+		var saved_id := str(cp.get("campaign_id", ""))
+		if saved_id != "" and saved_id == str(_campaign_runner.get("campaign_id")):
+			_campaign_runner.set("current_mission_index", maxi(0, int(cp.get("current_mission_index", 0))))
+			_campaign_runner.set("is_completed", bool(cp.get("is_completed", false)))
+			if cp.get("objective_progress") is Dictionary:
+				_campaign_runner.set("objective_progress", (cp["objective_progress"] as Dictionary).duplicate(true))
+			if cp.get("alignment_flags") is Dictionary:
+				_campaign_runner.set("alignment_flags", (cp["alignment_flags"] as Dictionary).duplicate(true))
+			if _campaign_runner.has_method("get_hud_summary") and _campaign_runner.has_signal("mission_changed"):
+				var hud: Dictionary = _campaign_runner.call("get_hud_summary")
+				_campaign_runner.emit_signal("mission_changed", str(hud.get("title", "")), str(hud.get("objective", "")))
+
+
+func _on_sector_travel_requested(_map_id: String, _seed_value: int, _biome_id: String) -> void:
+	if _bound:
+		save_profile()
+
+
+func _on_objective_event(event_type: String, _object_id: String, _tags: PackedStringArray, _actor: Node) -> void:
+	if _bound and event_type == "mission_completed":
+		save_profile()
+
+
+func _on_skill_unlocked(_skill_id: String, _bonuses: Dictionary) -> void:
+	if _bound:
+		save_profile()
