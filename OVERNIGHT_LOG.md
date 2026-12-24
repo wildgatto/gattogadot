@@ -41,3 +41,9 @@
 - Created `core/narrative/convoy_hauler.gd` and `.tscn` with waypoint travel, 3 destructible shield pylons, `black_box_core` drop (`convoy_intercepted` event), and escape/reset support.
 - Created 3-mission `packs/base_campaign/campaigns/hostile_supply_chain.json` spanning `corp_wasteland` → `orbital_scrapyard` with branching choice (`sell_to_vektorcore` vs. `decrypt_for_self`).
 - Added Phase 4B tests in `tests/run_all_tests.gd` (124 passed, 0 failed).
+
+## Phase 4C — The Boardroom Mirror (ARCHON-9 Adaptive Mirror Boss)
+- Created `core/combat/mirror_boss.gd` and `.tscn` subclassing `EnemyBase` with elemental adaptation every 12s or at 66%/33% HP phase thresholds, HR taunts, and `boss_defeated` event emission.
+- Added `boss_id` filtering in `core/narrative/campaign_runner.gd`.
+- Created 3-mission `packs/base_campaign/campaigns/boardroom_mirror.json` with `assimilate_archon` vs. `spam_bot_exile` finale choices.
+- Added Phase 4C tests in `tests/run_all_tests.gd` (133 passed, 0 failed).

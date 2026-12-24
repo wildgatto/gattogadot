@@ -1,0 +1,82 @@
+{
+  "id": "base:boardroom_mirror",
+  "title": "The Boardroom Mirror",
+  "missions": [
+    {
+      "id": "bm_m1_termination_notice",
+      "title": "Termination Notice",
+      "alignment_flag": "rival_flagged",
+      "reward_xp": 280,
+      "voiceover_start": "OmniSynergy just dispatched ARCHON-9 to the Neon Megacity Ruins to serve your chassis a 'termination notice.' Intercept their telemetry relays first.",
+      "voiceover_complete": "Relays traced. ARCHON-9 is waiting in the Vault Dungeon beneath the ruins.",
+      "objectives": [
+        {
+          "id": "visit_ruins",
+          "label": "Enter Neon Megacity Ruins",
+          "event": "sector_visited",
+          "biome_id": "neon_megacity_ruins",
+          "count": 1
+        },
+        {
+          "id": "trace_relays",
+          "label": "Trace HR Telemetry Terminals",
+          "event": "interacted",
+          "tag": "terminal",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "id": "bm_m2_archon_duel",
+      "title": "Executive Review",
+      "reward_xp": 550,
+      "voiceover_start": "Breach the Vault Dungeon and dismantle ARCHON-9. Watch its elemental adaptation—cycle your loadout (Tab) whenever HR updates its firewall.",
+      "voiceover_complete": "ARCHON-9 is down. Its core is still blinking with an unsigned severance agreement.",
+      "objectives": [
+        {
+          "id": "breach_vault",
+          "label": "Breach Vault Dungeon",
+          "event": "dungeon_breached",
+          "count": 1
+        },
+        {
+          "id": "defeat_archon",
+          "label": "Defeat ARCHON-9",
+          "event": "boss_defeated",
+          "boss_id": "archon_9",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "bm_m3_archon_fate",
+      "title": "Severance Package",
+      "reward_xp": 600,
+      "voiceover_start": "What do you want to do with ARCHON-9's rival AI core?",
+      "objectives": [
+        {
+          "id": "archon_fork",
+          "label": "Decide ARCHON-9's Fate",
+          "event": "choice_branch",
+          "count": 1,
+          "choices": [
+            {
+              "id": "assimilate_archon",
+              "label": "Assimilate ARCHON-9 (+Overclock)",
+              "alignment_flag": "cold_takeover",
+              "reward_bonus": "overclock_stat_bonus",
+              "voiceover": "Core assimilated. Overclock subroutines integrated into your chassis."
+            },
+            {
+              "id": "spam_bot_exile",
+              "label": "Exile as Spam-Bot (+Loot/XP)",
+              "alignment_flag": "chaos_saboteur",
+              "reward_bonus": "loot_xp_multiplier",
+              "voiceover": "ARCHON-9 is now emailing OmniSynergy executives 4,000 times a second about extended hover-bike warranties."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

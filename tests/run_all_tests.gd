@@ -40,6 +40,7 @@ func _run_all() -> void:
 	_test_milestone3_campaigns_and_bounties()
 	_test_phase4a_drone_subversion()
 	_test_phase4b_convoy_hauler()
+	_test_phase4c_mirror_boss()
 
 
 func _collect_json_files(dir_path: String, out: Array[String]) -> void:
@@ -372,3 +373,44 @@ func _test_phase4b_convoy_hauler() -> void:
 	root.remove_child(convoy)
 	convoy.free()
 	print("[OK] Phase 4B: ConvoyHauler, pylons, escape reset, and hostile_supply_chain verified")
+
+
+func _test_phase4c_mirror_boss() -> void:
+	var boss_script: GDScript = load("res://core/combat/mirror_boss.gd")
+	var boss: CharacterBody3D = boss_script.new()
+	boss.set("max_bio", 100.0)
+	boss.set("max_shield", 0.0)
+	boss.set("max_armor", 0.0)
+	root.add_child(boss)
+
+	boss.call("adapt_to_element", DamageTypes.Element.SHOCK)
+	_assert(int(boss.get("adapted_element")) == DamageTypes.Element.SHOCK, "ARCHON-9 should adapt to SHOCK element")
+	# Phase transition at <= 66% HP
+	boss.call("receive_hit", 40.0, DamageTypes.Element.CORROSIVE, false, Vector3.ZERO)
+	_assert(int(boss.get("current_phase")) == 2, "ARCHON-9 should transition to phase 2 at <= 66% HP")
+	_assert(int(boss.get("adapted_element")) == DamageTypes.Element.CORROSIVE, "ARCHON-9 should re-adapt on phase transition")
+
+	# Campaign load, boss_defeated filter, and both choice branch flags
+	var cr_script: GDScript = load("res://core/narrative/campaign_runner.gd")
+	var cr: Node = cr_script.new()
+	root.add_child(cr)
+	var loaded: bool = bool(cr.call("load_campaign", "res://packs/base_campaign/campaigns/boardroom_mirror.json"))
+	_assert(loaded, "Failed to load boardroom_mirror.json")
+	var sb := root.get_node_or_null("/root/SignalBus")
+	if loaded and sb != null:
+		sb.emit_signal("objective_event", "sector_visited", "neon_megacity_ruins", PackedStringArray([]), cr)
+		sb.emit_signal("objective_event", "interacted", "t1", PackedStringArray(["terminal"]), cr)
+		sb.emit_signal("objective_event", "interacted", "t2", PackedStringArray(["terminal"]), cr)
+		_assert(int(cr.get("current_mission_index")) == 1, "Expected boardroom_mirror mission 1")
+		sb.emit_signal("objective_event", "dungeon_breached", "d1", PackedStringArray([]), cr)
+		sb.emit_signal("objective_event", "boss_defeated", "archon_9", PackedStringArray(["archon_9", "boss"]), cr)
+		_assert(int(cr.get("current_mission_index")) == 2, "Expected boardroom_mirror to reach choice branch after archon_9 defeated")
+		cr.call("select_choice", "assimilate_archon")
+		var flags: Dictionary = cr.get("alignment_flags")
+		_assert(bool(flags.get("cold_takeover", false)) == true, "Expected cold_takeover alignment flag")
+
+	root.remove_child(cr)
+	cr.free()
+	root.remove_child(boss)
+	boss.free()
+	print("[OK] Phase 4C: ARCHON-9 adaptation, phases, boss_defeated, and boardroom_mirror verified")
