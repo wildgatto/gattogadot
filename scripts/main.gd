@@ -2,12 +2,18 @@ extends Node3D
 
 ## Thin WorldHost that mounts mod-loaded maps or deterministic procedural sectors into WorldContainer.
 
+const CampaignRunnerScript = preload("res://core/narrative/campaign_runner.gd")
+const SkillTreeScript = preload("res://core/progression/skill_tree.gd")
+const SkillTreeUIScene: PackedScene = preload("res://core/ui/skill_tree_ui.tscn")
+
 @onready var world_env: WorldEnvironment = $WorldEnvironment
 @onready var world_container: Node3D = $WorldContainer
 @onready var player: CharacterBody3D = $Player
 @onready var hud: CanvasLayer = $HUD
 
-var campaign_runner: CampaignRunner = null
+var campaign_runner: Node = null
+var skill_tree: Node = null
+var skill_tree_ui: CanvasLayer = null
 
 
 func _ready() -> void:
@@ -15,11 +21,19 @@ func _ready() -> void:
 	player.interaction_triggered.connect(_on_interaction_triggered)
 	SignalBus.sector_travel_requested.connect(_on_sector_travel_requested)
 
-	campaign_runner = CampaignRunner.new()
+	campaign_runner = CampaignRunnerScript.new()
 	campaign_runner.name = "CampaignRunner"
 	add_child(campaign_runner)
 	campaign_runner.mission_changed.connect(_on_mission_changed)
 	campaign_runner.load_campaign("res://packs/base_campaign/campaigns/compliance_override.json")
+
+	skill_tree = SkillTreeScript.new()
+	skill_tree.name = "SkillTree"
+	add_child(skill_tree)
+	skill_tree_ui = SkillTreeUIScene.instantiate() as CanvasLayer
+	add_child(skill_tree_ui)
+	if skill_tree_ui.has_method("bind_skill_tree"):
+		skill_tree_ui.bind_skill_tree(skill_tree)
 
 	var default_map: MapDefinition = ContentRegistry.get_default_map()
 	if default_map != null:
