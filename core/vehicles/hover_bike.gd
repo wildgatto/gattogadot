@@ -22,6 +22,8 @@ extends CharacterBody3D
 
 var _rider: CharacterBody3D = null
 var _rider_camera: Camera3D = null
+var _rider_collision_layer: int = 0
+var _rider_collision_mask: int = 0
 var _base_fov: float = 75.0
 var _boost_energy: float = 100.0
 var _jump_cooldown: float = 0.0
@@ -198,6 +200,15 @@ func _mount(actor: CharacterBody3D) -> void:
 	sync_upgrades_from_save()
 	_mount_cooldown = 0.35
 	_rider = actor
+	_rider_collision_layer = _rider.collision_layer
+	_rider_collision_mask = _rider.collision_mask
+	_rider.collision_layer = 0
+	_rider.collision_mask = 0
+	add_collision_exception_with(_rider)
+	if hover_ray != null:
+		hover_ray.add_exception(_rider)
+	velocity = Vector3.ZERO
+	_rider.velocity = Vector3.ZERO
 	_rider.set_physics_process(false)
 	_rider.set_process_unhandled_input(false)
 	_rider.visible = false
@@ -211,7 +222,12 @@ func _mount(actor: CharacterBody3D) -> void:
 func _dismount() -> void:
 	if _rider == null or _mount_cooldown > 0.0:
 		return
-	_rider.global_position = global_position + transform.basis.x * 2.0 + Vector3(0.0, 0.5, 0.0)
+	_rider.global_position = global_position + transform.basis.x * 2.4 + Vector3(0.0, 0.6, 0.0)
+	_rider.collision_layer = _rider_collision_layer
+	_rider.collision_mask = _rider_collision_mask
+	remove_collision_exception_with(_rider)
+	if hover_ray != null:
+		hover_ray.remove_exception(_rider)
 	_rider.visible = true
 	_rider.set_physics_process(true)
 	_rider.set_process_unhandled_input(true)
@@ -269,7 +285,22 @@ func _push_vehicle_hud(show: bool) -> void:
 		hud.call("update_vehicle_hud", show, _boost_energy, maxf(0.0, 100.0 - _jump_cooldown * 35.0), _shield_charge)
 
 
+func _apply_visual_bank(target_bank: float, delta: float, rate: float) -> void:
+	var weight := minf(delta * rate, 1.0)
+	var visual_root := get_node_or_null("VisualRoot") as Node3D
+	if visual_root != null:
+		visual_root.rotation.z = lerp_angle(visual_root.rotation.z, target_bank, weight)
+	var chassis := get_node_or_null("Chassis") as Node3D
+	if chassis != null:
+		chassis.rotation.z = lerp_angle(chassis.rotation.z, target_bank, weight)
+	var neon_trim := get_node_or_null("NeonTrim") as Node3D
+	if neon_trim != null:
+		neon_trim.rotation.z = lerp_angle(neon_trim.rotation.z, target_bank, weight)
+
+
 func _physics_process(delta: float) -> void:
+	rotation.x = 0.0
+	rotation.z = 0.0
 	_mount_cooldown = maxf(0.0, _mount_cooldown - delta)
 	_jump_cooldown = maxf(0.0, _jump_cooldown - delta)
 	_turret_cooldown = maxf(0.0, _turret_cooldown - delta)
@@ -293,9 +324,9 @@ func _physics_process(delta: float) -> void:
 		var throttle := Input.get_axis("move_back", "move_forward")
 		var steer := Input.get_axis("move_right", "move_left")
 		rotate_y(steer * turn_speed * delta)
-		# Subtle banking tilt while steering
+		# Subtle banking tilt on visual meshes only so HoverRay and Camera3D stay upright
 		var target_bank := steer * deg_to_rad(14.0)
-		rotation.z = lerp_angle(rotation.z, target_bank, minf(delta * 8.0, 1.0))
+		_apply_visual_bank(target_bank, delta, 8.0)
 		var wants_boost := Input.is_action_pressed("sprint") and _boost_energy > 4.0
 		var turbo_bonus := tier_turbo_boost * 4.5
 		var speed := (boost_speed + turbo_bonus) if wants_boost else cruise_speed
@@ -321,13 +352,39 @@ func _physics_process(delta: float) -> void:
 		_rider.global_position = global_position
 		_push_vehicle_hud(true)
 	else:
-		rotation.z = lerp_angle(rotation.z, 0.0, minf(delta * 6.0, 1.0))
+		_apply_visual_bank(0.0, delta, 6.0)
 		velocity.x = move_toward(velocity.x, 0.0, 16.0 * delta)
 		velocity.z = move_toward(velocity.z, 0.0, 16.0 * delta)
 		if _turbo_trail != null:
 			_turbo_trail.emitting = false
 
 	move_and_slide()
+
+	# Keep the bike inside playable terrain bounds and recover from void falloff
+	const MAP_BOUND := 285.0
+	if global_position.x > MAP_BOUND:
+		global_position.x = MAP_BOUND
+		if velocity.x > 0.0:
+			velocity.x = 0.0
+	elif global_position.x < -MAP_BOUND:
+		global_position.x = -MAP_BOUND
+		if velocity.x < 0.0:
+			velocity.x = 0.0
+
+	if global_position.z > MAP_BOUND:
+		global_position.z = MAP_BOUND
+		if velocity.z > 0.0:
+			velocity.z = 0.0
+	elif global_position.z < -MAP_BOUND:
+		global_position.z = -MAP_BOUND
+		if velocity.z < 0.0:
+			velocity.z = 0.0
+
+	if global_position.y < -20.0:
+		global_position = Vector3(clampf(global_position.x, -260.0, 260.0), 8.0, clampf(global_position.z, -260.0, 260.0))
+		velocity = Vector3.ZERO
+	if _rider != null:
+		_rider.global_position = global_position
 
 	# Ramming Energy Shield high-speed collision damage & knockback
 	if _rider != null and tier_ramming_shield > 0 and velocity.length() > 16.0:
