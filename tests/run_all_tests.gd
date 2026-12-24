@@ -37,6 +37,7 @@ func _run_all() -> void:
 	_test_sector_and_dungeon_cleanup()
 	_test_save_manager_roundtrip()
 	_test_campaign_runner()
+	_test_milestone3_campaigns_and_bounties()
 
 
 func _collect_json_files(dir_path: String, out: Array[String]) -> void:
@@ -238,3 +239,50 @@ func _test_campaign_runner() -> void:
 	root.remove_child(cr)
 	cr.free()
 	print("[OK] CampaignRunner objective progression verified")
+
+
+func _test_milestone3_campaigns_and_bounties() -> void:
+	var cr_script: GDScript = load("res://core/narrative/campaign_runner.gd")
+	var cr: Node = cr_script.new()
+	root.add_child(cr)
+	var sb := root.get_node_or_null("/root/SignalBus")
+
+	# Hostile Merger: load, advance through mission 0 & timed mission 1, test choice_branch
+	var hm_ok: bool = bool(cr.call("load_campaign", "res://packs/base_campaign/campaigns/hostile_merger.json"))
+	_assert(hm_ok, "Failed to load hostile_merger.json")
+	if hm_ok and sb != null:
+		sb.emit_signal("objective_event", "sector_visited", "neon_megacity_ruins", PackedStringArray([]), cr)
+		sb.emit_signal("objective_event", "interacted", "t1", PackedStringArray(["terminal"]), cr)
+		for _i in range(3):
+			sb.emit_signal("objective_event", "elemental_kill", "e1", PackedStringArray(["element:SHOCK"]), cr)
+		_assert(int(cr.get("current_mission_index")) == 1, "Expected hostile_merger to advance to timed mission 1")
+		_assert(float(cr.call("get_time_remaining")) > 0.0, "Expected time_limit_sec countdown > 0 on hm_m2_scrapyard_heist")
+		sb.emit_signal("objective_event", "sector_visited", "orbital_scrapyard", PackedStringArray([]), cr)
+		sb.emit_signal("objective_event", "interacted", "c1", PackedStringArray(["supply_crate"]), cr)
+		sb.emit_signal("objective_event", "interacted", "c2", PackedStringArray(["supply_crate"]), cr)
+		sb.emit_signal("objective_event", "interacted", "t2", PackedStringArray(["terminal"]), cr)
+		_assert(int(cr.get("current_mission_index")) == 2, "Expected hostile_merger to reach choice_branch mission 2")
+		var choices: Array = cr.call("get_active_choices")
+		_assert(choices.size() == 2, "Expected 2 choices on hm_m3_boardroom_fork")
+		var branched: bool = bool(cr.call("select_choice", "leak_patents"))
+		_assert(branched, "select_choice('leak_patents') should succeed")
+		var flags: Dictionary = cr.get("alignment_flags")
+		_assert(bool(flags.get("chaos_broadcaster", false)) == true, "Expected chaos_broadcaster alignment flag")
+		_assert(int(cr.get("current_mission_index")) == 3, "Expected branch to jump to hm_m4_vault_breach (index 3)")
+
+	# Thermal Runaway: load cleanly
+	var tr_ok: bool = bool(cr.call("load_campaign", "res://packs/base_campaign/campaigns/thermal_runaway.json"))
+	_assert(tr_ok, "Failed to load thermal_runaway.json")
+
+	root.remove_child(cr)
+	cr.free()
+
+	# BountyGenerator: 50 contracts
+	var bg_script: GDScript = load("res://core/narrative/bounty_generator.gd")
+	var valid_bounties := 0
+	for i in range(50):
+		var c: Dictionary = bg_script.call("generate_contract", 7000 + i)
+		if c.has("id") and c.has("biome_id") and c.has("reward_xp") and c.get("missions", []).size() == 1:
+			valid_bounties += 1
+	_assert(valid_bounties == 50, "Expected 50 valid BountyGenerator contracts, got %d" % valid_bounties)
+	print("[OK] Milestone 3: hostile_merger, thermal_runaway, choice_branch, timer, and %d/50 bounties verified" % valid_bounties)

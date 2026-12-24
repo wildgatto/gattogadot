@@ -55,6 +55,16 @@
       "id": "base:compliance_override",
       "resource_path": "res://packs/base_campaign/campaigns/compliance_override.json",
       "description": "3-mission rogue-AI story arc (Signal Breach, Sector Sweep, Hostile Takeover)."
+    },
+    {
+      "id": "base:hostile_merger",
+      "resource_path": "res://packs/base_campaign/campaigns/hostile_merger.json",
+      "description": "4-mission VektorCore sabotage arc with timed heist, branching Evil-AI fork, and vault dungeon boss."
+    },
+    {
+      "id": "base:thermal_runaway",
+      "resource_path": "res://packs/base_campaign/campaigns/thermal_runaway.json",
+      "description": "4-mission climate & server grid arc with elemental kills, hold-zone upload, and Tier-2 Encore boss."
     }
   ]
 }
