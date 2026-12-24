@@ -1,0 +1,30 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://core/combat/loot_pickup.gd" id="1_loot"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_loot"]
+size = Vector3(0.65, 0.55, 0.65)
+
+[sub_resource type="BoxMesh" id="BoxMesh_weapon"]
+size = Vector3(0.45, 0.22, 0.22)
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_beam"]
+top_radius = 0.04
+bottom_radius = 0.14
+height = 4.2
+
+[node name="CoreLootPickup" type="StaticBody3D"]
+script = ExtResource("1_loot")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.35, 0)
+shape = SubResource("BoxShape3D_loot")
+
+[node name="WeaponBox" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.35, 0)
+mesh = SubResource("BoxMesh_weapon")
+
+[node name="RarityBeam" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.1, 0)
+mesh = SubResource("CylinderMesh_beam")
+cast_shadow = 0
