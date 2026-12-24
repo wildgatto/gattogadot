@@ -509,10 +509,14 @@ func _spawn_loot_drop() -> void:
 	pickup.weapon = ProceduralWeaponGenerator.generate()
 	var start_pos := global_position + Vector3(0.0, body_height * 0.55, 0.0)
 	var land_pos := global_position + Vector3(randf_range(-1.4, 1.4), 0.05, randf_range(-1.4, 1.4))
-	pickup.global_position = start_pos
-	parent.call_deferred("add_child", pickup)
-	var tw := parent.create_tween()
-	tw.tween_property(pickup, "global_position:x", land_pos.x, 0.45)
-	tw.parallel().tween_property(pickup, "global_position:z", land_pos.z, 0.45)
-	tw.parallel().tween_property(pickup, "global_position:y", start_pos.y + 1.2, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.tween_property(pickup, "global_position:y", land_pos.y, 0.23).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	(func() -> void:
+		if not is_instance_valid(parent) or not is_instance_valid(pickup):
+			return
+		parent.add_child(pickup)
+		pickup.global_position = start_pos
+		var tw := parent.create_tween()
+		tw.tween_property(pickup, "global_position:x", land_pos.x, 0.45)
+		tw.parallel().tween_property(pickup, "global_position:z", land_pos.z, 0.45)
+		tw.parallel().tween_property(pickup, "global_position:y", start_pos.y + 1.2, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(pickup, "global_position:y", land_pos.y, 0.23).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	).call_deferred()
