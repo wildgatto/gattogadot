@@ -1,5 +1,5 @@
 extends Node
-class_name HealthComponent
+class_name CoreHealthComponent
 
 ## Tracks BIO, SHIELD, and ARMOR health for a unit.
 ## Emits signals for UI updates and gameplay events.
@@ -91,8 +91,13 @@ func _on_death() -> void:
 	var owner_tags: PackedStringArray = []
 	if _owner and _owner.has_method("get_tags"):
 		owner_tags = _owner.get_tags()
-	
-	SignalBus.objective_event.emit("enemy_killed", "", owner_tags, _owner)
+
+	# Autoload identifiers do not resolve under `godot --script` test runs
+	# (autoloads are not registered when a SceneTree script is the main loop),
+	# so look the bus up at runtime and degrade gracefully when absent.
+	var sb = get_node_or_null("/root/SignalBus")
+	if sb != null and sb.has_signal("objective_event"):
+		sb.objective_event.emit("enemy_killed", "", owner_tags, _owner)
 	died.emit(_owner, _killer)
 	queue_free()
 

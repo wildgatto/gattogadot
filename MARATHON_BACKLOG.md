@@ -3,7 +3,7 @@
 - [x] T01 — Fix HealthComponent Bio multiplier, DoT ticks, and SignalBus signature
 - [x] T02 — Create packs/base_campaign/loot/weapon_parts.json (5 slots + 3 corp quirks), core/combat/weapon_data.gd, and core/combat/weapon_generator.gd; register in manifest.json and ContentRegistry
 - [x] T03 — Wire scripts/player.gd and core/combat/weapon_viewmodel.gd to a 4-slot WeaponData loadout with live hitscan damage, reload (R), weapon cycling (Tab), and HUD ammo/rarity display
-- [ ] T04 — Create core/enemies/enemy_base.gd plus corp_drone.tscn, corp_enforcer.tscn, and corp_juggernaut_boss.tscn in packs/base_campaign/enemies/ and spawn them in test_yard.tscn and sector_generator.gd
+- [x] T04 — Create core/enemies/enemy_base.gd plus corp_drone.tscn, corp_enforcer.tscn, and corp_juggernaut_boss.tscn in packs/base_campaign/enemies/ and spawn them in test_yard.tscn and sector_generator.gd
 - [ ] T05 — Create core/combat/loot_pickup.tscn with rarity beams and weapon compare prompt; make enemies drop loot and supply_crate.tscn pop 2-3 loot drops
 - [ ] T06 — Upgrade core/world/sector_generator.gd to dynamic 3x3 infinite chunk streaming with zero orphan nodes and floating-origin rebasing beyond 1500m
 - [ ] T07 — Add 4 new BiomeProfile .tres files (neon_megacity_ruins, toxic_server_swamp, orbital_scrapyard, volcanic_foundry) in packs/base_campaign/biomes/ and register in manifest.json

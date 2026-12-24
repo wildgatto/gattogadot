@@ -1,8 +1,16 @@
 extends SceneTree
 
-func _init() -> void:
-	run_tests()
-	quit()
+var _done := false
+
+# NOTE: during SceneTree `_initialize()` the root viewport is NOT inside the
+# tree yet, so nodes added there never receive `_ready()` (which initializes
+# current_* from max_*). Defer the tests to the first process frame.
+func _process(_delta: float) -> bool:
+	if not _done:
+		_done = true
+		run_tests()
+		quit()
+	return true
 
 func run_tests() -> void:
 	print("--- Starting HealthComponent Tests ---")
@@ -26,10 +34,11 @@ func test_damage_types() -> void:
 
 func test_basic_damage() -> void:
 	print("Testing Basic Damage...")
-	var health = HealthComponent.new()
+	var health = CoreHealthComponent.new()
 	health.max_bio = 100.0
 	health.max_shield = 0.0
 	health.max_armor = 0.0
+	root.add_child(health) # _ready() copies max_* into current_*
 	health.current_bio = 100.0
 	
 	health.apply_damage(20.0, DamageTypes.Element.KINETIC, null)
@@ -38,10 +47,11 @@ func test_basic_damage() -> void:
 
 func test_elemental_multipliers() -> void:
 	print("Testing Elemental Multipliers...")
-	var health = HealthComponent.new()
+	var health = CoreHealthComponent.new()
 	health.max_bio = 100.0
 	health.max_shield = 0.0
 	health.max_armor = 0.0
+	root.add_child(health) # _ready() copies max_* into current_*
 	health.current_bio = 100.0
 	
 	# Incendiary vs BIO (1.5x)
@@ -51,10 +61,11 @@ func test_elemental_multipliers() -> void:
 
 func test_shield_depletion() -> void:
 	print("Testing Shield Depletion...")
-	var health = HealthComponent.new()
+	var health = CoreHealthComponent.new()
 	health.max_bio = 100.0
 	health.max_shield = 50.0
 	health.max_armor = 0.0
+	root.add_child(health) # _ready() copies max_* into current_*
 	health.current_bio = 100.0
 	health.current_shield = 50.0
 	
@@ -83,10 +94,11 @@ func test_shield_depletion() -> void:
 
 func test_armor_depletion() -> void:
 	print("Testing Armor Depletion...")
-	var health = HealthComponent.new()
+	var health = CoreHealthComponent.new()
 	health.max_bio = 100.0
 	health.max_shield = 0.0
 	health.max_armor = 50.0
+	root.add_child(health) # _ready() copies max_* into current_*
 	health.current_bio = 100.0
 	health.current_armor = 50.0
 	
@@ -105,7 +117,7 @@ func test_dot() -> void:
 	# Since we can't easily run _process in a unit test without a full scene tree, 
 	# we will manually call the logic or just test the setup.
 	# For now, let's just ensure apply_dot doesn't crash.
-	var health = HealthComponent.new()
+	var health = CoreHealthComponent.new()
 	health.apply_dot(50.0, DamageTypes.Element.INCENDIARY, 5.0)
 	assert(health._dot_damage == 10.0, "DoT damage calculation failed: expected 10, got %f" % health._dot_damage)
 	assert(health._dot_timer == 5.0, "DoT timer failed")

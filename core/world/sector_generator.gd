@@ -5,6 +5,9 @@ class_name SectorGenerator
 
 const CRATE_SCENE: PackedScene = preload("res://scenes/supply_crate.tscn")
 const TERMINAL_SCENE: PackedScene = preload("res://scenes/bunker_terminal.tscn")
+const CORP_DRONE_SCENE: PackedScene = preload("res://packs/base_campaign/enemies/corp_drone.tscn")
+const CORP_ENFORCER_SCENE: PackedScene = preload("res://packs/base_campaign/enemies/corp_enforcer.tscn")
+const CORP_JUGGERNAUT_BOSS_SCENE: PackedScene = preload("res://packs/base_campaign/enemies/corp_juggernaut_boss.tscn")
 const TERRAIN_SHADER: Shader = preload("res://core/shaders/stylized_terrain.gdshader")
 
 @export var terrain_size: float = 120.0
@@ -31,11 +34,13 @@ func generate_sector(seed_value: int, biome: BiomeProfile) -> Vector3:
 	var prop_count: int = biome.prop_count if biome else 90
 	var tower_count: int = biome.grapple_tower_count if biome else 6
 	var crate_count: int = biome.supply_crate_count if biome else 4
+	var enemy_count: int = biome.enemy_count if biome else 6
 
 	_build_terrain(ground_color)
 	_spawn_multimesh_props(prop_count, prop_color)
 	_spawn_grapple_towers(tower_count, accent_color)
 	_spawn_supply_crates(crate_count)
+	_spawn_enemies(enemy_count)
 	_spawn_return_terminal()
 
 	var spawn_y: float = _sample_height(0.0, 5.0) + 1.5
@@ -229,6 +234,28 @@ func _spawn_supply_crates(count: int) -> void:
 		crate.name = "SupplyCrate_%d" % i
 		crate.position = Vector3(x, y + 0.5, z)
 		add_child(crate)
+
+
+func _spawn_enemies(count: int) -> void:
+	var boss_interval := 12
+	for i in range(count):
+		var scene: PackedScene = CORP_DRONE_SCENE
+		var kind := "CorpDrone"
+		if (i + 1) % 3 == 0:
+			scene = CORP_ENFORCER_SCENE
+			kind = "CorpEnforcer"
+		if (i + 1) % boss_interval == 0:
+			scene = CORP_JUGGERNAUT_BOSS_SCENE
+			kind = "CorpJuggernautBoss"
+		var x := _rng.randf_range(-26.0, 26.0)
+		var z := _rng.randf_range(-26.0, 26.0)
+		if Vector2(x, z).length() < 7.0:
+			x += 9.0
+		var y := _sample_height(x, z)
+		var enemy := scene.instantiate() as EnemyBase
+		enemy.name = "%s_%d" % [kind, i]
+		enemy.position = Vector3(x, y + 1.2, z)
+		add_child(enemy)
 
 
 func _spawn_return_terminal() -> void:
