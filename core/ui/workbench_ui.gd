@@ -15,6 +15,20 @@ const CRAFT_COSTS: Dictionary = {
 	"core": {"resource": "plasma_cell", "amount": 6, "damage_bonus": 10.0, "element": DamageTypes.Element.SHOCK},
 }
 
+const SCRAP_MOD_COSTS: Dictionary = {
+	"elemental_core": 20,
+	"optic": 25,
+	"magazine": 20,
+}
+
+const SCRAP_VALUES_BY_RARITY: Array[int] = [10, 20, 35, 55, 85]
+const ELEMENTAL_CORE_CYCLE: Array[int] = [
+	DamageTypes.Element.SHOCK,
+	DamageTypes.Element.INCENDIARY,
+	DamageTypes.Element.RADIATION,
+	DamageTypes.Element.CORROSIVE,
+]
+
 const BIKE_UPGRADES: Array[Dictionary] = [
 	{"id": "turbo_boost", "label": "Turbo Boost [Shift]", "credits": 250, "resource": "flux", "amount": 5},
 	{"id": "jump_thrusters", "label": "Jump Thrusters [Space]", "credits": 250, "resource": "alloy", "amount": 6},
@@ -204,10 +218,66 @@ func purchase_bike_upgrade(module_id: String, save_mgr: Node = null) -> bool:
 	return false
 
 
+func scrap_weapon_for_parts(weapon: ProceduralWeaponData, save_mgr: Node = null) -> int:
+	if weapon == null:
+		return 0
+	var sm: Node = save_mgr if save_mgr != null else get_node_or_null("/root/SaveManager")
+	var r_idx := clampi(int(weapon.rarity), 0, SCRAP_VALUES_BY_RARITY.size() - 1)
+	var gained := SCRAP_VALUES_BY_RARITY[r_idx]
+	if workbench != null:
+		workbench.salvage_weapon(weapon)
+	if sm != null and sm.has_method("add_scrap_parts"):
+		sm.call("add_scrap_parts", gained)
+	refresh()
+	return gained
+
+
+func upgrade_mod_with_scrap(weapon: ProceduralWeaponData, mod_slot: String, save_mgr: Node = null) -> bool:
+	if weapon == null or not SCRAP_MOD_COSTS.has(mod_slot):
+		return false
+	var sm: Node = save_mgr if save_mgr != null else get_node_or_null("/root/SaveManager")
+	var cost := int(SCRAP_MOD_COSTS[mod_slot])
+	if sm != null and sm.has_method("spend_scrap_parts"):
+		if not bool(sm.call("spend_scrap_parts", cost)):
+			return false
+	var mod_part: Dictionary = {"slot": mod_slot, "rarity": int(weapon.rarity)}
+	match mod_slot:
+		"elemental_core":
+			var cur_pos := ELEMENTAL_CORE_CYCLE.find(int(weapon.element))
+			var next_elem := ELEMENTAL_CORE_CYCLE[(cur_pos + 1) % ELEMENTAL_CORE_CYCLE.size()]
+			weapon.element = next_elem as DamageTypes.Element
+			mod_part["element"] = next_elem
+			mod_part["damage_bonus"] = 6.0
+			mod_part["name"] = "Elemental Core (%s)" % ProceduralWeaponData.ELEMENT_NAMES[clampi(next_elem, 0, ProceduralWeaponData.ELEMENT_NAMES.size() - 1)]
+			weapon.parts["core"] = mod_part
+		"optic":
+			weapon.crit_chance = clampf(weapon.crit_chance + 0.06, 0.0, 0.85)
+			mod_part["crit_bonus"] = 0.06
+			mod_part["crit_mult_bonus"] = 0.25
+			mod_part["name"] = "Precision Optic (+Crit)"
+			weapon.parts["scope"] = mod_part
+		"magazine":
+			weapon.magazine_size = weapon.magazine_size + 6
+			weapon.reload_time = maxf(0.45, weapon.reload_time * 0.90)
+			mod_part["magazine_bonus"] = 6
+			mod_part["reload_bonus"] = -0.15
+			mod_part["name"] = "Extended Mag (+6 / Fast Reload)"
+			weapon.parts["magazine"] = mod_part
+	if sm != null:
+		var cm: Variant = sm.get("crafted_weapon_mods")
+		if cm is Dictionary:
+			(cm as Dictionary)["%s:%s" % [weapon.weapon_id, mod_slot]] = mod_part.duplicate(true)
+	mod_crafted.emit(mod_slot, weapon)
+	refresh()
+	return true
+
+
 func refresh() -> void:
+	var sm_hdr: Node = get_node_or_null("/root/SaveManager")
+	var scrap_count := int(sm_hdr.get("scrap_parts")) if (sm_hdr != null and sm_hdr.get("scrap_parts") != null) else 0
 	if _summary_label != null:
 		var part_count := workbench.get_total_part_count() if workbench != null else 0
-		_summary_label.text = "WORKBENCH  |  PARTS: %d  |  TAB: %s" % [part_count, active_tab.to_upper()]
+		_summary_label.text = "WORKBENCH  |  SCRAP: %d  |  PARTS: %d  |  TAB: %s" % [scrap_count, part_count, active_tab.to_upper()]
 	if _parts_label != null and workbench != null:
 		var lines: Array[String] = []
 		for slot_id in WeaponWorkbench.PART_SLOTS:
@@ -224,6 +294,23 @@ func refresh() -> void:
 		c.queue_free()
 	var sm: Node = get_node_or_null("/root/SaveManager")
 	if active_tab == "weapons":
+		var scrap_btn := Button.new()
+		scrap_btn.text = "Scrap Active Weapon (+Scrap Parts)"
+		scrap_btn.pressed.connect(func() -> void: scrap_weapon_for_parts(active_weapon, sm))
+		_tab_content.add_child(scrap_btn)
+
+		for mod_spec in [
+			{"slot": "elemental_core", "label": "Swap Elemental Core (Shock/Fire/Rad/Corr)"},
+			{"slot": "optic", "label": "Upgrade Optic (+Crit Multiplier)"},
+			{"slot": "magazine", "label": "Upgrade Magazine (+6 Cap / Fast Reload)"},
+		]:
+			var mslot := str(mod_spec["slot"])
+			var mcost := int(SCRAP_MOD_COSTS[mslot])
+			var mb := Button.new()
+			mb.text = "%s — %d Scrap" % [str(mod_spec["label"]), mcost]
+			mb.pressed.connect(func() -> void: upgrade_mod_with_scrap(active_weapon, mslot, sm))
+			_tab_content.add_child(mb)
+
 		for slot_id in ["barrel", "scope", "core"]:
 			var cfg: Dictionary = CRAFT_COSTS[slot_id]
 			var btn := Button.new()

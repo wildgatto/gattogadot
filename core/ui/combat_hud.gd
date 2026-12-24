@@ -45,6 +45,7 @@ var _damage_arc_timer: float = 0.0
 var _damage_arc_angle: float = 0.0
 var _hitmarker_label: Label = null
 var _floating_damage_entries: Array[Dictionary] = []
+var _waypoint_labels: Dictionary = {}
 var _damage_arc_label: Label = null
 var _ability_bar: HBoxContainer = null
 var _ability_labels: Dictionary = {}
@@ -139,6 +140,7 @@ func _process(delta: float) -> void:
 			var target_scale := (1.65 if _hitmarker_crit else 1.18) * lerpf(0.92, 1.18, frac)
 			_hitmarker_label.scale = Vector2(target_scale, target_scale)
 	_tick_floating_damage(delta)
+	_update_3d_waypoints()
 	if _damage_arc_timer > 0.0:
 		_damage_arc_timer = maxf(_damage_arc_timer - delta, 0.0)
 		if _damage_arc_label != null:
@@ -442,6 +444,72 @@ func _tick_floating_damage(delta: float) -> void:
 		var col: Color = entry["color"]
 		var alpha := clampf(1.0 - (age / lifetime), 0.0, 1.0)
 		lbl.modulate = Color(col.r, col.g, col.b, alpha)
+
+
+func _ensure_waypoint_label(key: String, color: Color) -> Label:
+	if _waypoint_labels.has(key):
+		return _waypoint_labels[key] as Label
+	var lbl := Label.new()
+	lbl.name = "Waypoint_%s" % key
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.add_theme_font_size_override("font_size", 12)
+	lbl.add_theme_constant_override("outline_size", 4)
+	lbl.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.9))
+	lbl.modulate = color
+	lbl.visible = false
+	add_child(lbl)
+	_waypoint_labels[key] = lbl
+	return lbl
+
+
+func _update_3d_waypoints() -> void:
+	var vp := get_viewport()
+	if vp == null or get_tree() == null:
+		return
+	var cam := vp.get_camera_3d()
+	var player := get_tree().get_first_node_in_group("player") as Node3D
+	if cam == null or player == null or not is_instance_valid(player) or not player.is_inside_tree():
+		for k in _waypoint_labels:
+			var l := _waypoint_labels[k] as Label
+			if l != null:
+				l.visible = false
+		return
+	var vp_size := vp.get_visible_rect().size
+	var origin := player.global_position
+	var targets := [
+		{"key": "obj", "icon": "◆ OBJ", "col": Color(1.0, 0.88, 0.20), "groups": ["objectives", "uplink_zones", "relay_towers"], "filter_hack": false},
+		{"key": "hack", "icon": "⬡ HACK", "col": Color(1.0, 0.62, 0.16), "groups": ["hackable_terminals"], "filter_hack": true},
+		{"key": "bike", "icon": "▲ BIKE", "col": Color(0.18, 0.95, 1.0), "groups": ["hover_bike"], "filter_hack": false},
+	]
+	for t in targets:
+		var lbl := _ensure_waypoint_label(str(t["key"]), t["col"] as Color)
+		var nearest: Node3D = null
+		var best_dist := INF
+		for g in (t["groups"] as Array):
+			for n in get_tree().get_nodes_in_group(str(g)):
+				if not (n is Node3D) or not is_instance_valid(n) or not (n as Node3D).is_inside_tree():
+					continue
+				if bool(t["filter_hack"]) and (bool(n.get("_completed")) or bool(n.get("_hacking"))):
+					continue
+				var d := origin.distance_to((n as Node3D).global_position)
+				if d < best_dist:
+					best_dist = d
+					nearest = n as Node3D
+		if nearest == null or best_dist < 4.5:
+			lbl.visible = false
+			continue
+		var world_pt := nearest.global_position + Vector3(0.0, 2.6, 0.0)
+		var behind := cam.is_position_behind(world_pt)
+		var screen_pt := cam.unproject_position(world_pt)
+		if behind:
+			screen_pt = Vector2(vp_size.x - screen_pt.x, vp_size.y - 44.0)
+		var pad := 44.0
+		screen_pt.x = clampf(screen_pt.x, pad, maxf(pad, vp_size.x - pad - 80.0))
+		screen_pt.y = clampf(screen_pt.y, pad, maxf(pad, vp_size.y - pad - 24.0))
+		lbl.visible = true
+		lbl.text = "%s\n%dm" % [str(t["icon"]), int(round(best_dist))]
+		lbl.position = screen_pt - Vector2(36.0, 18.0)
 
 
 func show_damage_direction(angle_rad: float) -> void:

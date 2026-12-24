@@ -14,15 +14,30 @@ const COLOR_ALLY := Color(0.15, 0.95, 1.0)
 const COLOR_HOSTILE := Color(1.0, 0.22, 0.25)
 const COLOR_CONVOY := Color(1.0, 0.72, 0.12)
 const COLOR_OBJECTIVE := Color(0.95, 0.95, 0.25)
+const COLOR_HARVESTER := Color(1.0, 0.14, 0.20)
+const COLOR_BIKE := Color(0.18, 0.95, 1.0)
+const COLOR_LANDMARK := Color(1.0, 0.82, 0.20)
+const COLOR_TERMINAL := Color(1.0, 0.62, 0.16)
+const COLOR_CACHE := Color(0.24, 0.94, 0.48)
 
 var _blips: Array[Dictionary] = []
+var _pulse_time: float = 0.0
 
 
 ## Classifies a world node into a radar blip category.
-## Returns: "ally", "hostile", "convoy", "objective", or "".
 static func classify_node(node: Node) -> String:
 	if node == null:
 		return ""
+	if node.is_in_group("evil_ai_harvesters"):
+		return "harvester"
+	if node.is_in_group("hover_bike"):
+		return "bike"
+	if node.is_in_group("hackable_terminals"):
+		return "terminal"
+	if node.is_in_group("supply_caches") or node.is_in_group("loot_crate"):
+		return "cache"
+	if node.is_in_group("governor_npc") or node.is_in_group("governors") or node.is_in_group("landmarks"):
+		return "landmark"
 	if node.is_in_group("convoy_haulers") or node.get("is_convoy_hauler") == true:
 		return "convoy"
 	if node.is_in_group("uplink_zones") or node.is_in_group("relay_towers") or node.is_in_group("objectives"):
@@ -38,6 +53,11 @@ static func get_blip_color(category: String) -> Color:
 	match category:
 		"ally": return COLOR_ALLY
 		"hostile": return COLOR_HOSTILE
+		"harvester": return COLOR_HARVESTER
+		"bike": return COLOR_BIKE
+		"landmark": return COLOR_LANDMARK
+		"terminal": return COLOR_TERMINAL
+		"cache": return COLOR_CACHE
 		"convoy": return COLOR_CONVOY
 		"objective": return COLOR_OBJECTIVE
 		_: return Color.WHITE
@@ -47,7 +67,8 @@ func _ready() -> void:
 	custom_minimum_size = Vector2(148, 148)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_pulse_time += delta
 	_refresh_blips()
 	queue_redraw()
 
@@ -57,15 +78,24 @@ func _refresh_blips() -> void:
 	if get_tree() == null:
 		return
 	var player := get_tree().get_first_node_in_group("player") as Node3D
-	if player == null:
+	if player == null or not is_instance_valid(player) or not player.is_inside_tree():
 		return
 	var origin := player.global_position
 	var yaw := player.global_rotation.y
 
-	for grp in ["enemies", "subverted_allies", "convoy_haulers", "uplink_zones", "relay_towers", "objectives"]:
+	var seen: Dictionary = {}
+	for grp in [
+		"evil_ai_harvesters", "enemies", "subverted_allies", "hover_bike",
+		"hackable_terminals", "supply_caches", "loot_crate", "governor_npc",
+		"governors", "landmarks", "convoy_haulers", "uplink_zones", "relay_towers", "objectives"
+	]:
 		for n in get_tree().get_nodes_in_group(grp):
-			if not (n is Node3D):
+			if not (n is Node3D) or not is_instance_valid(n) or not (n as Node3D).is_inside_tree():
 				continue
+			var nid := n.get_instance_id()
+			if seen.has(nid):
+				continue
+			seen[nid] = true
 			var cat := classify_node(n)
 			if cat.is_empty():
 				continue
@@ -92,15 +122,41 @@ func _draw() -> void:
 	])
 	draw_colored_polygon(cone_pts, COLOR_CONE)
 
-	# Blips
+	# Blips clamped to radar radius
+	var pulse := 1.0 + sin(_pulse_time * 6.0) * 0.22
 	for b in _blips:
 		var off: Vector2 = b["offset"]
-		if off.length() > 0.92:
-			off = off.normalized() * 0.92
+		if off.length() > 0.90:
+			off = off.normalized() * 0.90
 		var pos := center + off * r
-		var col := get_blip_color(str(b["cat"]))
-		var rad := 5.0 if str(b["cat"]) == "convoy" else 3.5
-		draw_circle(pos, rad, col)
+		var cat := str(b["cat"])
+		var col := get_blip_color(cat)
+		match cat:
+			"harvester":
+				var d := 6.2 * pulse
+				var diamond := PackedVector2Array([
+					pos + Vector2(0.0, -d),
+					pos + Vector2(d, 0.0),
+					pos + Vector2(0.0, d),
+					pos + Vector2(-d, 0.0),
+				])
+				draw_colored_polygon(diamond, col)
+			"bike":
+				var chev := PackedVector2Array([
+					pos + Vector2(0.0, -5.0),
+					pos + Vector2(4.5, 4.0),
+					pos + Vector2(0.0, 1.8),
+					pos + Vector2(-4.5, 4.0),
+				])
+				draw_colored_polygon(chev, col)
+			"terminal", "cache":
+				draw_rect(Rect2(pos - Vector2(3.2, 3.2), Vector2(6.4, 6.4)), col)
+			"landmark":
+				draw_circle(pos, 4.4, col)
+				draw_arc(pos, 5.6, 0.0, TAU, 12, Color(col.r, col.g, col.b, 0.55), 1.0)
+			_:
+				var rad := 5.0 if cat == "convoy" else 3.5
+				draw_circle(pos, rad, col)
 
 	# Player dot
 	draw_circle(center, 4.0, Color.WHITE)

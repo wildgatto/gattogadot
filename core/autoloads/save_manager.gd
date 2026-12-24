@@ -29,6 +29,7 @@ var mission_credits: int = 0
 var owned_legendaries: Array[String] = []
 var equipped_legendary_id: String = ""
 var state_resources: Dictionary = {"alloy": 25, "flux": 20, "cryo_core": 10, "plasma_cell": 15}
+var scrap_parts: int = 30
 var crafted_weapon_mods: Dictionary = {}
 var hover_bike_upgrades: Dictionary = {
 	"turbo_boost": 0,
@@ -84,6 +85,7 @@ func build_save_dict() -> Dictionary:
 		"missions": {"completed_hubs": completed_mission_hubs.duplicate(), "completed_side_hubs": completed_side_mission_hubs.duplicate(), "completed_side_mission_ids": completed_side_mission_ids.duplicate(), "unlocked_act_perks": unlocked_act_perks.duplicate(), "credits": mission_credits},
 		"legendaries": {"owned": owned_legendaries.duplicate(), "equipped": equipped_legendary_id},
 		"resources": state_resources.duplicate(true),
+		"scrap_parts": scrap_parts,
 		"crafted_mods": crafted_weapon_mods.duplicate(true),
 		"hover_bike_upgrades": hover_bike_upgrades.duplicate(true),
 		"endgame": {
@@ -222,6 +224,7 @@ func apply_save_dict(data: Dictionary) -> void:
 	if res_v is Dictionary:
 		for rk in (res_v as Dictionary):
 			state_resources[str(rk)] = maxi(0, int((res_v as Dictionary)[rk]))
+	scrap_parts = maxi(0, int(data.get("scrap_parts", scrap_parts)))
 	var cm_v: Variant = data.get("crafted_mods", {})
 	if cm_v is Dictionary:
 		crafted_weapon_mods = (cm_v as Dictionary).duplicate(true)
@@ -342,6 +345,26 @@ func get_hover_bike_tier(module_id: String) -> int:
 func set_hover_bike_tier(module_id: String, tier: int) -> void:
 	if hover_bike_upgrades.has(module_id):
 		hover_bike_upgrades[module_id] = clampi(tier, 0, 5)
+
+
+func add_scrap_parts(amount: int) -> void:
+	scrap_parts = maxi(0, scrap_parts + amount)
+
+
+func spend_scrap_parts(amount: int) -> bool:
+	if amount < 0 or scrap_parts < amount:
+		return false
+	scrap_parts -= amount
+	return true
+
+
+func add_credits(amount: int) -> void:
+	mission_credits = maxi(0, mission_credits + amount)
+
+
+func add_xp(amount: int) -> void:
+	if _skill_tree != null and _skill_tree.has_method("add_xp"):
+		_skill_tree.call("add_xp", amount)
 
 
 func upgrade_hover_bike_module(module_id: String, credit_cost: int, resource_id: String, resource_cost: int) -> bool:

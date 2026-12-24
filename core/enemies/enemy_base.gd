@@ -18,6 +18,7 @@ signal enemy_subverted(enemy: EnemyBase)
 @export var max_armor: float = 0.0
 
 @export_group("Combat AI")
+@export var megacorp_tactic: String = "" # "omnisynergy" | "vektorcore" | "nullforge"
 @export var move_speed: float = 4.0
 @export var preferred_range: float = 14.0
 @export var detection_range: float = 35.0
@@ -47,6 +48,11 @@ var _patrol_time: float = 0.0
 var _strafe_dir: float = 1.0
 var _strafe_switch_timer: float = 2.5
 var _telegraph_timer: float = 0.0
+var _telegraph_duration: float = 0.25
+var _burst_shots_left: int = 0
+var _burst_timer: float = 0.0
+var _cover_seek_timer: float = 0.0
+var _cover_target: Vector3 = Vector3.ZERO
 var _muzzle_light: OmniLight3D = null
 var _health_bar_3d: EnemyHealthBar3D = null
 var _taunt_label: Label3D = null
@@ -207,7 +213,7 @@ func _physics_process(delta: float) -> void:
 	if _target == null or not is_instance_valid(_target) or (faction == "ALLY" and _target.get("faction") != "HOSTILE"):
 		_target = _acquire_target()
 
-	if _target != null:
+	if _target != null and is_inside_tree() and _target.is_inside_tree():
 		var to_target := _target.global_position - global_position
 		var flat_dist := Vector2(to_target.x, to_target.z).length()
 		if flat_dist <= detection_range or _aggro_forced:
@@ -217,35 +223,99 @@ func _physics_process(delta: float) -> void:
 
 			_strafe_switch_timer -= delta
 			if _strafe_switch_timer <= 0.0:
-				_strafe_switch_timer = randf_range(1.8, 3.6)
+				_strafe_switch_timer = randf_range(1.6, 3.2)
 				_strafe_dir = -_strafe_dir
 
+			var tactic := _resolve_tactic()
+			var shields_broken := health != null and max_shield > 0.0 and health.current_shield <= 0.0
 			var desired_vel := Vector3.ZERO
 			var right_dir := Vector3(-flat_dir.z, 0.0, flat_dir.x) * _strafe_dir
-			if flat_dist > 18.0:
-				desired_vel = flat_dir * move_speed + right_dir * (move_speed * 0.25)
-			elif flat_dist < 10.0:
-				desired_vel = -flat_dir * (move_speed * 0.55) + right_dir * (move_speed * 0.65)
-			else:
-				desired_vel = right_dir * (move_speed * 0.7)
+			match tactic:
+				"omnisynergy":
+					# Heavy/shielded: advances steadily behind shields with burst suppression.
+					var omni_speed := move_speed * 0.78
+					if flat_dist > 14.0:
+						desired_vel = flat_dir * omni_speed + right_dir * (omni_speed * 0.12)
+					elif flat_dist < 8.5:
+						desired_vel = -flat_dir * (omni_speed * 0.35) + right_dir * (omni_speed * 0.25)
+					else:
+						desired_vel = right_dir * (omni_speed * 0.28)
+				"vektorcore":
+					# Recon/agile: fast lateral strafe, flanks, and seeks cover when shields break.
+					var vek_speed := move_speed * 1.25
+					if shields_broken:
+						_cover_seek_timer -= delta
+						if _cover_seek_timer <= 0.0:
+							_cover_seek_timer = 1.6
+							_cover_target = _find_flank_cover_point(flat_dir, right_dir)
+						var to_cov := _cover_target - global_position
+						to_cov.y = 0.0
+						desired_vel = to_cov.normalized() * vek_speed if to_cov.length() > 1.2 else right_dir * vek_speed
+					else:
+						desired_vel = right_dir * (vek_speed * 0.92)
+						if flat_dist > 18.0:
+							desired_vel += flat_dir * (vek_speed * 0.65)
+						elif flat_dist < 9.0:
+							desired_vel -= flat_dir * (vek_speed * 0.55)
+				"nullforge":
+					# Sniper/ordnance: holds mid-to-long range and charges rail/mortar telegraphs.
+					var nf_speed := move_speed * 0.70
+					if flat_dist > 30.0:
+						desired_vel = flat_dir * nf_speed
+					elif flat_dist < 18.0:
+						desired_vel = -flat_dir * nf_speed + right_dir * (nf_speed * 0.35)
+					else:
+						desired_vel = right_dir * (nf_speed * 0.30)
+				_:
+					if flat_dist > 18.0:
+						desired_vel = flat_dir * move_speed + right_dir * (move_speed * 0.25)
+					elif flat_dist < 10.0:
+						desired_vel = -flat_dir * (move_speed * 0.55) + right_dir * (move_speed * 0.65)
+					else:
+						desired_vel = right_dir * (move_speed * 0.7)
 
 			velocity.x = move_toward(velocity.x, desired_vel.x, move_speed * 4.0 * delta)
 			velocity.z = move_toward(velocity.z, desired_vel.z, move_speed * 4.0 * delta)
 
-			# Telegraph & fire visible plasma projectile
+			# Burst suppression follow-up shots (OmniSynergy)
+			if _burst_shots_left > 0:
+				_burst_timer -= delta
+				if _burst_timer <= 0.0:
+					_burst_timer = 0.14
+					_burst_shots_left -= 1
+					_fire_at_target(0.65)
+
+			# Telegraph & fire visible plasma/rail/mortar shot
 			if _telegraph_timer > 0.0:
 				_telegraph_timer -= delta
 				if _muzzle_light != null:
-					_muzzle_light.light_energy = 4.0 * (1.0 - maxf(0.0, _telegraph_timer) / 0.25)
+					_muzzle_light.light_energy = 4.5 * (1.0 - maxf(0.0, _telegraph_timer) / maxf(_telegraph_duration, 0.05))
 				if _telegraph_timer <= 0.0:
 					if _muzzle_light != null:
 						_muzzle_light.light_energy = 0.0
-					_fire_at_target()
+					if tactic == "nullforge":
+						_fire_nullforge_shot()
+					else:
+						_fire_at_target()
+						if tactic == "omnisynergy":
+							_burst_shots_left = 2
+							_burst_timer = 0.14
 			else:
 				_attack_timer -= delta
-				if _attack_timer <= 0.0 and flat_dist <= detection_range * 1.05:
+				if _attack_timer <= 0.0 and flat_dist <= detection_range * 1.1:
 					_attack_timer = attack_interval
-					_telegraph_timer = 0.25
+					if tactic == "nullforge":
+						_telegraph_duration = 0.9
+						_telegraph_timer = 0.9
+						var origin := global_position + Vector3(0.0, body_height * 0.65, 0.0)
+						var dest := _target.global_position + Vector3(0.0, 1.0, 0.0)
+						_spawn_laser_telegraph(origin, dest, Color(1.0, 0.24, 0.14), 0.9)
+						if randf() < 0.45:
+							var ground_dest := Vector3(_target.global_position.x, _target.global_position.y - 0.85, _target.global_position.z)
+							_spawn_ground_warning_ring(ground_dest, 3.8, Color(1.0, 0.56, 0.12), 1.1)
+					else:
+						_telegraph_duration = 0.25
+						_telegraph_timer = 0.25
 		else:
 			_tick_patrol(delta, is_drone)
 	else:
@@ -379,12 +449,104 @@ func receive_hit(amount: float, element: int, is_crit: bool, hit_pos: Vector3) -
 	return _dead
 
 
-func _fire_at_target() -> void:
-	if _target == null or not is_instance_valid(_target):
+func _resolve_tactic() -> String:
+	if not megacorp_tactic.is_empty():
+		return megacorp_tactic.to_lower()
+	var corp_v: Variant = get("megacorp")
+	var key := (str(corp_v) if corp_v != null else "") + " " + enemy_id
+	key = key.to_lower()
+	if "null" in key or "sniper" in key or "warden" in key or "foundry" in key:
+		return "nullforge"
+	if "vektor" in key or "recon" in key or "skimmer" in key or "mirage" in key or "siren" in key:
+		return "vektorcore"
+	if "omni" in key or "enforcer" in key or "heavy" in key or "sovereign" in key:
+		return "omnisynergy"
+	return "default"
+
+
+func _find_flank_cover_point(flat_dir: Vector3, right_dir: Vector3) -> Vector3:
+	if not is_inside_tree():
+		return global_position
+	var best := global_position - flat_dir * 6.0 + right_dir * 7.0
+	var best_dist := INF
+	for grp in ["cover", "interactables", "explosive_barrels"]:
+		for n in get_tree().get_nodes_in_group(grp):
+			if not (n is Node3D) or not is_instance_valid(n) or not (n as Node3D).is_inside_tree():
+				continue
+			var p := (n as Node3D).global_position
+			var d := global_position.distance_to(p)
+			if d > 3.0 and d < 18.0 and d < best_dist:
+				best_dist = d
+				best = p + (p - (_target.global_position if _target != null else global_position)).normalized() * 1.8
+	return best
+
+
+func _spawn_laser_telegraph(origin: Vector3, dest: Vector3, color: Color = Color(1.0, 0.24, 0.14), duration: float = 0.9) -> void:
+	if not is_inside_tree() or get_tree().current_scene == null:
+		return
+	var host := get_tree().current_scene
+	var diff := dest - origin
+	var length := maxf(diff.length(), 0.2)
+	var beam := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.025
+	cyl.bottom_radius = 0.025
+	cyl.height = length
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(color.r, color.g, color.b, 0.85)
+	mat.emission_enabled = true
+	mat.emission = color
+	mat.emission_energy_multiplier = 4.0
+	cyl.material = mat
+	beam.mesh = cyl
+	host.add_child(beam)
+	beam.global_position = (origin + dest) * 0.5
+	beam.look_at(dest, Vector3.UP)
+	beam.rotate_object_local(Vector3.RIGHT, PI * 0.5)
+	var tw := beam.create_tween()
+	tw.tween_property(mat, "albedo_color:a", 0.2, duration * 0.5)
+	tw.tween_property(mat, "albedo_color:a", 1.0, duration * 0.5)
+	tw.tween_callback(beam.queue_free)
+
+
+func _spawn_ground_warning_ring(ground_pos: Vector3, radius: float = 3.8, color: Color = Color(1.0, 0.56, 0.12), duration: float = 1.1) -> void:
+	if not is_inside_tree() or get_tree().current_scene == null:
+		return
+	var host := get_tree().current_scene
+	var ring := MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.78
+	torus.outer_radius = 1.0
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(color.r, color.g, color.b, 0.85)
+	mat.emission_enabled = true
+	mat.emission = color
+	mat.emission_energy_multiplier = 3.5
+	torus.material = mat
+	ring.mesh = torus
+	host.add_child(ring)
+	ring.global_position = Vector3(ground_pos.x, ground_pos.y + 0.08, ground_pos.z)
+	ring.scale = Vector3(0.25, 0.25, 0.25)
+	var tw := ring.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(ring, "scale", Vector3(radius, 1.0, radius), duration).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(mat, "albedo_color:a", 0.15, duration)
+	tw.chain().tween_callback(ring.queue_free)
+
+
+func _fire_nullforge_shot() -> void:
+	_fire_at_target(1.65)
+
+
+func _fire_at_target(damage_mult: float = 1.0) -> void:
+	if _target == null or not is_instance_valid(_target) or not is_inside_tree() or not _target.is_inside_tree():
 		return
 	var origin := global_position + Vector3(0.0, body_height * 0.65, 0.0)
 	var dest := _target.global_position + Vector3(0.0, 1.0, 0.0)
-	var dir := (dest - origin).normalized()
 	var dist := origin.distance_to(dest)
 
 	# Visible glowing plasma bolt
@@ -408,7 +570,7 @@ func _fire_at_target() -> void:
 		var tw := parent.create_tween()
 		tw.tween_property(bolt, "global_position", dest, flight_time)
 		var target_ref := _target
-		var dmg := attack_damage
+		var dmg := attack_damage * damage_mult
 		tw.tween_callback(func() -> void:
 			if is_instance_valid(bolt):
 				bolt.queue_free()
@@ -417,7 +579,7 @@ func _fire_at_target() -> void:
 					target_ref.receive_damage(dmg, WeaponData.Element.KINETIC)
 		)
 	elif _target.has_method("receive_damage"):
-		_target.receive_damage(attack_damage, WeaponData.Element.KINETIC)
+		_target.receive_damage(attack_damage * damage_mult, WeaponData.Element.KINETIC)
 
 
 func is_aggroed() -> bool:

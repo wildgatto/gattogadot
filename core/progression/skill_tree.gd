@@ -15,21 +15,24 @@ var skill_points: int = 1
 var unlocked: Dictionary = {}
 
 const SKILLS: Dictionary = {
-	# Subversion (hacking/shield/DoT)
-	"sub_shield_1": {"branch": "Subversion", "name": "Firewall Plating I", "desc": "+20% Max Shield", "stat": "shield_mult", "value": 0.20},
-	"sub_dot_1": {"branch": "Subversion", "name": "Corrosive Payload", "desc": "+25% DoT Damage", "stat": "dot_mult", "value": 0.25},
-	"sub_hack_1": {"branch": "Subversion", "name": "Fast Override", "desc": "+15% Hack Speed", "stat": "hack_mult", "value": 0.15},
-	"sub_shield_2": {"branch": "Subversion", "name": "Capacitor Surge", "desc": "+30% Max Shield", "stat": "shield_mult", "value": 0.30},
-	# Overclock (dash, grapple, repkit, ordnance)
-	"ov_dash_1": {"branch": "Overclock", "name": "Servo Boost", "desc": "-20% Dash Cooldown", "stat": "dash_cd_mult", "value": -0.20},
-	"ov_grapple_1": {"branch": "Overclock", "name": "Winch Overdrive", "desc": "+20% Grapple Speed", "stat": "grapple_speed_mult", "value": 0.20},
-	"ov_repkit_1": {"branch": "Overclock", "name": "Nanite Dose", "desc": "+25% Repkit Heal", "stat": "repkit_mult", "value": 0.25},
-	"ov_ord_1": {"branch": "Overclock", "name": "Thermal Vent", "desc": "-20% Ordnance Cooldown", "stat": "ordnance_cd_mult", "value": -0.20},
-	# Ballistics (weapon damage, crit, reload, mag)
-	"bal_dmg_1": {"branch": "Ballistics", "name": "Hot-Load Rounds", "desc": "+15% Weapon Damage", "stat": "damage_mult", "value": 0.15},
-	"bal_crit_1": {"branch": "Ballistics", "name": "Target Lock", "desc": "+10% Crit Chance", "stat": "crit_chance_add", "value": 0.10},
-	"bal_reload_1": {"branch": "Ballistics", "name": "Quick Mag", "desc": "-20% Reload Time", "stat": "reload_mult", "value": -0.20},
-	"bal_mag_1": {"branch": "Ballistics", "name": "Extended Drum", "desc": "+25% Magazine Size", "stat": "mag_mult", "value": 0.25},
+	# Combat (Overclock): weapon damage %, crit multiplier, reload speed, elemental proc chance
+	"combat_dmg_1": {"branch": "Combat (Overclock)", "name": "Overclocked Chamber", "desc": "+15% Weapon Damage", "stat": "damage_mult", "value": 0.15},
+	"combat_crit_1": {"branch": "Combat (Overclock)", "name": "Neural Target Lock", "desc": "+0.35x Crit Multiplier", "stat": "crit_mult_add", "value": 0.35},
+	"combat_reload_1": {"branch": "Combat (Overclock)", "name": "Mag-Rail Eject", "desc": "-20% Reload Time", "stat": "reload_mult", "value": -0.20},
+	"combat_proc_1": {"branch": "Combat (Overclock)", "name": "Elemental Surge", "desc": "+18% Elemental Proc Chance", "stat": "elem_proc_add", "value": 0.18},
+	"combat_dmg_2": {"branch": "Combat (Overclock)", "name": "APEX Barrel", "desc": "+20% Weapon Damage", "stat": "damage_mult", "value": 0.20},
+	# Tech (Subversion): [Q] Hijack duration/cooldown, [F] EMP blast radius + chain-lightning arcs, [C] Ping weakpoint crit bonus
+	"tech_hijack_1": {"branch": "Tech (Subversion)", "name": "Deep Override", "desc": "+30% [Q] Hijack Duration", "stat": "hijack_dur_mult", "value": 0.30},
+	"tech_hijack_cd": {"branch": "Tech (Subversion)", "name": "Daemon Cache", "desc": "-25% [Q] Hijack Cooldown", "stat": "hijack_cd_mult", "value": -0.25},
+	"tech_emp_rad": {"branch": "Tech (Subversion)", "name": "Wideband EMP", "desc": "+35% [F] EMP Blast Radius", "stat": "emp_radius_mult", "value": 0.35},
+	"tech_emp_chain": {"branch": "Tech (Subversion)", "name": "Arc Relay", "desc": "+2 [F] Chain-Lightning Arcs", "stat": "emp_chain_arcs", "value": 2.0},
+	"tech_ping_crit": {"branch": "Tech (Subversion)", "name": "Weakpoint Mesh", "desc": "+25% [C] Ping Weakpoint Crit", "stat": "ping_crit_bonus", "value": 0.25},
+	# Chassis (Mobility): max shield & faster recharge delay, sprint/slide speed, mantle speed, Hover Bike boost capacity
+	"chassis_shield_1": {"branch": "Chassis (Mobility)", "name": "Aegis Capacitor", "desc": "+25% Max Shield", "stat": "shield_mult", "value": 0.25},
+	"chassis_recharge": {"branch": "Chassis (Mobility)", "name": "Rapid Cycle", "desc": "-25% Shield Recharge Delay", "stat": "shield_delay_mult", "value": -0.25},
+	"chassis_speed": {"branch": "Chassis (Mobility)", "name": "Kinetic Striders", "desc": "+16% Sprint & Slide Speed", "stat": "move_speed_mult", "value": 0.16},
+	"chassis_mantle": {"branch": "Chassis (Mobility)", "name": "Hydraulic Grips", "desc": "+30% Mantle Speed", "stat": "mantle_speed_mult", "value": 0.30},
+	"chassis_bike": {"branch": "Chassis (Mobility)", "name": "Nitro Core", "desc": "+35% Hover Bike Boost Cap", "stat": "bike_boost_mult", "value": 0.35},
 }
 
 
@@ -68,19 +71,40 @@ func unlock_skill(skill_id: String) -> bool:
 	return true
 
 
+var liberated_states_awarded: Array[String] = []
+
+
+func award_state_liberation_point(hub_id: String = "") -> void:
+	if not hub_id.is_empty():
+		if liberated_states_awarded.has(hub_id):
+			return
+		liberated_states_awarded.append(hub_id)
+	skill_points += 1
+	if SignalBus != null and SignalBus.has_signal("ai_log_message"):
+		SignalBus.ai_log_message.emit("[STATE LIBERATED] +1 Bonus Skill Point (press K).")
+	progression_changed.emit(level, xp, xp_to_next, skill_points)
+
+
 func get_bonuses() -> Dictionary:
 	var bonuses: Dictionary = {
-		"shield_mult": 1.0,
-		"dot_mult": 1.0,
-		"hack_mult": 1.0,
-		"dash_cd_mult": 1.0,
-		"grapple_speed_mult": 1.0,
-		"repkit_mult": 1.0,
-		"ordnance_cd_mult": 1.0,
 		"damage_mult": 1.0,
+		"crit_mult_add": 0.0,
 		"crit_chance_add": 0.0,
 		"reload_mult": 1.0,
+		"elem_proc_add": 0.0,
 		"mag_mult": 1.0,
+		"hijack_dur_mult": 1.0,
+		"hijack_cd_mult": 1.0,
+		"emp_radius_mult": 1.0,
+		"emp_chain_arcs": 0.0,
+		"ping_crit_bonus": 0.0,
+		"shield_mult": 1.0,
+		"shield_delay_mult": 1.0,
+		"move_speed_mult": 1.0,
+		"mantle_speed_mult": 1.0,
+		"bike_boost_mult": 1.0,
+		"dash_cd_mult": 1.0,
+		"ordnance_cd_mult": 1.0,
 	}
 	for id in unlocked.keys():
 		if not unlocked[id] or not SKILLS.has(id):
@@ -91,8 +115,10 @@ func get_bonuses() -> Dictionary:
 		if stat in bonuses:
 			bonuses[stat] = float(bonuses[stat]) + val
 	bonuses["dash_cd_mult"] = maxf(0.4, float(bonuses["dash_cd_mult"]))
+	bonuses["hijack_cd_mult"] = maxf(0.4, float(bonuses["hijack_cd_mult"]))
 	bonuses["ordnance_cd_mult"] = maxf(0.4, float(bonuses["ordnance_cd_mult"]))
 	bonuses["reload_mult"] = maxf(0.4, float(bonuses["reload_mult"]))
+	bonuses["shield_delay_mult"] = maxf(0.35, float(bonuses["shield_delay_mult"]))
 	return bonuses
 
 

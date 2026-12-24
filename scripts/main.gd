@@ -12,6 +12,7 @@ const WeaponWorkbenchScript = preload("res://core/combat/weapon_workbench.gd")
 const DialogueUIScene: PackedScene = preload("res://core/ui/dialogue_ui.tscn")
 const PauseMenuScript = preload("res://core/ui/pause_menu.gd")
 const TutorialHUDScript = preload("res://core/ui/tutorial_hud.gd")
+const CommsBannerScript = preload("res://core/ui/comms_banner.gd")
 const MissionManagerScript = preload("res://core/missions/mission_manager.gd")
 const GovernorNPCScene: PackedScene = preload("res://core/npcs/governor_npc.tscn")
 const StateMapBuilderScript = preload("res://core/world/state_map_builder.gd")
@@ -47,6 +48,7 @@ var mission_manager: MissionManager = null
 var dialogue_ui: DialogueUI = null
 var pause_menu: CanvasLayer = null
 var tutorial_hud: CanvasLayer = null
+var comms_banner: CanvasLayer = null
 var _tutorial_aggro_pause_node: Node = null
 var _active_governor: GovernorNPC = null
 var _active_zones: Dictionary = {}
@@ -137,6 +139,10 @@ func _ready() -> void:
 	tutorial_hud.connect("skip_to_state_selector_requested", _open_starting_state_selector)
 	tutorial_hud.connect("tutorial_step_completed", _on_tutorial_step_completed)
 	tutorial_hud.connect("tutorial_completed", _open_starting_state_selector)
+
+	comms_banner = CommsBannerScript.new()
+	comms_banner.name = "CommsBanner"
+	add_child(comms_banner)
 
 	AssetResolver.print_model_diagnostics()
 	_upgrade_megastructure_spire()
@@ -383,6 +389,8 @@ func _on_fast_travel_requested(hub_id: String) -> void:
 	_close_overlay_set()
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	_update_minimap_and_ticker()
+	if comms_banner != null and comms_banner.has_method("play_corp_pa"):
+		comms_banner.call("play_corp_pa", str(hub.get("megacorp", "OmniSynergy")), hub_id)
 	SignalBus.sector_loaded.emit(str(hub.get("name", hub_id)), hub_id, 7001, biome_id)
 	SignalBus.ai_log_message.emit("[OVERRIDE] Fast traveled to %s (%s)." % [str(hub.get("name", hub_id)), USWorldMap.get_biome_label(biome_id)])
 

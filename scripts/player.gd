@@ -261,8 +261,20 @@ func _fire_hitscan(weapon: ProceduralWeaponData) -> void:
 	_apply_hitscan_damage(hit.get("collider") as Node, weapon, is_crit, hit_pos)
 
 
+func _get_skill_bonus(stat_key: String, default_val: float) -> float:
+	if get_tree() == null or get_tree().current_scene == null:
+		return default_val
+	var st := get_tree().current_scene.get_node_or_null("SkillTree")
+	if st != null and st.has_method("get_bonuses"):
+		var b: Dictionary = st.call("get_bonuses")
+		return float(b.get(stat_key, default_val))
+	return default_val
+
+
 func _apply_hitscan_damage(target: Node, weapon: ProceduralWeaponData, is_crit: bool, hit_pos: Vector3) -> void:
-	var amount := weapon.damage * (CRIT_MULTIPLIER if is_crit else 1.0)
+	var dmg_mult := _get_skill_bonus("damage_mult", 1.0)
+	var crit_mult := CRIT_MULTIPLIER + _get_skill_bonus("crit_mult_add", 0.0)
+	var amount := weapon.damage * dmg_mult * (crit_mult if is_crit else 1.0)
 	var node := target
 	while node != null:
 		if node.has_method("receive_hit"):
@@ -286,7 +298,7 @@ func _start_reload() -> void:
 		return
 	if _ammo_in_mag[_active_slot] >= weapon.magazine_size:
 		return
-	_reload_timer = maxf(weapon.reload_time, 0.1)
+	_reload_timer = maxf(weapon.reload_time * _get_skill_bonus("reload_mult", 1.0), 0.1)
 	if _weapon_vm:
 		_weapon_vm.set_reloading(true)
 	SignalBus.ai_log_message.emit("[OVERRIDE] Reloading %s ..." % weapon.display_name)
@@ -562,7 +574,8 @@ func _physics_process(delta: float) -> void:
 		velocity.x = target_vx
 		velocity.z = target_vz
 	else:
-		var current_speed := sprint_speed if Input.is_action_pressed("sprint") else walk_speed
+		var move_mult := _get_skill_bonus("move_speed_mult", 1.0)
+		var current_speed := (sprint_speed if Input.is_action_pressed("sprint") else walk_speed) * move_mult
 		if direction:
 			velocity.x = direction.x * current_speed
 			velocity.z = direction.z * current_speed
@@ -774,7 +787,7 @@ func _try_start_ledge_mantle() -> bool:
 
 
 func _process_mantle(delta: float) -> void:
-	_mantle_timer += delta
+	_mantle_timer += delta * _get_skill_bonus("mantle_speed_mult", 1.0)
 	var t := clampf(_mantle_timer / MANTLE_DURATION, 0.0, 1.0)
 	var ty := 1.0 - pow(1.0 - t, 2.4)
 	var th := smoothstep(0.14, 1.0, t)

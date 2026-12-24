@@ -157,6 +157,10 @@ func _ready() -> void:
 		add_to_group("bosses")
 	_build_extraction_beam()
 	_update_status_label()
+	if is_inside_tree():
+		var comms := get_tree().get_first_node_in_group("comms_banner")
+		if comms != null and comms.has_method("play_harvester_vo"):
+			comms.call("play_harvester_vo", tier, display_name)
 	if is_boss:
 		_notify_boss_hud()
 

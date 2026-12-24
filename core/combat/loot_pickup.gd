@@ -14,6 +14,7 @@ var _time: float = 0.0
 var _beam_base_emission: float = 3.6
 var _beam_highlight_emission: float = 5.2
 var _current_rarity_color: Color = Color.WHITE
+var _pickup_card: Label3D = null
 
 
 func _ready() -> void:
@@ -21,6 +22,7 @@ func _ready() -> void:
 	if weapon == null:
 		weapon = ProceduralWeaponGenerator.generate()
 	_apply_rarity_visuals()
+	_build_pickup_card()
 
 
 func _process(delta: float) -> void:
@@ -31,10 +33,54 @@ func _process(delta: float) -> void:
 	if _ground_ring:
 		var pulse := 1.0 + sin(_time * 3.8) * 0.14
 		_ground_ring.scale = Vector3(pulse, 1.0, pulse)
+	_update_pickup_card()
 
 
 static func get_rarity_beam_color(rarity: int) -> Color:
-	return WeaponData.get_rarity_color(rarity)
+	match rarity:
+		0: return Color(0.86, 0.88, 0.92) # Common (white/gray)
+		1: return Color(0.18, 0.92, 0.44) # Uncommon (emerald green)
+		2: return Color(0.16, 0.62, 1.0)  # Rare (electric blue)
+		3: return Color(0.72, 0.28, 1.0)  # Epic (violet)
+		4: return Color(1.0, 0.68, 0.10)  # Legendary (orange/gold)
+		_: return Color(0.86, 0.88, 0.92)
+
+
+func _build_pickup_card() -> void:
+	_pickup_card = Label3D.new()
+	_pickup_card.name = "FloatingPickupCard"
+	_pickup_card.position = Vector3(0.0, 1.45, 0.0)
+	_pickup_card.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_pickup_card.font_size = 24
+	_pickup_card.pixel_size = 0.0065
+	_pickup_card.outline_size = 6
+	_pickup_card.visible = false
+	add_child(_pickup_card)
+
+
+func _update_pickup_card() -> void:
+	if _pickup_card == null or weapon == null or not is_inside_tree():
+		return
+	var player := get_tree().get_first_node_in_group("player") as Node3D
+	if player == null or not is_instance_valid(player) or not player.is_inside_tree():
+		_pickup_card.visible = false
+		return
+	var dist := global_position.distance_to(player.global_position)
+	if dist > 7.5:
+		_pickup_card.visible = false
+		return
+	_pickup_card.visible = true
+	var elem_name := "KINETIC"
+	if weapon.element >= 0 and weapon.element < ProceduralWeaponData.ELEMENT_NAMES.size():
+		elem_name = ProceduralWeaponData.ELEMENT_NAMES[weapon.element]
+	_pickup_card.modulate = _current_rarity_color.lerp(Color.WHITE, 0.25)
+	_pickup_card.text = "%s\n[%s] %s | DPS %.1f%s\n[E] Pick Up" % [
+		weapon.display_name,
+		ProceduralWeaponData.rarity_name(weapon.rarity).to_upper(),
+		elem_name,
+		_dps(weapon),
+		_compare_text(),
+	]
 
 
 func get_interaction_prompt() -> String:
