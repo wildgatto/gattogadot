@@ -43,6 +43,9 @@ func _run_all() -> void:
 	_test_phase4c_mirror_boss()
 	_test_phase4d_relay_chain()
 	_test_phase4e_singularity_audit()
+	_test_phase5a_visuals()
+	_test_phase5b_hud_and_feedback()
+	_test_phase5c_workbench_escalation_schema()
 
 
 func _collect_json_files(dir_path: String, out: Array[String]) -> void:
@@ -497,3 +500,195 @@ func _test_phase4e_singularity_audit() -> void:
 	root.remove_child(cr)
 	cr.free()
 	print("[OK] Phase 4E: alignment persistence, 3 endings, and singularity_audit verified")
+
+
+func _test_phase5a_visuals() -> void:
+	var smf: GDScript = load("res://core/visuals/stylized_mesh_factory.gd")
+	_assert(smf != null, "stylized_mesh_factory.gd failed to load")
+
+	# Shader compilation/loading
+	var ink_shader: Shader = load("res://core/visuals/ink_outline.gdshader")
+	var cel_shader: Shader = load("res://core/visuals/cel_material.gdshader")
+	_assert(ink_shader != null, "ink_outline.gdshader failed to load")
+	_assert(cel_shader != null, "cel_material.gdshader failed to load")
+
+	# StylizedMeshFactory archetypes
+	var archetypes: Array[String] = [
+		"weapon_viewmodel", "corp_drone", "corp_enforcer",
+		"mirror_boss", "hover_bike", "convoy_hauler",
+	]
+	for arch in archetypes:
+		var node: Node3D = smf.call("build", arch)
+		_assert(node != null and node.get_child_count() >= 3, "StylizedMeshFactory.%s should produce multi-part node" % arch)
+		node.free()
+
+	# Subverted vs hostile drone visor color differs
+	var hostile_drone: Node3D = smf.call("build_corp_drone", false)
+	var ally_drone: Node3D = smf.call("build_corp_drone", true)
+	var h_visor := hostile_drone.get_node_or_null("Visor") as MeshInstance3D
+	var a_visor := ally_drone.get_node_or_null("Visor") as MeshInstance3D
+	_assert(h_visor != null and a_visor != null, "corp_drone should have Visor node")
+	if h_visor and a_visor:
+		var h_col: Color = (h_visor.material_override as ShaderMaterial).get_shader_parameter("emission_color")
+		var a_col: Color = (a_visor.material_override as ShaderMaterial).get_shader_parameter("emission_color")
+		_assert(h_col != a_col, "subverted and hostile corp_drone visors should have distinct colors")
+	hostile_drone.free()
+	ally_drone.free()
+
+	# Outline toggle state
+	var quad: MeshInstance3D = smf.call("create_outline_quad", true)
+	_assert(bool(smf.call("is_outline_enabled")) and quad.visible, "Outline quad should start enabled/visible")
+	smf.call("apply_outline_toggle", quad, false)
+	_assert(not bool(smf.call("is_outline_enabled")) and not quad.visible, "Outline quad should disable cleanly")
+	smf.call("apply_outline_toggle", quad, true)
+	_assert(bool(smf.call("is_outline_enabled")) and quad.visible, "Outline quad should re-enable cleanly")
+	quad.free()
+
+	# Loot pickup beam color mapping & scene nodes
+	var seen_colors: Array[Color] = []
+	for r in range(5):
+		var c := CoreLootPickup.get_rarity_beam_color(r)
+		_assert(not seen_colors.has(c), "Rarity %d should have distinct beam color" % r)
+		seen_colors.append(c)
+
+	var loot_scene: PackedScene = load("res://core/combat/loot_pickup.tscn")
+	_assert(loot_scene != null, "loot_pickup.tscn failed to load")
+	if loot_scene:
+		var inst := loot_scene.instantiate()
+		_assert(inst.get_node_or_null("RarityBeam") != null, "loot_pickup.tscn missing RarityBeam")
+		_assert(inst.get_node_or_null("GroundRing") != null, "loot_pickup.tscn missing GroundRing")
+		inst.free()
+
+	print("[OK] Phase 5A: shaders, StylizedMeshFactory, outline toggle, and loot beams verified")
+
+
+func _test_phase5b_hud_and_feedback() -> void:
+	# DamageNumber3D color/label resolution
+	var dmg_script: GDScript = load("res://core/ui/damage_number.gd")
+	_assert(dmg_script != null, "damage_number.gd failed to load")
+	_assert(dmg_script.call("get_element_color", "SHOCK") != dmg_script.call("get_element_color", "INCENDIARY"), "SHOCK and INCENDIARY colors should differ")
+	_assert(str(dmg_script.call("format_callout", 120.0, true, false, "")).contains("CRIT"), "Crit callout should include CRIT")
+	_assert(str(dmg_script.call("format_callout", 95.0, false, true, "")).contains("SHIELD CRITICAL"), "Shield crit callout should include SHIELD CRITICAL")
+	_assert(str(dmg_script.call("format_callout", 0.0, false, false, "IMMUNE")) == "IMMUNE", "Immune callout should return IMMUNE")
+	_assert(str(dmg_script.call("format_callout", 15.0, false, false, "RESIST")).contains("RESIST"), "Resist callout should include RESIST")
+
+	# TacticalMinimap blip classification
+	var map_script: GDScript = load("res://core/ui/tactical_minimap.gd")
+	var enemy_node := Node3D.new()
+	enemy_node.add_to_group("enemies")
+	var ally_node := Node3D.new()
+	ally_node.add_to_group("subverted_allies")
+	var convoy_node := Node3D.new()
+	convoy_node.add_to_group("convoy_haulers")
+	var obj_node := Node3D.new()
+	obj_node.add_to_group("uplink_zones")
+	_assert(str(map_script.call("classify_node", enemy_node)) == "hostile", "Enemy node should classify as hostile")
+	_assert(str(map_script.call("classify_node", ally_node)) == "ally", "Subverted ally node should classify as ally")
+	_assert(str(map_script.call("classify_node", convoy_node)) == "convoy", "Convoy node should classify as convoy")
+	_assert(str(map_script.call("classify_node", obj_node)) == "objective", "UplinkZone node should classify as objective")
+	enemy_node.free()
+	ally_node.free()
+	convoy_node.free()
+	obj_node.free()
+
+	# CombatHUD 4-slot sync & vitals
+	var hud_scene: PackedScene = load("res://core/ui/combat_hud.tscn")
+	_assert(hud_scene != null, "combat_hud.tscn failed to load")
+	if hud_scene:
+		var hud: Node = hud_scene.instantiate()
+		root.add_child(hud)
+		hud.call("sync_loadout", [
+			{"name": "Arc Rifle", "element": "SHOCK", "ammo": 24, "reserve": 120},
+			{"name": "Pyro SMG", "element": "INCENDIARY", "ammo": 30, "reserve": 180},
+			{"name": "Acid Shotgun", "element": "CORROSIVE", "ammo": 8, "reserve": 40},
+			{"name": "Cryo Lance", "element": "CRYO", "ammo": 10, "reserve": 50},
+		], 1)
+		_assert(int(hud.get("active_slot")) == 1, "HUD active_slot should sync to 1")
+		var ammo_lbl := hud.get_node_or_null("%AmmoLabel") as Label
+		_assert(ammo_lbl != null and ammo_lbl.text == "30 / 180", "HUD AmmoLabel should show active slot ammo/reserve")
+		hud.call("update_vitals", 75.0, 100.0, 50.0, 100.0)
+		hud.call("update_vitals", 75.0, 100.0, 0.0, 100.0)
+		_assert(float(hud.get("_shield_break_flash")) > 0.5, "HUD should trigger shield-break flash when shield drops to 0")
+		hud.call("update_mission_tracker", "Sabotage Relays", "2 / 3", 64.5)
+		var stock_lbl := hud.get_node_or_null("%StockLabel") as Label
+		_assert(stock_lbl != null and stock_lbl.visible and stock_lbl.text.contains("64.50"), "HUD StockLabel should display OMNI stock price")
+		root.remove_child(hud)
+		hud.free()
+
+	# WeaponViewmodel recoil & elemental tint
+	var vm_script: GDScript = load("res://core/combat/weapon_viewmodel.gd")
+	var vm: Node3D = vm_script.new()
+	vm.call("fire")
+	_assert(float(vm.get("_recoil")) > 0.0, "WeaponViewmodel.fire() should apply recoil kickback")
+	var w := ProceduralWeaponGenerator.generate()
+	w.element = DamageTypes.Element.SHOCK
+	vm.call("set_weapon", w)
+	var ec: Color = vm.get("element_color")
+	_assert(ec.b > ec.r, "WeaponViewmodel SHOCK tint should be cyan/blue dominant")
+	vm.free()
+
+	print("[OK] Phase 5B: damage numbers, minimap blips, CombatHUD, and weapon viewmodel verified")
+
+
+func _test_phase5c_workbench_escalation_schema() -> void:
+	# WeaponWorkbench salvage, swap & stat recalculation
+	var wb_script: GDScript = load("res://core/combat/weapon_workbench.gd")
+	var wb: Node = wb_script.new()
+	var w_donor := ProceduralWeaponGenerator.generate()
+	var w_target := ProceduralWeaponGenerator.generate()
+	var extracted: Array = wb.call("salvage_weapon", w_donor)
+	_assert(extracted.size() == 5, "Salvaging a weapon should yield 5 procedural parts")
+	_assert(int(wb.call("get_total_part_count")) == 5, "Workbench should store 5 salvaged parts")
+	var swapped: bool = bool(wb.call("swap_part", w_target, "barrel", 0))
+	_assert(swapped, "Swapping salvaged barrel onto target weapon should succeed")
+
+	# EscalationArena wave scaling, modifiers & high score
+	var esc_script: GDScript = load("res://core/modes/escalation_arena.gd")
+	var esc: Node = esc_script.new()
+	esc.call("start_run", "neon_docks")
+	_assert(int(esc.get("current_wave")) == 1, "EscalationArena should start on wave 1")
+	esc.call("mark_wave_cleared")
+	esc.call("advance_wave") # wave 2
+	esc.call("advance_wave") # wave 3 -> modifier unlocked
+	var mods: Array = esc.get("active_modifiers")
+	_assert(mods.size() >= 1, "EscalationArena should activate a corporate modifier at wave 3")
+	esc.call("mark_wave_cleared")
+	_assert(int(esc.get("best_wave")) == 3, "EscalationArena best_wave should update to 3")
+
+	# SaveManager persistence of salvaged parts & escalation best_wave
+	var sm_script: GDScript = load("res://core/autoloads/save_manager.gd")
+	var sm: Node = sm_script.new()
+	sm.set("_workbench", wb)
+	sm.set("_escalation_arena", esc)
+	var snap: Dictionary = sm.call("build_save_dict")
+	_assert(snap.has("workbench") and snap.has("escalation"), "SaveManager snapshot should include workbench and escalation")
+	esc.set("best_wave", 0)
+	sm.call("apply_save_dict", snap)
+	_assert(int(sm.get("escalation_best_wave")) == 3, "SaveManager should restore escalation_best_wave")
+	sm.free()
+	wb.free()
+	esc.free()
+
+	# campaign.schema.json validation check for M3 & M4 fields
+	var sf := FileAccess.open("res://docs/modding/schemas/campaign.schema.json", FileAccess.READ)
+	_assert(sf != null, "campaign.schema.json should be readable")
+	if sf != null:
+		var raw := sf.get_as_text()
+		for key in [
+			"hold_zone", "time_limit_sec", "choice_branch", "alignment_flag",
+			"elemental_kill", "encore_clear", "enemy_subverted",
+			"convoy_intercepted", "boss_defeated", "relay_chain",
+			"required_alignment", "alignment_variant",
+		]:
+			_assert(raw.contains(key), "campaign.schema.json missing key: %s" % key)
+
+	# Validate all built-in campaigns parse cleanly
+	var campaign_files: Array[String] = []
+	_collect_json_files("res://packs/base_campaign/campaigns", campaign_files)
+	_assert(campaign_files.size() >= 8, "Expected >= 8 built-in campaigns, got %d" % campaign_files.size())
+	for cpath in campaign_files:
+		var cf := FileAccess.open(cpath, FileAccess.READ)
+		var parsed: Variant = JSON.parse_string(cf.get_as_text()) if cf else null
+		_assert(parsed is Dictionary and (parsed as Dictionary).has("id") and (parsed as Dictionary).has("missions"), "Invalid campaign JSON: %s" % cpath)
+
+	print("[OK] Phase 5C: WeaponWorkbench, EscalationArena, SaveManager sync, and campaign schema verified")

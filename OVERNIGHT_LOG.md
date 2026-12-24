@@ -58,3 +58,24 @@
 - Created 3-mission `packs/base_campaign/campaigns/singularity_audit.json` with 3 alignment-driven endings, reinforcement factions, boss modifiers, and legendary blueprint rewards.
 - Updated `docs/modding/README.md` with new Milestone 4 objective types and `alignment_variant` documentation.
 - Added Phase 4E tests in `tests/run_all_tests.gd` (151 passed, 0 failed).
+
+## Milestone 5 — Phase 5A (Visuals)
+- Added `core/visuals/ink_outline.gdshader` (Godot 4.7 Forward Plus 3x3 Sobel depth + normal ink outline with `enabled` toggle).
+- Added `core/visuals/cel_material.gdshader` (stepped toon shading with rim light and emissive accents).
+- Added `core/visuals/stylized_mesh_factory.gd` producing multi-part silhouettes for `weapon_viewmodel`, `corp_drone` (hostile red vs subverted cyan), `corp_enforcer`, `mirror_boss` (ARCHON-9), `hover_bike`, and `convoy_hauler`, plus outline quad creation/toggle helpers.
+- Upgraded `core/combat/loot_pickup.gd` / `.tscn` with tall (8.5m) additive rarity light beams and pulsing torus ground rings.
+- Headless QA: 173 passed, 0 failed.
+
+## Milestone 5 — Phase 5B (Combat Feedback & HUD)
+- Added `core/ui/damage_number.gd` / `.tscn` with element-coded popups and `CRIT`, `SHIELD CRITICAL`, `IMMUNE`, `RESIST` callouts.
+- Added `core/ui/tactical_minimap.gd` live radar with facing cone and `ally`/`hostile`/`convoy`/`objective` blip classification.
+- Added `core/ui/combat_hud.gd` / `.tscn` with TacticalMinimap, `AI-UNIT // ROGUE` HP/Shield bars + shield-break flash, 4-slot elemental loadout strip, and mission + `OMNI` stock ticker.
+- Upgraded `core/combat/weapon_viewmodel.gd` fallback to use `StylizedMeshFactory.build_weapon_viewmodel(element_color)`.
+- Headless QA: 190 passed, 0 failed.
+
+## Milestone 5 — Phase 5C (Workbench, Escalation Mode & Schema Sync)
+- Added `core/combat/weapon_workbench.gd` and `core/ui/workbench_ui.gd` / `.tscn` (`B` hotkey) supporting weapon salvaging into 5 procedural parts (`receiver`, `barrel`, `magazine`, `scope`, `core`), part swapping, and dynamic stat/element/rarity recalculation.
+- Added `core/modes/escalation_arena.gd` endless wave-based corporate escalation mode with scaling enemy count/HP, rotating modifiers every 3 waves, loot rarity floors, and persisted `best_wave` high score.
+- Extended `core/autoloads/save_manager.gd` to persist `workbench.salvaged_parts` and `escalation.best_wave`.
+- Updated `docs/modding/schemas/campaign.schema.json` with all Milestone 3 & 4 objective types and fields.
+- Headless QA: 220 passed, 0 failed (all 8+ built-in campaigns validated).

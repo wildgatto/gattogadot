@@ -13,7 +13,11 @@ const WeaponDataScript = preload("res://core/combat/weapon_data.gd")
 var _player: Node = null
 var _skill_tree: Node = null
 var _campaign_runner: Node = null
+var _workbench: Node = null
+var _escalation_arena: Node = null
 var _bound: bool = false
+var salvaged_parts: Dictionary = {}
+var escalation_best_wave: int = 0
 
 
 func _ready() -> void:
@@ -50,7 +54,13 @@ func build_save_dict() -> Dictionary:
 		"skill_tree": {},
 		"loadout": {"active_slot": 0, "slots": []},
 		"campaign": {},
+		"workbench": {"salvaged_parts": salvaged_parts.duplicate(true)},
+		"escalation": {"best_wave": escalation_best_wave},
 	}
+	if _workbench != null and _workbench.has_method("to_save_dict"):
+		data["workbench"] = {"salvaged_parts": _workbench.call("to_save_dict")}
+	if _escalation_arena != null and _escalation_arena.has_method("to_save_dict"):
+		data["escalation"] = _escalation_arena.call("to_save_dict")
 	if _skill_tree != null:
 		data["skill_tree"] = {
 			"level": int(_skill_tree.get("level")),
@@ -107,6 +117,18 @@ func load_profile(path: String = SAVE_PATH) -> bool:
 
 
 func apply_save_dict(data: Dictionary) -> void:
+	var wb_v: Variant = data.get("workbench", {})
+	if wb_v is Dictionary:
+		var parts_v: Variant = (wb_v as Dictionary).get("salvaged_parts", {})
+		if parts_v is Dictionary:
+			salvaged_parts = (parts_v as Dictionary).duplicate(true)
+			if _workbench != null and _workbench.has_method("from_save_dict"):
+				_workbench.call("from_save_dict", salvaged_parts)
+	var esc_v: Variant = data.get("escalation", {})
+	if esc_v is Dictionary:
+		escalation_best_wave = maxi(escalation_best_wave, int((esc_v as Dictionary).get("best_wave", 0)))
+		if _escalation_arena != null and _escalation_arena.has_method("from_save_dict"):
+			_escalation_arena.call("from_save_dict", {"best_wave": escalation_best_wave})
 	var st_v: Variant = data.get("skill_tree", {})
 	if _skill_tree != null and st_v is Dictionary:
 		var st: Dictionary = st_v
