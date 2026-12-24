@@ -343,6 +343,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			if not result_msg.is_empty():
 				SignalBus.ai_log_message.emit(result_msg)
 			_refresh_prompt()
+			if get_viewport() != null:
+				get_viewport().set_input_as_handled()
 
 	if not overlay_open and (event.is_action_pressed("summon_vehicle") or key_code == KEY_V):
 		_summon_hover_bike()

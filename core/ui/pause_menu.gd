@@ -11,6 +11,7 @@ const MAIN_MENU_SCENE_PATH: String = "res://core/ui/main_menu.tscn"
 
 var _settings: CanvasLayer = null
 var _status_lbl: Label = null
+var _music_btn: Button = null
 
 
 func _ready() -> void:
@@ -31,6 +32,7 @@ func open_pause() -> void:
 	visible = true
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_refresh_music_button()
 	if _status_lbl:
 		_status_lbl.text = ""
 
@@ -87,6 +89,10 @@ func _build_ui() -> void:
 	var save_btn := _make_btn("Save Game", _on_save_game)
 	vbox.add_child(save_btn)
 
+	_music_btn = _make_btn("Mute Music", _on_toggle_music)
+	vbox.add_child(_music_btn)
+	_refresh_music_button()
+
 	var settings_btn := _make_btn("Settings", func() -> void:
 		if _settings:
 			_settings.open_panel()
@@ -109,6 +115,23 @@ func _make_btn(label: String, callback: Callable) -> Button:
 	btn.custom_minimum_size = Vector2(0, 42)
 	btn.pressed.connect(callback)
 	return btn
+
+
+func _on_toggle_music() -> void:
+	if AudioManager != null and AudioManager.has_method("toggle_music_mute"):
+		var muted := bool(AudioManager.toggle_music_mute())
+		_refresh_music_button()
+		if _status_lbl:
+			_status_lbl.text = "Music: MUTED" if muted else "Music: ON"
+
+
+func _refresh_music_button() -> void:
+	if _music_btn == null:
+		return
+	var muted := false
+	if AudioManager != null and AudioManager.has_method("is_music_muted"):
+		muted = bool(AudioManager.is_music_muted())
+	_music_btn.text = "Unmute Music (F8)" if muted else "Mute Music (F8)"
 
 
 func _on_save_game() -> void:

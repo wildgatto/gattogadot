@@ -25,6 +25,7 @@ var _rider_camera: Camera3D = null
 var _base_fov: float = 75.0
 var _boost_energy: float = 100.0
 var _jump_cooldown: float = 0.0
+var _mount_cooldown: float = 0.0
 var _shield_charge: float = 100.0
 var _turret_cooldown: float = 0.0
 var _muzzle_timer: float = 0.0
@@ -180,17 +181,25 @@ func set_highlighted(_enabled: bool) -> void:
 func interact(actor: Node) -> String:
 	if _rider == null and actor is CharacterBody3D:
 		_mount(actor as CharacterBody3D)
+		if get_viewport() != null:
+			get_viewport().set_input_as_handled()
 		return "[OVERRIDE] Hover-bike synced. Try not to void the hull warranty."
 	elif _rider != null:
+		if _mount_cooldown > 0.0:
+			return ""
 		_dismount()
+		if get_viewport() != null:
+			get_viewport().set_input_as_handled()
 		return "[OVERRIDE] Hover-bike parked."
 	return ""
 
 
 func _mount(actor: CharacterBody3D) -> void:
 	sync_upgrades_from_save()
+	_mount_cooldown = 0.35
 	_rider = actor
 	_rider.set_physics_process(false)
+	_rider.set_process_unhandled_input(false)
 	_rider.visible = false
 	_rider_camera = _rider.get_node_or_null("Head/Camera3D") as Camera3D
 	if _rider_camera:
@@ -200,11 +209,12 @@ func _mount(actor: CharacterBody3D) -> void:
 
 
 func _dismount() -> void:
-	if _rider == null:
+	if _rider == null or _mount_cooldown > 0.0:
 		return
 	_rider.global_position = global_position + transform.basis.x * 2.0 + Vector3(0.0, 0.5, 0.0)
 	_rider.visible = true
 	_rider.set_physics_process(true)
+	_rider.set_process_unhandled_input(true)
 	if bike_camera:
 		bike_camera.current = false
 		bike_camera.fov = _base_fov
@@ -219,6 +229,9 @@ func _dismount() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _rider != null and event.is_action_pressed("interact"):
+		if _mount_cooldown > 0.0:
+			get_viewport().set_input_as_handled()
+			return
 		_dismount()
 		get_viewport().set_input_as_handled()
 
@@ -257,6 +270,7 @@ func _push_vehicle_hud(show: bool) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	_mount_cooldown = maxf(0.0, _mount_cooldown - delta)
 	_jump_cooldown = maxf(0.0, _jump_cooldown - delta)
 	_turret_cooldown = maxf(0.0, _turret_cooldown - delta)
 	if _muzzle_timer > 0.0:

@@ -196,6 +196,15 @@ func _unhandled_input(event: InputEvent) -> void:
 			hud.call("toggle_controls_help")
 		if get_viewport():
 			get_viewport().set_input_as_handled()
+	elif code == KEY_F8:
+		if AudioManager != null and AudioManager.has_method("toggle_music_mute"):
+			var muted := bool(AudioManager.toggle_music_mute())
+			var msg := "Music: MUTED" if muted else "Music: ON"
+			SignalBus.ai_log_message.emit(msg)
+			if hud != null and hud.has_method("show_toast"):
+				hud.call("show_toast", msg)
+		if get_viewport():
+			get_viewport().set_input_as_handled()
 	elif code == KEY_ESCAPE:
 		if _is_world_map_open() or (workbench_ui != null and workbench_ui.visible) or (skill_tree_ui != null and skill_tree_ui.visible) or (mod_manager_ui != null and mod_manager_ui.visible):
 			_close_overlay_set()

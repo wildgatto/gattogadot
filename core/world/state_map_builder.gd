@@ -6,15 +6,21 @@ class_name StateMapBuilder
 
 const GovernorNPCScene: PackedScene = preload("res://core/npcs/governor_npc.tscn")
 const GLBModelLoader = preload("res://core/world/glb_model_loader.gd")
+const TERRAIN_SHADER: Shader = preload("res://core/visuals/terrain_stylized.gdshader")
+const TERRAIN_DIFF_TEX: Texture2D = preload("res://packs/base_campaign/assets/textures/terrain/rocky_terrain_02_diff_2k.jpg")
+const TERRAIN_NOR_TEX: Texture2D = preload("res://packs/base_campaign/assets/textures/terrain/rocky_terrain_02_nor_gl_2k.jpg")
+const TERRAIN_ROUGH_TEX: Texture2D = preload("res://packs/base_campaign/assets/textures/terrain/rocky_terrain_02_rough_2k.jpg")
 const STATE_GEOGRAPHY_PATH: String = "res://packs/base_campaign/data/state_geography.json"
 
 const TERRAIN_SIZE: float = 640.0
-const TERRAIN_GRID: int = 112
+const TERRAIN_GRID: int = 128
 const TERRAIN_GRID_LOW: int = 64
-const PLATEAU_INNER_RADIUS: float = 16.0
-const PLATEAU_OUTER_RADIUS: float = 34.0
+const PLATEAU_INNER_RADIUS: float = 14.0
+const PLATEAU_OUTER_RADIUS: float = 26.0
 const LANDMARK_PLATEAU_INNER: float = 14.0
 const LANDMARK_PLATEAU_OUTER: float = 28.0
+const DROP_PAD_TOP_Y: float = 0.45
+const DROP_PAD_BASE_Y: float = -2.0
 
 
 static func get_effective_terrain_grid() -> int:
@@ -236,69 +242,185 @@ static func _build_heightmap_terrain(root: Node3D, hub_id: String, geo: Dictiona
 	var mid_col := Color.from_string(str(geo.get("mid_color", "#6b8848")), Color(0.42, 0.53, 0.28))
 	var high_col := Color.from_string(str(geo.get("high_color", "#8a8272")), Color(0.54, 0.51, 0.45))
 	var peak_col := Color.from_string(str(geo.get("peak_color", "#eef4fa")), Color(0.93, 0.96, 0.98))
+	var rock_col := Color(0.36, 0.34, 0.32)
 
-	var heights: Array[float] = []
-	var colors: Array[Color] = []
+	var family := get_state_terrain_family(hub_id)
+	match family:
+		"florida_bay", "bayou_swamp":
+			low_col = Color(0.18, 0.32, 0.20)
+			mid_col = Color(0.26, 0.46, 0.26)
+			high_col = Color(0.34, 0.42, 0.30)
+			rock_col = Color(0.30, 0.29, 0.26)
+		"red_rock_canyon", "desert_neon":
+			low_col = Color(0.58, 0.36, 0.24)
+			mid_col = Color(0.66, 0.38, 0.24)
+			high_col = Color(0.52, 0.30, 0.20)
+			rock_col = Color(0.44, 0.24, 0.16)
+		"rockies_snow", "alaska_fjord":
+			low_col = Color(0.22, 0.34, 0.26)
+			mid_col = Color(0.34, 0.38, 0.42)
+			high_col = Color(0.56, 0.60, 0.66)
+			peak_col = Color(0.92, 0.96, 1.0)
+			rock_col = Color(0.32, 0.35, 0.40)
+		"great_lakes", "nyc_hero":
+			low_col = Color(0.28, 0.30, 0.32)
+			mid_col = Color(0.36, 0.38, 0.40)
+			high_col = Color(0.44, 0.46, 0.48)
+			rock_col = Color(0.28, 0.30, 0.34)
+
 	var stride := grid + 1
+	var heights: Array[float] = []
 	heights.resize(stride * stride)
-	colors.resize(stride * stride)
 
+	# Add shared vertices first so generate_normals() produces smooth averaged normals
 	for gz in range(stride):
 		var wz := -half + float(gz) * step
+		var vz := float(gz) / float(grid)
 		for gx in range(stride):
 			var wx := -half + float(gx) * step
+			var vx := float(gx) / float(grid)
 			var hy := sample_terrain_height(wx, wz, hub_id) - _active_anchor_y
-			var idx := gz * stride + gx
-			heights[idx] = hy
-			var t := clampf((hy + 2.0) / (max_h + 2.0), 0.0, 1.0)
-			var col: Color
-			if t < 0.33:
-				col = low_col.lerp(mid_col, t / 0.33)
-			elif t < 0.68:
-				col = mid_col.lerp(high_col, (t - 0.33) / 0.35)
-			else:
-				col = high_col.lerp(peak_col, (t - 0.68) / 0.32)
-			colors[idx] = col
+			heights[gz * stride + gx] = hy
+			st.set_uv(Vector2(vx, vz))
+			st.add_vertex(Vector3(wx, hy, wz))
 
 	for gz in range(grid):
-		var wz0 := -half + float(gz) * step
-		var wz1 := wz0 + step
 		for gx in range(grid):
-			var wx0 := -half + float(gx) * step
-			var wx1 := wx0 + step
 			var i00 := gz * stride + gx
 			var i10 := gz * stride + (gx + 1)
 			var i01 := (gz + 1) * stride + gx
 			var i11 := (gz + 1) * stride + (gx + 1)
-
-			var v00 := Vector3(wx0, heights[i00], wz0)
-			var v10 := Vector3(wx1, heights[i10], wz0)
-			var v01 := Vector3(wx0, heights[i01], wz1)
-			var v11 := Vector3(wx1, heights[i11], wz1)
-
-			st.set_color(colors[i00]); st.add_vertex(v00)
-			st.set_color(colors[i10]); st.add_vertex(v10)
-			st.set_color(colors[i01]); st.add_vertex(v01)
-
-			st.set_color(colors[i10]); st.add_vertex(v10)
-			st.set_color(colors[i11]); st.add_vertex(v11)
-			st.set_color(colors[i01]); st.add_vertex(v01)
+			st.add_index(i00)
+			st.add_index(i10)
+			st.add_index(i01)
+			st.add_index(i10)
+			st.add_index(i11)
+			st.add_index(i01)
 
 	st.generate_normals()
+	st.generate_tangents()
 	var mesh := st.commit()
 
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.roughness = 0.88
-	mat.metallic = 0.05
+	var mat := ShaderMaterial.new()
+	mat.shader = TERRAIN_SHADER
+	mat.set_shader_parameter("tex_albedo", TERRAIN_DIFF_TEX)
+	mat.set_shader_parameter("tex_normal", TERRAIN_NOR_TEX)
+	mat.set_shader_parameter("tex_rough", TERRAIN_ROUGH_TEX)
+	mat.set_shader_parameter("low_color", low_col)
+	mat.set_shader_parameter("mid_color", mid_col)
+	mat.set_shader_parameter("high_color", high_col)
+	mat.set_shader_parameter("peak_color", peak_col)
+	mat.set_shader_parameter("rock_color", rock_col)
+	mat.set_shader_parameter("max_height", max_h)
 
 	var mi := MeshInstance3D.new()
 	mi.name = "StateHeightmapTerrain_%s" % hub_id
 	mi.mesh = mesh
 	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	mi.create_trimesh_collision()
 	root.add_child(mi)
+
+	_build_environmental_scatter(root, hub_id, geo, low_col, rock_col)
 	return mi
+
+
+static func _build_environmental_scatter(root: Node3D, hub_id: String, _geo: Dictionary, grass_col: Color, rock_col: Color) -> void:
+	var is_high := CombatJuice.is_high_quality()
+	var rock_count := 160 if is_high else 48
+	var shrub_count := 140 if is_high else 40
+	var pylon_count := 40 if is_high else 16
+
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hub_id.hash()
+
+	# 1. Jagged rock outcrops / boulders
+	var rock_mm := MultiMesh.new()
+	rock_mm.transform_format = MultiMesh.TRANSFORM_3D
+	rock_mm.instance_count = rock_count
+	var rock_mesh := SphereMesh.new()
+	rock_mesh.radial_segments = 7
+	rock_mesh.rings = 4
+	rock_mesh.radius = 1.0
+	rock_mesh.height = 1.35
+	var rock_mat := StandardMaterial3D.new()
+	rock_mat.albedo_color = rock_col
+	rock_mat.roughness = 0.90
+	rock_mat.metallic = 0.04
+	rock_mesh.material = rock_mat
+	rock_mm.mesh = rock_mesh
+
+	for i in range(rock_count):
+		var angle := rng.randf() * TAU
+		var radius := rng.randf_range(20.0, 210.0)
+		var wx := cos(angle) * radius
+		var wz := sin(angle) * radius
+		var wy := sample_terrain_height(wx, wz, hub_id) - _active_anchor_y
+		var s := rng.randf_range(0.65, 2.8)
+		var b := Basis().rotated(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s * rng.randf_range(0.8, 1.4), s * rng.randf_range(0.5, 1.15), s * rng.randf_range(0.8, 1.4)))
+		rock_mm.set_instance_transform(i, Transform3D(b, Vector3(wx, wy - 0.15 * s, wz)))
+
+	var rock_mmi := MultiMeshInstance3D.new()
+	rock_mmi.name = "ScatterRocks"
+	rock_mmi.multimesh = rock_mm
+	root.add_child(rock_mmi)
+
+	# 2. Biome grass / shrub clusters
+	var shrub_mm := MultiMesh.new()
+	shrub_mm.transform_format = MultiMesh.TRANSFORM_3D
+	shrub_mm.instance_count = shrub_count
+	var shrub_mesh := CylinderMesh.new()
+	shrub_mesh.top_radius = 0.18
+	shrub_mesh.bottom_radius = 0.95
+	shrub_mesh.height = 1.1
+	shrub_mesh.radial_segments = 6
+	var shrub_mat := StandardMaterial3D.new()
+	shrub_mat.albedo_color = grass_col.lightened(0.08)
+	shrub_mat.roughness = 0.88
+	shrub_mesh.material = shrub_mat
+	shrub_mm.mesh = shrub_mesh
+
+	for i in range(shrub_count):
+		var angle := rng.randf() * TAU
+		var radius := rng.randf_range(18.5, 175.0)
+		var wx := cos(angle) * radius
+		var wz := sin(angle) * radius
+		var wy := sample_terrain_height(wx, wz, hub_id) - _active_anchor_y
+		var s := rng.randf_range(0.6, 1.85)
+		var b := Basis().rotated(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(0.7, 1.3), s))
+		shrub_mm.set_instance_transform(i, Transform3D(b, Vector3(wx, wy + 0.35 * s, wz)))
+
+	var shrub_mmi := MultiMeshInstance3D.new()
+	shrub_mmi.name = "ScatterShrubs"
+	shrub_mmi.multimesh = shrub_mm
+	root.add_child(shrub_mmi)
+
+	# 3. Weathered sci-fi road pylons / perimeter markers
+	var pylon_mm := MultiMesh.new()
+	pylon_mm.transform_format = MultiMesh.TRANSFORM_3D
+	pylon_mm.instance_count = pylon_count
+	var pylon_mesh := BoxMesh.new()
+	pylon_mesh.size = Vector3(0.32, 2.2, 0.32)
+	var pylon_mat := StandardMaterial3D.new()
+	pylon_mat.albedo_color = Color(0.24, 0.28, 0.32)
+	pylon_mat.roughness = 0.65
+	pylon_mat.metallic = 0.35
+	pylon_mesh.material = pylon_mat
+	pylon_mm.mesh = pylon_mesh
+
+	for i in range(pylon_count):
+		var angle := (TAU * float(i)) / float(maxi(pylon_count, 1))
+		var radius := 24.0 + float(i % 4) * 18.0
+		var wx := cos(angle) * radius
+		var wz := sin(angle) * radius
+		var wy := sample_terrain_height(wx, wz, hub_id) - _active_anchor_y
+		var b := Basis().rotated(Vector3.UP, -angle)
+		pylon_mm.set_instance_transform(i, Transform3D(b, Vector3(wx, wy + 0.9, wz)))
+
+	var pylon_mmi := MultiMeshInstance3D.new()
+	pylon_mmi.name = "ScatterPylons"
+	pylon_mmi.multimesh = pylon_mm
+	root.add_child(pylon_mmi)
 
 
 static func build_hub_set_piece(parent: Node3D, hub_id: String, anchor_y: float = 0.0) -> Dictionary:
@@ -368,7 +490,7 @@ static func build_hub_set_piece(parent: Node3D, hub_id: String, anchor_y: float 
 		_:
 			_build_prairie_wind(root)
 
-	var gov_pos := Vector3(0.0, sample_terrain_height(0.0, -4.2, hub_id), -4.2)
+	var gov_pos := Vector3(0.0, anchor_y + DROP_PAD_TOP_Y, -4.2)
 	var lm_type := str(geo.get("landmark_type", ""))
 	var lm_name := str(geo.get("landmark_name", ""))
 	var lm_id := str(geo.get("landmark_id", ""))
@@ -1255,8 +1377,12 @@ static func _add_emissive_pillar(parent: Node3D, pos: Vector3, col: Color) -> vo
 static func _build_tactical_drop_pad() -> StaticBody3D:
 	var pad := StaticBody3D.new()
 	pad.name = "ArrivalPad"
+	var top_y := DROP_PAD_TOP_Y
+	var base_y := DROP_PAD_BASE_Y
+	var skirt_h := top_y - base_y
+	var skirt_cy := (top_y + base_y) * 0.5
 
-	# 1. Matte dark gunmetal/concrete octagonal deck (NO mirror reflections, NO stretched UVs)
+	# 1. Matte dark gunmetal/concrete octagonal deck with deep foundation skirt (y = 0.45 down to -2.0)
 	var deck_mat := StandardMaterial3D.new()
 	deck_mat.albedo_color = Color(0.16, 0.18, 0.21)
 	deck_mat.roughness = 0.80
@@ -1266,22 +1392,22 @@ static func _build_tactical_drop_pad() -> StaticBody3D:
 	deck_mesh.name = "OctagonalDeck"
 	var deck_cyl := CylinderMesh.new()
 	deck_cyl.radial_segments = 8
-	deck_cyl.top_radius = 6.6
-	deck_cyl.bottom_radius = 7.4
-	deck_cyl.height = 0.36
+	deck_cyl.top_radius = 6.8
+	deck_cyl.bottom_radius = 7.8
+	deck_cyl.height = skirt_h
 	deck_cyl.material = deck_mat
 	deck_mesh.mesh = deck_cyl
-	deck_mesh.position = Vector3(0.0, -0.18, 0.0)
+	deck_mesh.position = Vector3(0.0, skirt_cy, 0.0)
 	deck_mesh.rotation_degrees.y = 22.5
 	pad.add_child(deck_mesh)
 
-	# 2. Collision cylinder aligned to y = 0 top surface
+	# 2. Collision cylinder aligned to y = 0.45 top surface
 	var pcol := CollisionShape3D.new()
 	var pshape := CylinderShape3D.new()
-	pshape.radius = 7.0
-	pshape.height = 0.4
+	pshape.radius = 7.2
+	pshape.height = skirt_h
 	pcol.shape = pshape
-	pcol.position = Vector3(0.0, -0.2, 0.0)
+	pcol.position = Vector3(0.0, skirt_cy, 0.0)
 	pad.add_child(pcol)
 
 	# 3. Crisp top tactical decal plane ("H" crosshair, recessed seams, perimeter hazard curb)
@@ -1293,10 +1419,10 @@ static func _build_tactical_drop_pad() -> StaticBody3D:
 	var decal_mesh := MeshInstance3D.new()
 	decal_mesh.name = "DropPadMarkings"
 	var decal_quad := PlaneMesh.new()
-	decal_quad.size = Vector2(12.2, 12.2)
+	decal_quad.size = Vector2(12.4, 12.4)
 	decal_quad.material = decal_mat
 	decal_mesh.mesh = decal_quad
-	decal_mesh.position = Vector3(0.0, 0.008, 0.0)
+	decal_mesh.position = Vector3(0.0, top_y + 0.008, 0.0)
 	pad.add_child(decal_mesh)
 
 	# 4. Subtle ground-hugging perimeter trim ring
@@ -1309,11 +1435,11 @@ static func _build_tactical_drop_pad() -> StaticBody3D:
 	var trim_cyl := CylinderMesh.new()
 	trim_cyl.radial_segments = 8
 	trim_cyl.top_radius = 7.65
-	trim_cyl.bottom_radius = 7.95
-	trim_cyl.height = 0.10
+	trim_cyl.bottom_radius = 8.15
+	trim_cyl.height = 0.16
 	trim_cyl.material = trim_mat
 	trim.mesh = trim_cyl
-	trim.position = Vector3(0.0, -0.31, 0.0)
+	trim.position = Vector3(0.0, 0.02, 0.0)
 	trim.rotation_degrees.y = 22.5
 	pad.add_child(trim)
 
@@ -1331,7 +1457,7 @@ static func _build_tactical_drop_pad() -> StaticBody3D:
 	torus.outer_radius = 5.58
 	torus.material = ring_mat
 	ring.mesh = torus
-	ring.position = Vector3(0.0, 0.03, 0.0)
+	ring.position = Vector3(0.0, top_y + 0.03, 0.0)
 	pad.add_child(ring)
 
 	# 6. 4 angled corner beacon pylons with soft cyan/amber glowing caps
@@ -1346,10 +1472,10 @@ static func _build_tactical_drop_pad() -> StaticBody3D:
 		Color(1.0, 0.68, 0.18),
 	]
 	var corners: Array[Vector3] = [
-		Vector3(4.8, 0.0, 4.8),
-		Vector3(-4.8, 0.0, 4.8),
-		Vector3(-4.8, 0.0, -4.8),
-		Vector3(4.8, 0.0, -4.8),
+		Vector3(4.8, top_y, 4.8),
+		Vector3(-4.8, top_y, 4.8),
+		Vector3(-4.8, top_y, -4.8),
+		Vector3(4.8, top_y, -4.8),
 	]
 	for i in range(4):
 		var pylon := MeshInstance3D.new()
@@ -1359,7 +1485,7 @@ static func _build_tactical_drop_pad() -> StaticBody3D:
 		pm.material = pylon_mat
 		pylon.mesh = pm
 		pylon.position = corners[i] + Vector3(0.0, 0.42, 0.0)
-		var out_dir: Vector3 = corners[i].normalized()
+		var out_dir: Vector3 = Vector3(corners[i].x, 0.0, corners[i].z).normalized()
 		pylon.look_at_from_position(pylon.position, pylon.position + out_dir, Vector3.UP)
 		pylon.rotate_object_local(Vector3.RIGHT, deg_to_rad(14.0))
 		pad.add_child(pylon)
@@ -1377,15 +1503,15 @@ static func _build_tactical_drop_pad() -> StaticBody3D:
 		cap.position = Vector3(0.0, 0.50, 0.0)
 		pylon.add_child(cap)
 
-	# 7. Short front access ramp blending cleanly into terrain
+	# 7. Front access ramp sloping cleanly from y = 0.45 down to terrain
 	var ramp := MeshInstance3D.new()
 	ramp.name = "AccessRamp"
 	var rbox := BoxMesh.new()
-	rbox.size = Vector3(3.4, 0.18, 2.2)
+	rbox.size = Vector3(3.6, 0.22, 3.0)
 	rbox.material = deck_mat
 	ramp.mesh = rbox
-	ramp.position = Vector3(0.0, -0.18, 7.1)
-	ramp.rotation_degrees.x = 9.0
+	ramp.position = Vector3(0.0, top_y * 0.45, 7.3)
+	ramp.rotation_degrees.x = 12.0
 	pad.add_child(ramp)
 
 	return pad

@@ -11,6 +11,7 @@ const SETTINGS_PATH: String = "user://settings.cfg"
 var graphics_preset: String = "high"  # "high" | "laptop_low"
 var display_mode: int = 0  # 0=Windowed, 1=Borderless, 2=Fullscreen
 var master_vol: float = 0.85
+var music_enabled: bool = true
 var music_vol: float = 0.70
 var sfx_vol: float = 0.85
 var voice_vol: float = 0.90
@@ -20,6 +21,7 @@ var _root: Control = null
 var _preset_btn: OptionButton = null
 var _display_btn: OptionButton = null
 var _master_slider: HSlider = null
+var _music_enabled_cb: CheckBox = null
 var _music_slider: HSlider = null
 var _sfx_slider: HSlider = null
 var _voice_slider: HSlider = null
@@ -133,6 +135,17 @@ func _build_ui() -> void:
 		master_vol = v
 		apply_audio_settings()
 	)
+	var music_toggle_row := _make_row("Music Enabled")
+	_music_enabled_cb = CheckBox.new()
+	_music_enabled_cb.button_pressed = music_enabled
+	_music_enabled_cb.text = "On" if music_enabled else "Muted"
+	_music_enabled_cb.toggled.connect(func(pressed: bool) -> void:
+		music_enabled = pressed
+		_music_enabled_cb.text = "On" if pressed else "Muted"
+		apply_audio_settings()
+	)
+	music_toggle_row.add_child(_music_enabled_cb)
+	body.add_child(music_toggle_row)
 	_music_slider = _add_slider_row(body, "Music Volume", 0.0, 1.0, 0.05, music_vol, func(v: float) -> void:
 		music_vol = v
 		apply_audio_settings()
@@ -232,6 +245,9 @@ func _sync_widgets() -> void:
 		_display_btn.selected = clampi(display_mode, 0, 2)
 	if _master_slider:
 		_master_slider.value = master_vol
+	if _music_enabled_cb:
+		_music_enabled_cb.button_pressed = music_enabled
+		_music_enabled_cb.text = "On" if music_enabled else "Muted"
 	if _music_slider:
 		_music_slider.value = music_vol
 	if _sfx_slider:
@@ -288,6 +304,8 @@ func apply_audio_settings() -> void:
 	if AudioManager != null:
 		if AudioManager.has_method("set_music_volume_db"):
 			AudioManager.set_music_volume_db(linear_to_db(maxf(music_vol, 0.001)))
+		if AudioManager.has_method("set_music_muted"):
+			AudioManager.set_music_muted(not music_enabled)
 		if AudioManager.has_method("set_voice_volume_db"):
 			AudioManager.set_voice_volume_db(linear_to_db(maxf(voice_vol, 0.001)))
 
@@ -303,6 +321,7 @@ func save_settings() -> void:
 	cfg.set_value("video", "graphics_preset", graphics_preset)
 	cfg.set_value("video", "display_mode", display_mode)
 	cfg.set_value("audio", "master", master_vol)
+	cfg.set_value("audio", "music_enabled", music_enabled)
 	cfg.set_value("audio", "music", music_vol)
 	cfg.set_value("audio", "sfx", sfx_vol)
 	cfg.set_value("audio", "voice", voice_vol)
@@ -317,6 +336,7 @@ func load_settings() -> void:
 	graphics_preset = str(cfg.get_value("video", "graphics_preset", "high"))
 	display_mode = int(cfg.get_value("video", "display_mode", 0))
 	master_vol = float(cfg.get_value("audio", "master", 0.85))
+	music_enabled = bool(cfg.get_value("audio", "music_enabled", true))
 	music_vol = float(cfg.get_value("audio", "music", 0.70))
 	sfx_vol = float(cfg.get_value("audio", "sfx", 0.85))
 	voice_vol = float(cfg.get_value("audio", "voice", 0.90))

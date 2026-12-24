@@ -43,6 +43,7 @@ var _ambience_player: AudioStreamPlayer = null
 var _current_biome: String = ""
 var _enabled: bool = true
 var voice_volume_db: float = 0.0
+var music_muted: bool = false
 
 
 func _ready() -> void:
@@ -50,6 +51,7 @@ func _ready() -> void:
 		_enabled = false
 		return
 	_ensure_voice_bus()
+	_ensure_music_bus()
 	for i in range(POOL_SIZE):
 		var player := AudioStreamPlayer.new()
 		var gen := AudioStreamGenerator.new()
@@ -79,6 +81,30 @@ func _ensure_voice_bus() -> void:
 		var idx := AudioServer.bus_count
 		AudioServer.add_bus(idx)
 		AudioServer.set_bus_name(idx, VOICE_BUS_NAME)
+
+
+func _ensure_music_bus() -> int:
+	var idx := AudioServer.get_bus_index(MUSIC_BUS_NAME)
+	if idx == -1:
+		idx = AudioServer.bus_count
+		AudioServer.add_bus(idx)
+		AudioServer.set_bus_name(idx, MUSIC_BUS_NAME)
+	return idx
+
+
+func is_music_muted() -> bool:
+	return music_muted
+
+
+func set_music_muted(muted: bool) -> void:
+	music_muted = muted
+	var idx := _ensure_music_bus()
+	AudioServer.set_bus_mute(idx, music_muted)
+
+
+func toggle_music_mute() -> bool:
+	set_music_muted(not music_muted)
+	return music_muted
 
 
 func set_voice_volume_db(db: float) -> void:
