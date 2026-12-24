@@ -8,7 +8,7 @@ extends CharacterBody3D
 ## - Ramming Energy Shield: animated hex-shield mesh + collision knockback/damage
 ## - Nose-Mounted Plasma Turret (LMB): projectile/ray shot + dynamic muzzle lighting
 
-@export var hover_height: float = 1.15
+@export var hover_height: float = 0.8
 @export var hover_spring: float = 18.0
 @export var cruise_speed: float = 22.0
 @export var boost_speed: float = 36.0
@@ -41,6 +41,7 @@ var tier_plasma_turret: int = 0
 
 func _ready() -> void:
 	add_to_group("vehicles")
+	add_to_group("interactables")
 	if bike_camera != null:
 		_base_fov = bike_camera.fov
 	if get_node_or_null("VisualRoot") == null:
@@ -147,7 +148,11 @@ func _ensure_underglow() -> void:
 
 
 func get_interaction_prompt() -> String:
-	return "[E] Dismount Hover-Bike" if _rider != null else "[E] Mount OmniSynergy Hover-Bike"
+	return "[E] Dismount Hover Bike" if _rider != null else "[E] Ride Hover Bike"
+
+
+func get_interact_prompt() -> String:
+	return get_interaction_prompt()
 
 
 func set_highlighted(_enabled: bool) -> void:
@@ -210,10 +215,10 @@ func _fire_plasma_turret() -> void:
 
 
 func _trigger_jump_thruster() -> void:
-	if tier_jump_thrusters <= 0 or _jump_cooldown > 0.0:
+	if _jump_cooldown > 0.0:
 		return
-	velocity.y = 14.0 + tier_jump_thrusters * 2.5
-	_jump_cooldown = maxf(1.2, 2.8 - tier_jump_thrusters * 0.25)
+	velocity.y = 10.5 + tier_jump_thrusters * 2.5
+	_jump_cooldown = maxf(1.2, 2.5 - tier_jump_thrusters * 0.25)
 	var dust := GPUParticles3D.new()
 	dust.one_shot = true
 	dust.amount = 16
@@ -256,6 +261,9 @@ func _physics_process(delta: float) -> void:
 		var throttle := Input.get_axis("move_back", "move_forward")
 		var steer := Input.get_axis("move_right", "move_left")
 		rotate_y(steer * turn_speed * delta)
+		# Subtle banking tilt while steering
+		var target_bank := steer * deg_to_rad(14.0)
+		rotation.z = lerp_angle(rotation.z, target_bank, minf(delta * 8.0, 1.0))
 		var wants_boost := Input.is_action_pressed("sprint") and _boost_energy > 4.0
 		var turbo_bonus := tier_turbo_boost * 4.5
 		var speed := (boost_speed + turbo_bonus) if wants_boost else cruise_speed
@@ -281,6 +289,7 @@ func _physics_process(delta: float) -> void:
 		_rider.global_position = global_position
 		_push_vehicle_hud(true)
 	else:
+		rotation.z = lerp_angle(rotation.z, 0.0, minf(delta * 6.0, 1.0))
 		velocity.x = move_toward(velocity.x, 0.0, 16.0 * delta)
 		velocity.z = move_toward(velocity.z, 0.0, 16.0 * delta)
 		if _turbo_trail != null:

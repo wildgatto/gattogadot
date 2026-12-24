@@ -19,8 +19,8 @@ signal enemy_subverted(enemy: EnemyBase)
 
 @export_group("Combat AI")
 @export var move_speed: float = 4.0
-@export var preferred_range: float = 12.0
-@export var detection_range: float = 30.0
+@export var preferred_range: float = 14.0
+@export var detection_range: float = 35.0
 @export var attack_damage: float = 10.0
 @export var attack_interval: float = 1.5
 
@@ -39,10 +39,18 @@ var _target: Node3D = null
 var _attack_timer: float = 0.0
 var _flash_timer: float = 0.0
 var _spawn_aggro_delay: float = 3.0
+var _aggro_forced: bool = false
 var _dead: bool = false
 var _shocked: bool = false
+var _spawn_origin: Vector3 = Vector3.ZERO
+var _patrol_time: float = 0.0
+var _strafe_dir: float = 1.0
+var _strafe_switch_timer: float = 2.5
+var _telegraph_timer: float = 0.0
+var _muzzle_light: OmniLight3D = null
 
 var _body_mesh: MeshInstance3D = null
+var _all_meshes: Array[MeshInstance3D] = []
 var _visual_root: Node3D = null
 var _flash_mat: StandardMaterial3D = null
 var _ally_mat: StandardMaterial3D = null
@@ -50,11 +58,14 @@ var _ally_mat: StandardMaterial3D = null
 
 func _ready() -> void:
 	add_to_group("enemies")
+	_spawn_origin = global_position
+	_patrol_time = randf() * TAU
+	_strafe_dir = -1.0 if (randi() % 2 == 0) else 1.0
 	_flash_mat = StandardMaterial3D.new()
-	_flash_mat.albedo_color = Color(1.0, 0.85, 0.7)
+	_flash_mat.albedo_color = Color(1.0, 1.0, 1.0)
 	_flash_mat.emission_enabled = true
-	_flash_mat.emission = Color(1.0, 0.5, 0.2)
-	_flash_mat.emission_energy_multiplier = 2.0
+	_flash_mat.emission = Color(1.0, 1.0, 1.0)
+	_flash_mat.emission_energy_multiplier = 3.5
 	_ally_mat = StandardMaterial3D.new()
 	_ally_mat.albedo_color = Color(0.1, 0.85, 0.95)
 	_ally_mat.emission_enabled = true
@@ -90,11 +101,20 @@ func _build_body() -> void:
 		_visual_root.rotation.y += PI
 	add_child(_visual_root)
 
-	# Keep a reference to the first MeshInstance3D for legacy hit-flash compatibility
-	for child in _visual_root.get_children():
-		if child is MeshInstance3D:
-			_body_mesh = child as MeshInstance3D
-			break
+	# Collect all MeshInstance3D descendants for full hit-flash & ally-tint support
+	_all_meshes.clear()
+	_collect_meshes(_visual_root)
+	if not _all_meshes.is_empty():
+		_body_mesh = _all_meshes[0]
+
+	# Muzzle charge telegraph light
+	_muzzle_light = OmniLight3D.new()
+	_muzzle_light.name = "MuzzleChargeLight"
+	_muzzle_light.position = Vector3(0.0, body_height * 0.65, -body_radius - 0.35)
+	_muzzle_light.light_color = Color(1.0, 0.35, 0.2)
+	_muzzle_light.light_energy = 0.0
+	_muzzle_light.omni_range = 4.5
+	add_child(_muzzle_light)
 
 	var col := CollisionShape3D.new()
 	col.name = "CollisionShape3D"
@@ -127,14 +147,21 @@ func _physics_process(delta: float) -> void:
 	if _dead:
 		return
 
+	_patrol_time += delta
+	var is_drone := enemy_id.contains("drone") or enemy_id.contains("skimmer")
+	if _visual_root != null and is_drone:
+		_visual_root.position.y = sin(_patrol_time * 3.2) * 0.16
+
 	if not is_on_floor():
 		velocity += get_gravity() * delta
 
-	if _spawn_aggro_delay > 0.0:
+	if _spawn_aggro_delay > 0.0 and not _aggro_forced:
 		_spawn_aggro_delay = maxf(0.0, _spawn_aggro_delay - delta)
+		_tick_patrol(delta, is_drone)
 		move_and_slide()
 		return
-	if get_tree().has_group("tutorial_aggro_paused"):
+	if get_tree().has_group("tutorial_aggro_paused") and not _aggro_forced:
+		_tick_patrol(delta, is_drone)
 		move_and_slide()
 		return
 
@@ -144,31 +171,82 @@ func _physics_process(delta: float) -> void:
 	if _target != null:
 		var to_target := _target.global_position - global_position
 		var flat_dist := Vector2(to_target.x, to_target.z).length()
-		if flat_dist <= detection_range:
+		if flat_dist <= detection_range or _aggro_forced:
 			var flat_dir := Vector3(to_target.x, 0.0, to_target.z).normalized() if flat_dist > 0.05 else Vector3.ZERO
 			if flat_dist > 0.05:
 				look_at(Vector3(_target.global_position.x, global_position.y, _target.global_position.z), Vector3.UP)
-			if flat_dist > preferred_range:
-				velocity.x = flat_dir.x * move_speed
-				velocity.z = flat_dir.z * move_speed
-			else:
-				velocity.x = move_toward(velocity.x, 0.0, move_speed * 2.0 * delta)
-				velocity.z = move_toward(velocity.z, 0.0, move_speed * 2.0 * delta)
 
-			_attack_timer -= delta
-			if _attack_timer <= 0.0 and flat_dist <= detection_range * 0.9:
-				_attack_timer = attack_interval
-				_fire_at_target()
+			_strafe_switch_timer -= delta
+			if _strafe_switch_timer <= 0.0:
+				_strafe_switch_timer = randf_range(1.8, 3.6)
+				_strafe_dir = -_strafe_dir
+
+			var desired_vel := Vector3.ZERO
+			var right_dir := Vector3(-flat_dir.z, 0.0, flat_dir.x) * _strafe_dir
+			if flat_dist > 18.0:
+				desired_vel = flat_dir * move_speed + right_dir * (move_speed * 0.25)
+			elif flat_dist < 10.0:
+				desired_vel = -flat_dir * (move_speed * 0.55) + right_dir * (move_speed * 0.65)
+			else:
+				desired_vel = right_dir * (move_speed * 0.7)
+
+			velocity.x = move_toward(velocity.x, desired_vel.x, move_speed * 4.0 * delta)
+			velocity.z = move_toward(velocity.z, desired_vel.z, move_speed * 4.0 * delta)
+
+			# Telegraph & fire visible plasma projectile
+			if _telegraph_timer > 0.0:
+				_telegraph_timer -= delta
+				if _muzzle_light != null:
+					_muzzle_light.light_energy = 4.0 * (1.0 - maxf(0.0, _telegraph_timer) / 0.25)
+				if _telegraph_timer <= 0.0:
+					if _muzzle_light != null:
+						_muzzle_light.light_energy = 0.0
+					_fire_at_target()
+			else:
+				_attack_timer -= delta
+				if _attack_timer <= 0.0 and flat_dist <= detection_range * 1.05:
+					_attack_timer = attack_interval
+					_telegraph_timer = 0.25
 		else:
-			velocity.x = move_toward(velocity.x, 0.0, move_speed)
-			velocity.z = move_toward(velocity.z, 0.0, move_speed)
+			_tick_patrol(delta, is_drone)
+	else:
+		_tick_patrol(delta, is_drone)
 
 	move_and_slide()
 
 	if _flash_timer > 0.0:
 		_flash_timer -= delta
-		if _flash_timer <= 0.0 and _body_mesh:
-			_body_mesh.material_override = _ally_mat if faction == "ALLY" else null
+		if _flash_timer <= 0.0:
+			_apply_override_material(_ally_mat if faction == "ALLY" else null)
+
+
+func _tick_patrol(delta: float, is_drone: bool) -> void:
+	var radius := 4.5 if is_drone else 2.5
+	var speed := 0.8 if is_drone else 0.55
+	var patrol_target := _spawn_origin + Vector3(cos(_patrol_time * speed) * radius, 0.0, sin(_patrol_time * speed) * radius)
+	var to_p := patrol_target - global_position
+	var flat_dist := Vector2(to_p.x, to_p.z).length()
+	if flat_dist > 0.3:
+		var dir := Vector3(to_p.x, 0.0, to_p.z).normalized()
+		velocity.x = move_toward(velocity.x, dir.x * (move_speed * 0.45), move_speed * 2.0 * delta)
+		velocity.z = move_toward(velocity.z, dir.z * (move_speed * 0.45), move_speed * 2.0 * delta)
+		look_at(Vector3(patrol_target.x, global_position.y, patrol_target.z), Vector3.UP)
+	else:
+		velocity.x = move_toward(velocity.x, 0.0, move_speed * 2.0 * delta)
+		velocity.z = move_toward(velocity.z, 0.0, move_speed * 2.0 * delta)
+
+
+func _collect_meshes(node: Node) -> void:
+	if node is MeshInstance3D:
+		_all_meshes.append(node as MeshInstance3D)
+	for child in node.get_children():
+		_collect_meshes(child)
+
+
+func _apply_override_material(mat: Material) -> void:
+	for mi in _all_meshes:
+		if is_instance_valid(mi):
+			mi.material_override = mat
 
 
 func can_subvert() -> bool:
@@ -229,29 +307,58 @@ func take_damage(amount: float, element: int = 0, is_crit: bool = false) -> bool
 func receive_hit(amount: float, element: int, is_crit: bool, hit_pos: Vector3) -> bool:
 	if _dead:
 		return false
+	# Wake up immediately when shot
+	_aggro_forced = true
+	_spawn_aggro_delay = 0.0
 	if element == DamageTypes.Element.SHOCK:
 		_shocked = true
 	health.apply_damage(amount, element as DamageTypes.Element, null)
 	_damage_number(hit_pos, amount, element, is_crit)
-	if _body_mesh and _flash_mat:
-		_body_mesh.material_override = _flash_mat
-		_flash_timer = 0.08
+	if _flash_mat:
+		_apply_override_material(_flash_mat)
+		_flash_timer = 0.09
 	return _dead
 
 
 func _fire_at_target() -> void:
-	if _target == null or not _target.has_method("receive_damage"):
+	if _target == null or not is_instance_valid(_target):
 		return
 	var origin := global_position + Vector3(0.0, body_height * 0.65, 0.0)
 	var dest := _target.global_position + Vector3(0.0, 1.0, 0.0)
-	var query := PhysicsRayQueryParameters3D.create(origin, dest)
-	query.exclude = [get_rid()]
-	var hit := get_world_3d().direct_space_state.intersect_ray(query)
-	if not hit.is_empty():
-		var col := hit.get("collider") as Node
-		if col != _target and (col == null or not col.is_in_group("player")):
-			return
-	_target.receive_damage(attack_damage, WeaponData.Element.KINETIC)
+	var dir := (dest - origin).normalized()
+	var dist := origin.distance_to(dest)
+
+	# Visible glowing plasma bolt
+	var parent := get_tree().current_scene
+	if parent != null:
+		var bolt := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 0.14
+		sm.height = 0.28
+		var bm := StandardMaterial3D.new()
+		bm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		bm.albedo_color = Color(1.0, 0.3, 0.18) if faction == "HOSTILE" else Color(0.1, 0.92, 1.0)
+		bm.emission_enabled = true
+		bm.emission = bm.albedo_color
+		bm.emission_energy_multiplier = 3.5
+		sm.material = bm
+		bolt.mesh = sm
+		parent.add_child(bolt)
+		bolt.global_position = origin
+		var flight_time := clampf(dist / 36.0, 0.08, 0.85)
+		var tw := parent.create_tween()
+		tw.tween_property(bolt, "global_position", dest, flight_time)
+		var target_ref := _target
+		var dmg := attack_damage
+		tw.tween_callback(func() -> void:
+			if is_instance_valid(bolt):
+				bolt.queue_free()
+			if is_instance_valid(target_ref) and target_ref.has_method("receive_damage"):
+				if target_ref.global_position.distance_to(dest) < 3.2:
+					target_ref.receive_damage(dmg, WeaponData.Element.KINETIC)
+		)
+	elif _target.has_method("receive_damage"):
+		_target.receive_damage(attack_damage, WeaponData.Element.KINETIC)
 
 
 func _damage_number(hit_pos: Vector3, amount: float, element: int = 0, is_crit: bool = false) -> void:
@@ -277,12 +384,53 @@ func _on_died(_owner: Node, _killer: Node) -> void:
 	if _dead:
 		return
 	_dead = true
+	_spawn_death_burst()
 	_spawn_loot_drop()
+	var sm := get_node_or_null("/root/SaveManager")
+	if sm != null:
+		if sm.has_method("add_xp"):
+			sm.call("add_xp", 25)
+		if sm.has_method("add_credits"):
+			sm.call("add_credits", 15)
 	var sb := get_node_or_null("/root/SignalBus")
 	if sb != null and sb.has_signal("objective_event"):
 		sb.objective_event.emit("enemy_killed", enemy_id, PackedStringArray([enemy_id, "faction:%s" % faction]), self)
 	enemy_died.emit(self)
 	queue_free()
+
+
+func _spawn_death_burst() -> void:
+	var parent := get_tree().current_scene
+	if parent == null:
+		return
+	var fx := GPUParticles3D.new()
+	fx.one_shot = true
+	fx.explosiveness = 1.0
+	fx.amount = 24
+	fx.lifetime = 0.55
+	var pmat := ParticleProcessMaterial.new()
+	pmat.spread = 180.0
+	pmat.initial_velocity_min = 4.0
+	pmat.initial_velocity_max = 10.0
+	pmat.gravity = Vector3(0.0, -9.8, 0.0)
+	fx.process_material = pmat
+	var q := QuadMesh.new()
+	q.size = Vector2(0.24, 0.24)
+	var qm := StandardMaterial3D.new()
+	qm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	qm.albedo_color = Color(1.0, 0.55, 0.15)
+	qm.emission_enabled = true
+	qm.emission = qm.albedo_color
+	qm.emission_energy_multiplier = 3.0
+	q.material = qm
+	fx.draw_pass_1 = q
+	parent.add_child(fx)
+	fx.global_position = global_position + Vector3(0.0, body_height * 0.5, 0.0)
+	fx.emitting = true
+	parent.get_tree().create_timer(0.8).timeout.connect(func() -> void:
+		if is_instance_valid(fx):
+			fx.queue_free()
+	)
 
 
 func _spawn_loot_drop() -> void:

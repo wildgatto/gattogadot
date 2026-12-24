@@ -162,6 +162,9 @@ func _ready() -> void:
 
 
 func _get_model_folder() -> String:
+	var direct := "res://packs/base_campaign/assets/models/evil_ai/evil_ai_t%d" % clampi(tier, 1, 8)
+	if ResourceLoader.exists(direct + ".glb") or FileAccess.file_exists(direct + ".glb"):
+		return direct
 	return "res://packs/base_campaign/assets/models/%s" % asset_id
 
 

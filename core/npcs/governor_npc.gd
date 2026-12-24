@@ -18,6 +18,8 @@ var _player: Node3D = null
 var _marker_label: Label3D = null
 var _name_label: Label3D = null
 var _visual_root: Node3D = null
+var _base_visual_y: float = 0.0
+var _base_visual_scale_y: float = 1.0
 var _bob_time: float = 0.0
 var _player_in_range: bool = false
 
@@ -41,6 +43,11 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_bob_time += delta
+	if _visual_root != null:
+		# Subtle idle breathing / hover animation
+		var breath := 1.0 + sin(_bob_time * 2.2) * 0.015
+		_visual_root.scale.y = _base_visual_scale_y * breath
+		_visual_root.position.y = _base_visual_y + sin(_bob_time * 2.2) * 0.025
 	if _marker_label != null:
 		_marker_label.position.y = 3.05 + sin(_bob_time * 3.2) * 0.14
 	if _player == null or not is_instance_valid(_player):
@@ -65,6 +72,10 @@ func is_player_in_range() -> bool:
 
 func get_interact_prompt() -> String:
 	return "[E] Talk to %s" % npc_name
+
+
+func get_interaction_prompt() -> String:
+	return get_interact_prompt()
 
 
 func interact() -> void:
@@ -113,14 +124,24 @@ func _rebuild_visuals() -> void:
 	var accent := Color.from_string(str(palette.get("accent", "#00e5ff")), Color(0.0, 0.9, 1.0))
 	var hat_kind := str(palette.get("hat", "none"))
 	var asset_id := str(governor_data.get("asset_id", ""))
-	var model_dir := AssetResolver.MODELS_ROOT.path_join(asset_id) if not asset_id.is_empty() else ""
+	var state_code := str(governor_data.get("state", "")).to_lower().strip_edges()
+	var model_path := ""
+	if not state_code.is_empty():
+		var gov_candidate := AssetResolver.MODELS_ROOT.path_join("governors/gov_%s.glb" % state_code)
+		if ResourceLoader.exists(gov_candidate) or FileAccess.file_exists(gov_candidate):
+			model_path = gov_candidate
+	if model_path.is_empty() and not asset_id.is_empty():
+		var model_dir := AssetResolver.MODELS_ROOT.path_join(asset_id)
+		var listed := AssetResolver.list_models(model_dir)
+		if not listed.is_empty():
+			model_path = listed[0]
 
 	var built: Node3D = null
-	if not model_dir.is_empty() and not AssetResolver.list_models(model_dir).is_empty():
+	if not model_path.is_empty():
 		built = AssetResolver.instantiate_first_or_fallback(
-			model_dir,
+			model_path.trim_suffix(".glb").trim_suffix(".gltf"),
 			func() -> Node3D: return _build_procedural_governor(primary, secondary, accent, hat_kind),
-			2.1,
+			1.9,
 			accent,
 			true
 		)
@@ -128,7 +149,22 @@ func _rebuild_visuals() -> void:
 		built = _build_procedural_governor(primary, secondary, accent, hat_kind)
 
 	_visual_root = built
+	_base_visual_y = _visual_root.position.y
+	_base_visual_scale_y = _visual_root.scale.y
 	add_child(_visual_root)
+
+	# Interaction collider so raycast & proximity prompts detect the Governor cleanly
+	if get_node_or_null("InteractBody") == null:
+		var ibody := StaticBody3D.new()
+		ibody.name = "InteractBody"
+		var icol := CollisionShape3D.new()
+		var icap := CapsuleShape3D.new()
+		icap.radius = 0.6
+		icap.height = 1.9
+		icol.shape = icap
+		icol.position = Vector3(0.0, 0.95, 0.0)
+		ibody.add_child(icol)
+		add_child(ibody)
 
 	# Holographic nameplate
 	_name_label = Label3D.new()

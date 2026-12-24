@@ -27,10 +27,22 @@ var _used_ability: bool = false
 var _interacted: bool = false
 var _opened_map: bool = false
 
+const BANNER_STEPS: Array[String] = [
+	"BOOT CAMP — STEP 1/5: Walk to the Glowing Waypoint [WASD + Space]",
+	"BOOT CAMP — STEP 2/5: Eliminate the Marked Corporate Bot [LMB, 1–4 Elements]",
+	"BOOT CAMP — STEP 3/5: Test a Rogue AI Ability [Q] / [F] / [C]",
+	"BOOT CAMP — STEP 4/5: Talk to the Governor or Ride the Hover Bike [E]",
+	"BOOT CAMP — STEP 5/5: Press [M] to Open the 50-State Liberation Map",
+]
+
 var _panel: PanelContainer = null
+var _banner_panel: PanelContainer = null
+var _banner_label: Label = null
 var _step_labels: Array[Label] = []
 var _skip_btn: Button = null
 var _status_label: Label = null
+var _beacon: MeshInstance3D = null
+var _beacon_pulse: float = 0.0
 
 
 func _ready() -> void:
@@ -103,7 +115,7 @@ func _input(event: InputEvent) -> void:
 	if not ke.pressed or ke.echo:
 		return
 	var code := ke.keycode if ke.keycode != 0 else ke.physical_keycode
-	if code == KEY_TAB:
+	if code == KEY_TAB or code == KEY_K:
 		skip_to_state_selector_requested.emit()
 		if get_viewport():
 			get_viewport().set_input_as_handled()
@@ -162,6 +174,39 @@ func _complete_step(idx: int) -> void:
 
 
 func _build_ui() -> void:
+	# Top-Center unmistakable objective banner
+	_banner_panel = PanelContainer.new()
+	_banner_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_banner_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_banner_panel.position = Vector2(0.0, 14.0)
+	_banner_panel.custom_minimum_size = Vector2(620.0, 48.0)
+	var bstyle := StyleBoxFlat.new()
+	bstyle.bg_color = Color(0.03, 0.09, 0.16, 0.92)
+	bstyle.border_color = Color(0.0, 0.92, 1.0, 0.95)
+	bstyle.set_border_width_all(2)
+	bstyle.set_corner_radius_all(8)
+	bstyle.set_content_margin_all(10)
+	_banner_panel.add_theme_stylebox_override("panel", bstyle)
+	add_child(_banner_panel)
+
+	var b_hbox := VBoxContainer.new()
+	b_hbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	b_hbox.add_theme_constant_override("separation", 2)
+	_banner_panel.add_child(b_hbox)
+
+	_banner_label = Label.new()
+	_banner_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_banner_label.add_theme_font_size_override("font_size", 17)
+	_banner_label.add_theme_color_override("font_color", Color(0.88, 0.98, 1.0))
+	b_hbox.add_child(_banner_label)
+
+	var skip_hint := Label.new()
+	skip_hint.text = "[K] Skip Tutorial  |  [TAB] State Selector"
+	skip_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	skip_hint.add_theme_font_size_override("font_size", 11)
+	skip_hint.add_theme_color_override("font_color", Color(0.55, 0.85, 0.98))
+	b_hbox.add_child(skip_hint)
+
 	_panel = PanelContainer.new()
 	_panel.position = Vector2(18.0, 18.0)
 	_panel.custom_minimum_size = Vector2(390.0, 0.0)
@@ -222,3 +267,86 @@ func _refresh_ui() -> void:
 		)
 	if _status_label != null:
 		_status_label.text = "Progress: %d / %d" % [done_count, STEPS.size()]
+	if _banner_label != null:
+		var current_idx := _get_current_step_index()
+		if current_idx >= 0 and current_idx < BANNER_STEPS.size():
+			_banner_label.text = BANNER_STEPS[current_idx]
+		else:
+			_banner_label.text = "BOOT CAMP COMPLETE — Press [M] to Deploy!"
+
+
+func _get_current_step_index() -> int:
+	for i in range(_completed.size()):
+		if not _completed[i]:
+			return i
+	return -1
+
+
+func _process(delta: float) -> void:
+	if not is_active:
+		if _beacon != null:
+			_beacon.visible = false
+		return
+	_beacon_pulse += delta * 3.5
+	var idx := _get_current_step_index()
+	if idx < 0 or idx >= 4:
+		if _beacon != null:
+			_beacon.visible = false
+		return
+	_ensure_beacon()
+	if _beacon == null:
+		return
+	var target_pos := _resolve_waypoint_position(idx)
+	if target_pos == Vector3.INF:
+		_beacon.visible = false
+		return
+	_beacon.visible = true
+	_beacon.global_position = target_pos + Vector3(0.0, 6.0, 0.0)
+	var s := 0.85 + sin(_beacon_pulse) * 0.2
+	_beacon.scale = Vector3(s, 1.0, s)
+
+
+func _ensure_beacon() -> void:
+	if _beacon != null and is_instance_valid(_beacon):
+		return
+	if get_tree() == null or get_tree().current_scene == null:
+		return
+	_beacon = MeshInstance3D.new()
+	_beacon.name = "TutorialWaypointBeacon"
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.22
+	cyl.bottom_radius = 0.65
+	cyl.height = 12.0
+	cyl.radial_segments = 12
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(0.0, 0.92, 1.0, 0.35)
+	mat.emission_enabled = true
+	mat.emission = Color(0.0, 0.95, 1.0)
+	mat.emission_energy_multiplier = 2.6
+	cyl.material = mat
+	_beacon.mesh = cyl
+	get_tree().current_scene.add_child(_beacon)
+
+
+func _resolve_waypoint_position(step_idx: int) -> Vector3:
+	if get_tree() == null:
+		return Vector3.INF
+	match step_idx:
+		0:
+			var p := get_tree().get_first_node_in_group("player") as Node3D
+			if p != null:
+				return p.global_position + (-p.global_transform.basis.z * 8.0)
+		1, 2:
+			var e := get_tree().get_first_node_in_group("enemies") as Node3D
+			if e != null:
+				return e.global_position
+		3:
+			var g := get_tree().get_first_node_in_group("governors") as Node3D
+			if g != null:
+				return g.global_position
+			var v := get_tree().get_first_node_in_group("vehicles") as Node3D
+			if v != null:
+				return v.global_position
+	return Vector3.INF
