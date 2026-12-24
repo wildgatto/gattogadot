@@ -17,6 +17,7 @@ const GovernorNPCScene: PackedScene = preload("res://core/npcs/governor_npc.tscn
 const StateMapBuilderScript = preload("res://core/world/state_map_builder.gd")
 const HoverBikeScene: PackedScene = preload("res://core/vehicles/hover_bike.tscn")
 const LootPickupScene: PackedScene = preload("res://core/combat/loot_pickup.tscn")
+const LootCrateScript = preload("res://core/world/loot_crate.gd")
 const UplinkZoneScript = preload("res://core/narrative/uplink_zone.gd")
 const ConvoyHaulerScript = preload("res://core/narrative/convoy_hauler.gd")
 const EnemyBaseScript = preload("res://core/enemies/enemy_base.gd")
@@ -753,83 +754,9 @@ func _on_interaction_triggered(_target: Node, message: String) -> void:
 
 
 func _build_tutorial_loot_crate(pos: Vector3) -> StaticBody3D:
-	var crate := StaticBody3D.new()
+	var crate: StaticBody3D = LootCrateScript.new()
 	crate.name = "TutorialLootCrate"
 	crate.position = pos
-	crate.add_to_group("interactables")
-	crate.add_to_group("loot_crate")
-	crate.add_to_group("loot_crates")
-
-	var col := CollisionShape3D.new()
-	var bshape := BoxShape3D.new()
-	bshape.size = Vector3(1.2, 0.9, 0.9)
-	col.shape = bshape
-	col.position = Vector3(0.0, 0.45, 0.0)
-	crate.add_child(col)
-
-	var body_mesh := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(1.2, 0.85, 0.85)
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.95, 0.72, 0.14)
-	mat.metallic = 0.65
-	mat.roughness = 0.3
-	mat.emission_enabled = true
-	mat.emission = Color(1.0, 0.75, 0.15)
-	mat.emission_energy_multiplier = 1.4
-	bm.material = mat
-	body_mesh.mesh = bm
-	body_mesh.position = Vector3(0.0, 0.425, 0.0)
-	crate.add_child(body_mesh)
-
-	# 15m-tall golden vertical beacon beam
-	var beam := MeshInstance3D.new()
-	beam.name = "GoldenBeaconBeam"
-	var cyl := CylinderMesh.new()
-	cyl.top_radius = 0.14
-	cyl.bottom_radius = 0.32
-	cyl.height = 15.0
-	var bmat := StandardMaterial3D.new()
-	bmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	bmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	bmat.albedo_color = Color(1.0, 0.82, 0.18, 0.42)
-	bmat.emission_enabled = true
-	bmat.emission = Color(1.0, 0.82, 0.18)
-	bmat.emission_energy_multiplier = 3.5
-	cyl.material = bmat
-	beam.mesh = cyl
-	beam.position = Vector3(0.0, 7.5, 0.0)
-	crate.add_child(beam)
-
-	var light := OmniLight3D.new()
-	light.light_color = Color(1.0, 0.82, 0.2)
-	light.light_energy = 3.0
-	light.omni_range = 8.0
-	light.position = Vector3(0.0, 1.4, 0.0)
-	crate.add_child(light)
-
-	var area := Area3D.new()
-	area.name = "ProximityArea"
-	area.collision_layer = 0
-	area.collision_mask = 1
-	var acol := CollisionShape3D.new()
-	var asphere := SphereShape3D.new()
-	asphere.radius = 4.0
-	acol.shape = asphere
-	acol.position = Vector3(0.0, 0.6, 0.0)
-	area.add_child(acol)
-	crate.add_child(area)
-
-	var label := Label3D.new()
-	label.text = "[E] Open Loot Crate"
-	label.position = Vector3(0.0, 1.65, 0.0)
-	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	label.font_size = 28
-	label.pixel_size = 0.008
-	label.modulate = Color(1.0, 0.88, 0.2)
-	label.outline_size = 6
-	crate.add_child(label)
-
 	return crate
 
 

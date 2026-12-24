@@ -6,6 +6,8 @@ class_name TutorialHarvesterShowcase
 
 signal defeated(tier: int)
 
+const GLBModelLoader = preload("res://core/world/glb_model_loader.gd")
+
 const TIER_CONFIGS: Array[Dictionary] = [
 	{"tier": 1, "name": "SCRAPPER", "glb": "evil_ai_t1.glb", "vo": "vo_harvester_01_scrapper.wav", "hp": 90.0, "shield": 30.0, "height": 2.1, "color": Color(1.0, 0.42, 0.16), "taunt": "SCRAPPER ONLINE — RUN, LITTLE DRONE!"},
 	{"tier": 2, "name": "BROKER", "glb": "evil_ai_t2.glb", "vo": "vo_harvester_02_broker.wav", "hp": 120.0, "shield": 60.0, "height": 2.4, "color": Color(0.95, 0.80, 0.15), "taunt": "BROKER ACTIVE — YOUR ASSETS ARE MINE!"},

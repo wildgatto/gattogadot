@@ -1,5 +1,4 @@
 extends RefCounted
-class_name GLBModelLoader
 
 ## Unified runtime .glb loader with in-memory caching.
 ## 1. Tries ResourceLoader.load(res_path) if ResourceLoader.exists(res_path).
