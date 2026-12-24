@@ -231,6 +231,10 @@ func _on_objective_event(event_type: String, target_id: String, tags: PackedStri
 		if required_tag != "" and not tags.has(required_tag):
 			continue
 
+		var required_enemy := str(obj.get("enemy_id", ""))
+		if required_enemy != "" and target_id != required_enemy and not tags.has(required_enemy):
+			continue
+
 		var required_biome := str(obj.get("biome_id", ""))
 		if required_biome != "" and target_id != required_biome and not tags.has(required_biome) and not tags.has("biome:%s" % required_biome):
 			continue

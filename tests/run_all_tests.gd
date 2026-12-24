@@ -38,6 +38,7 @@ func _run_all() -> void:
 	_test_save_manager_roundtrip()
 	_test_campaign_runner()
 	_test_milestone3_campaigns_and_bounties()
+	_test_phase4a_drone_subversion()
 
 
 func _collect_json_files(dir_path: String, out: Array[String]) -> void:
@@ -286,3 +287,46 @@ func _test_milestone3_campaigns_and_bounties() -> void:
 			valid_bounties += 1
 	_assert(valid_bounties == 50, "Expected 50 valid BountyGenerator contracts, got %d" % valid_bounties)
 	print("[OK] Milestone 3: hostile_merger, thermal_runaway, choice_branch, timer, and %d/50 bounties verified" % valid_bounties)
+
+
+func _test_phase4a_drone_subversion() -> void:
+	var enemy_script: GDScript = load("res://core/enemies/enemy_base.gd")
+	var ally: CharacterBody3D = enemy_script.new()
+	var hostile: CharacterBody3D = enemy_script.new()
+	ally.set("enemy_id", "corp_drone")
+	ally.set("max_shield", 50.0)
+	hostile.set("enemy_id", "corp_enforcer")
+	hostile.position = Vector3(5.0, 0.0, 0.0)
+	root.add_child(ally)
+	root.add_child(hostile)
+
+	# Shielded and unshocked: cannot subvert
+	_assert(not bool(ally.call("can_subvert")), "Shielded unshocked drone should not be subvertible")
+	# SHOCK damage enables subversion
+	ally.call("receive_hit", 5.0, DamageTypes.Element.SHOCK, false, Vector3.ZERO)
+	_assert(bool(ally.call("can_subvert")), "Shocked drone should be subvertible")
+	var flipped: bool = bool(ally.call("subvert"))
+	_assert(flipped and str(ally.get("faction")) == "ALLY", "subvert() should flip faction to ALLY")
+	var target: Node3D = ally.call("_acquire_target")
+	_assert(target == hostile, "Subverted ALLY drone should target nearest HOSTILE enemy")
+
+	# Campaign load and objective completion
+	var cr_script: GDScript = load("res://core/narrative/campaign_runner.gd")
+	var cr: Node = cr_script.new()
+	root.add_child(cr)
+	var loaded: bool = bool(cr.call("load_campaign", "res://packs/base_campaign/campaigns/friendly_fire_protocol.json"))
+	_assert(loaded, "Failed to load friendly_fire_protocol.json")
+	var sb := root.get_node_or_null("/root/SignalBus")
+	if loaded and sb != null:
+		sb.emit_signal("objective_event", "sector_visited", "toxic_server_swamp", PackedStringArray([]), cr)
+		sb.emit_signal("objective_event", "enemy_subverted", "corp_drone", PackedStringArray(["corp_drone", "faction:ALLY"]), cr)
+		sb.emit_signal("objective_event", "enemy_subverted", "corp_drone", PackedStringArray(["corp_drone", "faction:ALLY"]), cr)
+		_assert(int(cr.get("current_mission_index")) == 1, "Expected friendly_fire_protocol to advance to mission 1 after 2 subversions")
+
+	root.remove_child(cr)
+	cr.free()
+	root.remove_child(ally)
+	ally.free()
+	root.remove_child(hostile)
+	hostile.free()
+	print("[OK] Phase 4A: drone subversion, ally targeting, and friendly_fire_protocol verified")

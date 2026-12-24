@@ -30,3 +30,9 @@
 - **Task 19 (T19)**: Audited `core/` and `scripts/` with clean headless boot (`godot4 --headless --quit-after 5`) and `tests/run_all_tests.gd` (94/94 green, zero errors/warnings, clean signal disconnects verified).
 - **Task 20 (T20)**: Milestone 2 backlog (T01–T20) 100% complete! Synced `STATE.md`, `OVERNIGHT_LOG.md`, and `MARATHON_BACKLOG.md`. Proceeding to Milestone 3 (Mission Engine v2 + Infinite Bounty Board + 2 new campaigns).
 - **Milestone 3 (3A + 3B)**: Upgraded `CampaignRunner` to v2 (`sector_visited`, `dungeon_breached`, `elemental_kill`, `encore_clear`, `hold_zone`, `time_limit_sec`, `choice_branch`), added `UplinkZone` (`core/narrative/uplink_zone.tscn`), `BountyGenerator` (`core/narrative/bounty_generator.gd`), and two new campaigns (`hostile_merger.json`, `thermal_runaway.json`). Extended `tests/run_all_tests.gd`: **108 passed, 0 failed, exit 0**.
+
+## Phase 4A — Friendly Fire Protocol (Drone Subversion)
+- Added `enemy_id`, `faction` (`"HOSTILE"` / `"ALLY"`), `enemy_subverted` signal, `can_subvert()`, `subvert()`, `interact()`, and ally retargeting to `core/enemies/enemy_base.gd`.
+- Added `enemy_id` filtering in `core/narrative/campaign_runner.gd` to support `enemy_subverted` objectives.
+- Created 3-mission `packs/base_campaign/campaigns/friendly_fire_protocol.json` campaign in `toxic_server_swamp`.
+- Added Phase 4A tests in `tests/run_all_tests.gd` (116 passed, 0 failed).
