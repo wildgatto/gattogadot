@@ -25,7 +25,7 @@ signal player_stats_changed(hp: float, max_hp: float, shield: float, max_shield:
 @onready var camera: Camera3D = $Head/Camera3D
 @onready var interact_ray: RayCast3D = $Head/Camera3D/InteractRay
 
-const OUTLINE_SHADER: Shader = preload("res://core/shaders/borderlands_outline.gdshader")
+const OUTLINE_SHADER: Shader = preload("res://core/shaders/ink_outline.gdshader")
 const WEAPON_VM_SCRIPT: Script = preload("res://core/combat/weapon_viewmodel.gd")
 
 var _current_interactable: Node = null

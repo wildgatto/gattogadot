@@ -78,6 +78,7 @@ func _apply_biome_atmosphere(biome: BiomeProfile) -> void:
 	if biome == null or world_env == null or world_env.environment == null:
 		return
 	var env := world_env.environment
+	env.background_mode = Environment.BG_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
 	env.sdfgi_enabled = true
 	env.ssao_enabled = true
@@ -86,9 +87,11 @@ func _apply_biome_atmosphere(biome: BiomeProfile) -> void:
 	env.fog_enabled = true
 	env.fog_light_color = biome.fog_color
 	env.fog_density = biome.fog_density
+	env.fog_sky_affect = 0.0
 	env.volumetric_fog_enabled = true
 	env.volumetric_fog_density = biome.volumetric_fog_density
 	env.volumetric_fog_albedo = biome.fog_color
+	env.volumetric_fog_sky_affect = 0.0
 
 	if not biome.hdri_path.is_empty() and ResourceLoader.exists(biome.hdri_path):
 		var tex := ResourceLoader.load(biome.hdri_path)

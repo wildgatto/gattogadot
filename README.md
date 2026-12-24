@@ -1,6 +1,6 @@
 # GattoGadot — OASIS-Scale Mod-First Looter-Shooter Platform
 
-An open-source Godot 4.7 (`Forward Plus`) looter-shooter platform inspired by **Borderlands 4**, built around a decoupled mod-first core where the official base campaign (`res://packs/base_campaign/`) loads through the exact same pipeline as community packs (`user://mods/*.pck` / `.zip`).
+An open-source Godot 4.7 (`Forward Plus`) stylized ink-outlined sci-fi looter-shooter platform, built around a decoupled mod-first core where the official base campaign (`res://packs/base_campaign/`) loads through the exact same pipeline as community packs (`user://mods/*.pck` / `.zip`).
 
 ## Project Structure
 - `core/autoloads/` — `SignalBus`, `ContentRegistry`, and `ModLoader`.
@@ -9,7 +9,7 @@ An open-source Godot 4.7 (`Forward Plus`) looter-shooter platform inspired by **
 - `packs/base_campaign/` — Official campaign pack (`manifest.json`, `maps/test_yard.tscn`, `biomes/corp_wasteland.tres`, `biomes/cryo_server_tundra.tres`).
 - `prototypes/cat_sandbox/` — Archived woodland cat prototype (`cat_path_scene.tscn`, `cat.tscn`, `cat.gd`, `cat_path_scene.gd`).
 - `scenes/main.tscn` & `scripts/main.gd` — Thin **WorldHost** mounting maps/sectors into `WorldContainer`.
-- `scripts/player.gd` — Borderlands-4-style FPS controller (double jump, directional air-dash, glide-pack, grapple hook, Repkit & Ordnance cooldown stubs).
+- `scripts/player.gd` — High-mobility FPS controller (double jump, directional air-dash, glide-pack, grapple hook, Repkit & Ordnance cooldown stubs).
 - `scripts/hud.gd` & `scenes/hud.tscn` — Sector/Seed indicator, ability cooldown bar, Compliance Override AI log feed, and **Nexus Sector Uplink** travel overlay.
 
 ## How to Run

@@ -1,4 +1,7 @@
 # Recent Git Commits
+- 2026-12-23 | dee7a44 | removed branding
+- 2026-12-23 | 8238b00 | local
+- 2026-12-24 | 74d8f70 | updates
 - 2026-12-24 | df07d16 | updates
 - 2026-12-24 | eb28c7b | Oasis scale
 - 2026-12-23 | dc944a6 | added looter shooter

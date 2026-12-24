@@ -1,13 +1,21 @@
-[gd_scene load_steps=10 format=3]
+[gd_scene load_steps=16 format=3]
 
 [ext_resource type="PackedScene" path="res://scenes/supply_crate.tscn" id="1_crate"]
 [ext_resource type="PackedScene" path="res://scenes/bunker_terminal.tscn" id="2_terminal"]
+[ext_resource type="Texture2D" path="res://packs/base_campaign/assets/textures/terrain/rocky_terrain_02_diff_2k.jpg" id="3_rock_diff"]
+[ext_resource type="Texture2D" path="res://packs/base_campaign/assets/textures/terrain/rocky_terrain_02_nor_gl_2k.jpg" id="4_rock_nor"]
+[ext_resource type="Texture2D" path="res://packs/base_campaign/assets/textures/terrain/rocky_terrain_02_rough_2k.jpg" id="5_rock_rough"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_ground"]
 size = Vector3(48, 1, 48)
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ground"]
-albedo_color = Color(0.36, 0.31, 0.24, 1)
+albedo_texture = ExtResource("3_rock_diff")
+roughness_texture = ExtResource("5_rock_rough")
+normal_enabled = true
+normal_texture = ExtResource("4_rock_nor")
+uv1_scale = Vector3(0.2, 0.2, 0.2)
+uv1_triplanar = true
 
 [sub_resource type="BoxMesh" id="BoxMesh_ground"]
 material = SubResource("StandardMaterial3D_ground")
@@ -38,6 +46,25 @@ emission_energy_multiplier = 2.0
 material = SubResource("StandardMaterial3D_beacon")
 radius = 0.4
 height = 0.8
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_wall"]
+albedo_color = Color(0.18, 0.19, 0.21, 1)
+metallic = 0.25
+roughness = 0.75
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_wall_ns"]
+size = Vector3(48, 1.8, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_wall_ns"]
+material = SubResource("StandardMaterial3D_wall")
+size = Vector3(48, 1.8, 1)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_wall_ew"]
+size = Vector3(1, 1.8, 46)
+
+[sub_resource type="BoxMesh" id="BoxMesh_wall_ew"]
+material = SubResource("StandardMaterial3D_wall")
+size = Vector3(1, 1.8, 46)
 
 [node name="TestYard" type="Node3D"]
 
@@ -115,3 +142,39 @@ mesh = SubResource("CylinderMesh_pylon")
 [node name="Beacon" type="MeshInstance3D" parent="GrapplePylonSE"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.9, 0)
 mesh = SubResource("SphereMesh_beacon")
+
+[node name="PerimeterNorth" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, -23.5)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="PerimeterNorth"]
+shape = SubResource("BoxShape3D_wall_ns")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="PerimeterNorth"]
+mesh = SubResource("BoxMesh_wall_ns")
+
+[node name="PerimeterSouth" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 23.5)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="PerimeterSouth"]
+shape = SubResource("BoxShape3D_wall_ns")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="PerimeterSouth"]
+mesh = SubResource("BoxMesh_wall_ns")
+
+[node name="PerimeterWest" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -23.5, 0.9, 0)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="PerimeterWest"]
+shape = SubResource("BoxShape3D_wall_ew")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="PerimeterWest"]
+mesh = SubResource("BoxMesh_wall_ew")
+
+[node name="PerimeterEast" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 23.5, 0.9, 0)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="PerimeterEast"]
+shape = SubResource("BoxShape3D_wall_ew")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="PerimeterEast"]
+mesh = SubResource("BoxMesh_wall_ew")

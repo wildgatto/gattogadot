@@ -30,30 +30,45 @@ vec3 get_normal(vec2 uv) {
 void fragment() {
 	vec2 texel = (1.0 / VIEWPORT_SIZE) * outline_thickness;
 	vec3 base_color = texture(screen_texture, SCREEN_UV).rgb;
+	float raw_depth = texture(depth_texture, SCREEN_UV).r;
 
-	float center_depth = get_linear_depth(SCREEN_UV, INV_PROJECTION_MATRIX);
-	if (center_depth > max_distance) {
+	if (raw_depth <= 0.0001) {
 		ALBEDO = base_color;
 	} else {
-		float d_l = get_linear_depth(SCREEN_UV + vec2(-texel.x, 0.0), INV_PROJECTION_MATRIX);
-		float d_r = get_linear_depth(SCREEN_UV + vec2(texel.x, 0.0), INV_PROJECTION_MATRIX);
-		float d_u = get_linear_depth(SCREEN_UV + vec2(0.0, -texel.y), INV_PROJECTION_MATRIX);
-		float d_d = get_linear_depth(SCREEN_UV + vec2(0.0, texel.y), INV_PROJECTION_MATRIX);
+		vec3 ndc = vec3(SCREEN_UV * 2.0 - 1.0, raw_depth);
+		vec4 view = INV_PROJECTION_MATRIX * vec4(ndc, 1.0);
+		view.xyz /= view.w;
+		float center_depth = -view.z;
 
-		float depth_diff = abs(d_l - d_r) + abs(d_u - d_d);
-		float depth_edge = smoothstep(depth_threshold, depth_threshold * 1.8, depth_diff / max(center_depth * 0.08, 0.2));
+		if (center_depth > 80.0) {
+			ALBEDO = base_color;
+		} else {
+			float d_l = get_linear_depth(SCREEN_UV + vec2(-texel.x, 0.0), INV_PROJECTION_MATRIX);
+			float d_r = get_linear_depth(SCREEN_UV + vec2(texel.x, 0.0), INV_PROJECTION_MATRIX);
+			float d_u = get_linear_depth(SCREEN_UV + vec2(0.0, -texel.y), INV_PROJECTION_MATRIX);
+			float d_d = get_linear_depth(SCREEN_UV + vec2(0.0, texel.y), INV_PROJECTION_MATRIX);
 
-		vec3 n_l = get_normal(SCREEN_UV + vec2(-texel.x, 0.0));
-		vec3 n_r = get_normal(SCREEN_UV + vec2(texel.x, 0.0));
-		vec3 n_u = get_normal(SCREEN_UV + vec2(0.0, -texel.y));
-		vec3 n_d = get_normal(SCREEN_UV + vec2(0.0, texel.y));
+			vec3 view_dir = normalize(-view.xyz);
+			vec3 view_normal = normalize(get_normal(SCREEN_UV));
+			float grazing = 1.0 - abs(dot(view_dir, view_normal));
+			float grazing_scale = 1.0 + grazing * grazing * 12.0;
+			float scaled_depth_threshold = depth_threshold * grazing_scale;
 
-		float normal_diff = length(n_l - n_r) + length(n_u - n_d);
-		float normal_edge = smoothstep(normal_threshold, normal_threshold * 1.6, normal_diff);
+			float depth_diff = abs(d_l - d_r) + abs(d_u - d_d);
+			float depth_edge = smoothstep(scaled_depth_threshold, scaled_depth_threshold * 1.8, depth_diff / max(center_depth * 0.08, 0.2));
 
-		float dist_fade = 1.0 - smoothstep(max_distance * 0.55, max_distance, center_depth);
-		float edge = clamp(max(depth_edge, normal_edge), 0.0, 1.0) * dist_fade;
+			vec3 n_l = get_normal(SCREEN_UV + vec2(-texel.x, 0.0));
+			vec3 n_r = get_normal(SCREEN_UV + vec2(texel.x, 0.0));
+			vec3 n_u = get_normal(SCREEN_UV + vec2(0.0, -texel.y));
+			vec3 n_d = get_normal(SCREEN_UV + vec2(0.0, texel.y));
 
-		ALBEDO = mix(base_color, outline_color.rgb, edge * outline_color.a);
+			float normal_diff = length(n_l - n_r) + length(n_u - n_d);
+			float normal_edge = smoothstep(normal_threshold, normal_threshold * 1.6, normal_diff);
+
+			float dist_fade = 1.0 - smoothstep(45.0, 80.0, center_depth);
+			float edge = clamp(max(depth_edge, normal_edge), 0.0, 1.0) * dist_fade;
+
+			ALBEDO = mix(base_color, outline_color.rgb, edge * outline_color.a);
+		}
 	}
 }
