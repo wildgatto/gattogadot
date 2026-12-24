@@ -21,6 +21,7 @@ var salvaged_parts: Dictionary = {}
 var escalation_best_wave: int = 0
 var discovered_hubs: Array[String] = ["nyc_spire"]
 var completed_mission_hubs: Array[String] = []
+var unlocked_act_perks: Array[String] = []
 var mission_credits: int = 0
 
 
@@ -61,7 +62,7 @@ func build_save_dict() -> Dictionary:
 		"workbench": {"salvaged_parts": salvaged_parts.duplicate(true)},
 		"escalation": {"best_wave": escalation_best_wave},
 		"world": {"discovered_hubs": discovered_hubs.duplicate()},
-		"missions": {"completed_hubs": completed_mission_hubs.duplicate(), "credits": mission_credits},
+		"missions": {"completed_hubs": completed_mission_hubs.duplicate(), "unlocked_act_perks": unlocked_act_perks.duplicate(), "credits": mission_credits},
 	}
 	if _mission_manager != null and _mission_manager.has_method("to_save_dict"):
 		data["missions"] = _mission_manager.call("to_save_dict")
@@ -153,9 +154,16 @@ func apply_save_dict(data: Dictionary) -> void:
 				var sid := str(ch)
 				if not sid.is_empty() and not completed_mission_hubs.has(sid):
 					completed_mission_hubs.append(sid)
+		var ap_v: Variant = md.get("unlocked_act_perks", [])
+		if ap_v is Array:
+			unlocked_act_perks.clear()
+			for ap in (ap_v as Array):
+				var pid := str(ap)
+				if not pid.is_empty() and not unlocked_act_perks.has(pid):
+					unlocked_act_perks.append(pid)
 		mission_credits = maxi(0, int(md.get("credits", mission_credits)))
 		if _mission_manager != null and _mission_manager.has_method("from_save_dict"):
-			_mission_manager.call("from_save_dict", {"completed_hubs": completed_mission_hubs, "credits": mission_credits})
+			_mission_manager.call("from_save_dict", {"completed_hubs": completed_mission_hubs, "unlocked_act_perks": unlocked_act_perks, "credits": mission_credits})
 	var st_v: Variant = data.get("skill_tree", {})
 	if _skill_tree != null and st_v is Dictionary:
 		var st: Dictionary = st_v

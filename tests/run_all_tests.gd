@@ -1027,10 +1027,11 @@ func _test_milestone8_governors_and_missions() -> void:
 	var accepted: bool = bool(mm.call("accept_mission", "tampa_bay_node"))
 	_assert(accepted, "accept_mission('tampa_bay_node') should succeed")
 	_assert(str(mm.call("get_hub_mission_state", "tampa_bay_node")) == "in_progress", "State should be in_progress")
+	var tampa_target := int(mm.get("target_count"))
 	mm.call("advance_progress", 1)
-	_assert(not bool(mm.get("is_ready_to_turn_in")), "1/3 relays should not be ready to turn in")
-	mm.call("advance_progress", 2)
-	_assert(bool(mm.get("is_ready_to_turn_in")), "3/3 relays should be ready to turn in")
+	_assert(not bool(mm.get("is_ready_to_turn_in")), "1/%d should not be ready to turn in" % tampa_target)
+	mm.call("advance_progress", maxi(1, tampa_target - 1))
+	_assert(bool(mm.get("is_ready_to_turn_in")), "%d/%d should be ready to turn in" % [tampa_target, tampa_target])
 	_assert(str(mm.call("get_hub_mission_state", "tampa_bay_node")) == "ready_to_turn_in", "State should be ready_to_turn_in")
 	var turned_in: bool = bool(mm.call("turn_in_mission", "tampa_bay_node"))
 	_assert(turned_in, "turn_in_mission('tampa_bay_node') should succeed")
@@ -1042,11 +1043,80 @@ func _test_milestone8_governors_and_missions() -> void:
 	mm.set("completed_hubs", [])
 	sm.call("apply_save_dict", snap)
 	_assert(bool(mm.call("is_hub_liberated", "tampa_bay_node")), "SaveManager should restore liberated hub state")
+
+	# 4. Verify all 50 states have unique titles, valid mechanics (10), valid twists (6), and 10 states per Act
+	var seen_titles: Dictionary = {}
+	var act_counts: Dictionary = {}
+	var valid_mechs: Array[String] = mm_script.VALID_MECHANICS
+	var valid_twists: Array[String] = mm_script.VALID_TWISTS
+	var mechanic_samples: Dictionary = {}
+	for h in hubs:
+		var hid := str(h.get("id", ""))
+		var m: Dictionary = mm.call("get_mission", hid)
+		var title := str(m.get("title", ""))
+		_assert(not title.is_empty() and not seen_titles.has(title), "Duplicate or empty mission title for %s: %s" % [hid, title])
+		seen_titles[title] = true
+		var mech := str(m.get("mechanic", ""))
+		_assert(valid_mechs.has(mech), "Invalid mechanic '%s' for %s" % [mech, hid])
+		if not mechanic_samples.has(mech):
+			mechanic_samples[mech] = hid
+		var twist := str(m.get("environmental_twist", ""))
+		_assert(valid_twists.has(twist), "Invalid environmental_twist '%s' for %s" % [twist, hid])
+		var act_id := str(m.get("act_id", ""))
+		act_counts[act_id] = int(act_counts.get(act_id, 0)) + 1
+	_assert(act_counts.size() == 5, "Expected 5 Regional Acts, got %d" % act_counts.size())
+	for act_id in act_counts.keys():
+		_assert(int(act_counts[act_id]) == 10, "Act %s should have 10 states (got %d)" % [act_id, int(act_counts[act_id])])
+
+	# 5. Lifecycle test across 5 distinct mechanics
+	for mech_name in ["bridge_convoy_chase", "king_of_the_hack", "vault_heist_escape", "shield_overload_chain", "apex_hazard_duel"]:
+		var sample_hid := str(mechanic_samples.get(mech_name, ""))
+		_assert(not sample_hid.is_empty(), "No sample hub found for mechanic %s" % mech_name)
+		if sample_hid.is_empty() or bool(mm.call("is_hub_liberated", sample_hid)):
+			continue
+		_assert(bool(mm.call("accept_mission", sample_hid)), "accept_mission failed for %s (%s)" % [sample_hid, mech_name])
+		var tgt := int(mm.get("target_count"))
+		mm.call("advance_progress", tgt)
+		_assert(bool(mm.get("is_ready_to_turn_in")), "Mission %s (%s) should be ready to turn in after %d progress" % [sample_hid, mech_name, tgt])
+		_assert(bool(mm.call("turn_in_mission", sample_hid)), "turn_in_mission failed for %s (%s)" % [sample_hid, mech_name])
+		_assert(bool(mm.call("is_hub_liberated", sample_hid)), "Hub %s should be liberated" % sample_hid)
+
+	# 6. Act perk unlock persistence in SaveManager
+	var act1_list: Array = mm.call("get_acts")
+	_assert(act1_list.size() == 5, "MissionManager.get_acts() should return 5 acts")
+	if not act1_list.is_empty():
+		var act1: Dictionary = act1_list[0]
+		var act1_states: Array = act1.get("states", [])
+		for h in hubs:
+			var sc := str(h.get("state_code", ""))
+			if act1_states.has(sc):
+				var hid := str(h.get("id", ""))
+				if not bool(mm.call("is_hub_liberated", hid)):
+					mm.call("accept_mission", hid)
+					mm.call("advance_progress", int(mm.get("target_count")))
+					mm.call("turn_in_mission", hid)
+		var unlocked: Array = mm.get("unlocked_act_perks")
+		_assert(unlocked.has(str(act1.get("perk_id", ""))), "Completing all 10 Act I states should unlock perk %s" % str(act1.get("perk_id", "")))
+		var snap2: Dictionary = sm.call("build_save_dict")
+		mm.set("unlocked_act_perks", [])
+		sm.call("apply_save_dict", snap2)
+		var restored_perks: Array = mm.get("unlocked_act_perks")
+		_assert(restored_perks.has(str(act1.get("perk_id", ""))), "SaveManager should persist unlocked_act_perks")
+
+	# 7. All 6 environmental twist triggers spawn cleanly
+	var twist_parent := Node3D.new()
+	root.add_child(twist_parent)
+	for tw in valid_twists:
+		var tn: Node3D = smb_script.call("spawn_environmental_twist", twist_parent, tw, Vector3.ZERO)
+		_assert(tn != null and tn.get_node_or_null("TwistTrigger") != null, "Environmental twist %s should spawn TwistTrigger" % tw)
+	root.remove_child(twist_parent)
+	twist_parent.free()
+
 	sm.free()
 
 	root.remove_child(mm)
 	mm.free()
-	print("[OK] Milestone 8: 12 governors/missions, 3 state set-pieces, mission lifecycle & SaveManager persistence verified")
+	print("[OK] Milestone 8: 50 unique missions, 10 mechanics, 6 twists, 5 Acts & SaveManager perk persistence verified")
 
 
 func _test_evil_ai_harvester_system() -> void:

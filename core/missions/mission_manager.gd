@@ -8,21 +8,46 @@ class_name MissionManager
 const GOVERNORS_PATH: String = "res://packs/base_campaign/data/governors.json"
 const MISSIONS_PATH: String = "res://packs/base_campaign/data/missions.json"
 
+const VALID_MECHANICS: Array[String] = [
+	"bridge_convoy_chase",
+	"timed_sabotage",
+	"king_of_the_hack",
+	"aerial_swarm_defense",
+	"vault_heist_escape",
+	"elevated_relay_hunt",
+	"shield_overload_chain",
+	"escort_hack_drone",
+	"hoverbike_gauntlet",
+	"apex_hazard_duel",
+]
+
+const VALID_TWISTS: Array[String] = [
+	"volcanic_vents",
+	"storm_shock_chain",
+	"blizzard_whiteout",
+	"canyon_jump_pads",
+	"prairie_tailwind",
+	"emp_billboards",
+]
+
 const EnemyBaseScript = preload("res://core/enemies/enemy_base.gd")
 const ConvoyHaulerScript = preload("res://core/narrative/convoy_hauler.gd")
 const LootPickupScene: PackedScene = preload("res://core/combat/loot_pickup.tscn")
 
 signal mission_state_changed(hub_id: String, state: String, hud_text: String)
 signal mission_completed(hub_id: String, mission_id: String, xp: int, credits: int)
+signal act_liberated(act_id: String, perk_id: String, perk_name: String)
 
 var governors_by_hub: Dictionary = {}
 var missions_by_hub: Dictionary = {}
+var acts_by_id: Dictionary = {}
 var active_hub_id: String = ""
 var active_mission: Dictionary = {}
 var current_progress: int = 0
 var target_count: int = 0
 var is_ready_to_turn_in: bool = false
 var completed_hubs: Array[String] = []
+var unlocked_act_perks: Array[String] = []
 var credits: int = 0
 
 var _spawned_root: Node3D = null
@@ -35,6 +60,7 @@ func _ready() -> void:
 func load_data() -> void:
 	governors_by_hub.clear()
 	missions_by_hub.clear()
+	acts_by_id.clear()
 	if FileAccess.file_exists(GOVERNORS_PATH):
 		var f := FileAccess.open(GOVERNORS_PATH, FileAccess.READ)
 		if f != null:
@@ -50,11 +76,60 @@ func load_data() -> void:
 		if f != null:
 			var parsed: Variant = JSON.parse_string(f.get_as_text())
 			if parsed is Dictionary:
-				var list: Variant = (parsed as Dictionary).get("missions", [])
+				var pd: Dictionary = parsed
+				var act_list: Variant = pd.get("acts", [])
+				if act_list is Array:
+					for a in (act_list as Array):
+						if a is Dictionary:
+							acts_by_id[str((a as Dictionary).get("id", ""))] = a
+				var list: Variant = pd.get("missions", [])
 				if list is Array:
 					for m in (list as Array):
 						if m is Dictionary:
 							missions_by_hub[str((m as Dictionary).get("hub_id", ""))] = m
+
+
+func get_acts() -> Array:
+	if acts_by_id.is_empty():
+		load_data()
+	var keys := acts_by_id.keys()
+	keys.sort()
+	var out: Array = []
+	for k in keys:
+		out.append((acts_by_id[k] as Dictionary).duplicate(true))
+	return out
+
+
+func get_act_progress(act_id: String) -> Dictionary:
+	if acts_by_id.is_empty():
+		load_data()
+	var act: Dictionary = acts_by_id.get(act_id, {})
+	if act.is_empty():
+		return {"liberated": 0, "total": 0, "completed": false}
+	var states: Array = act.get("states", [])
+	var lib := 0
+	for sc in states:
+		var code := str(sc)
+		for hid in completed_hubs:
+			var m: Dictionary = missions_by_hub.get(hid, {})
+			if str(m.get("state_code", "")) == code:
+				lib += 1
+				break
+	return {"liberated": lib, "total": states.size(), "completed": states.size() > 0 and lib >= states.size()}
+
+
+func _check_act_unlock(hub_id: String) -> void:
+	var m: Dictionary = missions_by_hub.get(hub_id, {})
+	var act_id := str(m.get("act_id", ""))
+	if act_id.is_empty() or not acts_by_id.has(act_id):
+		return
+	var prog := get_act_progress(act_id)
+	if bool(prog.get("completed", false)):
+		var act: Dictionary = acts_by_id[act_id]
+		var perk_id := str(act.get("perk_id", ""))
+		if not perk_id.is_empty() and not unlocked_act_perks.has(perk_id):
+			unlocked_act_perks.append(perk_id)
+			act_liberated.emit(act_id, perk_id, str(act.get("perk_name", perk_id)))
 
 
 func get_governor(hub_id: String) -> Dictionary:
@@ -120,6 +195,7 @@ func turn_in_mission(hub_id: String, skill_tree: Node = null, loot_parent: Node3
 	credits += creds
 	if not completed_hubs.has(hub_id):
 		completed_hubs.append(hub_id)
+	_check_act_unlock(hub_id)
 
 	if skill_tree != null and skill_tree.has_method("add_xp"):
 		skill_tree.call("add_xp", xp)
@@ -154,7 +230,8 @@ func get_hud_objective_text() -> String:
 		return "RETURN TO %s" % str(gov.get("name", "GOVERNOR")).to_upper()
 	var state_name := str(active_mission.get("state", active_hub_id)).to_upper()
 	var title := str(active_mission.get("title", "MISSION")).to_upper()
-	return "%s // %s (%d/%d)" % [state_name, title, current_progress, target_count]
+	var mech := str(active_mission.get("mechanic", active_mission.get("objective_type", ""))).replace("_", " ").to_upper()
+	return "%s // %s [%s] (%d/%d)" % [state_name, title, mech, current_progress, target_count]
 
 
 func clear_spawned_objectives() -> void:
@@ -166,6 +243,7 @@ func clear_spawned_objectives() -> void:
 func to_save_dict() -> Dictionary:
 	return {
 		"completed_hubs": completed_hubs.duplicate(),
+		"unlocked_act_perks": unlocked_act_perks.duplicate(),
 		"credits": credits,
 	}
 
@@ -178,6 +256,13 @@ func from_save_dict(data: Dictionary) -> void:
 			var sid := str(entry)
 			if not sid.is_empty() and not completed_hubs.has(sid):
 				completed_hubs.append(sid)
+	var ap: Variant = data.get("unlocked_act_perks", [])
+	if ap is Array:
+		unlocked_act_perks.clear()
+		for entry in (ap as Array):
+			var pid := str(entry)
+			if not pid.is_empty() and not unlocked_act_perks.has(pid):
+				unlocked_act_perks.append(pid)
 	credits = maxi(0, int(data.get("credits", credits)))
 
 
@@ -186,18 +271,10 @@ func _spawn_objectives(world_parent: Node3D, mission: Dictionary, zones: Diction
 	_spawned_root.name = "MissionObjectives_%s" % active_hub_id
 	world_parent.add_child(_spawned_root)
 
-	var otype := str(mission.get("objective_type", "clear_outpost"))
+	var otype := str(mission.get("mechanic", mission.get("objective_type", "clear_outpost")))
+	var climax_tier := int(mission.get("climax_tier", 7))
 	match otype:
-		"destroy_relays":
-			var positions: Array = zones.get("relays", [Vector3(-18, 0, -22), Vector3(0, 0, -34), Vector3(18, 0, -22)])
-			for i in range(mini(target_count, positions.size())):
-				_spawn_relay_tower(positions[i], i)
-		"clear_outpost":
-			var center: Vector3 = zones.get("outpost", Vector3(0, 0, -28))
-			for i in range(target_count):
-				var offset := Vector3(float(i - 1) * 4.5, 0.2, float(i % 2) * -4.0)
-				_spawn_mission_enemy(center + offset, i == 0, false)
-		"intercept_convoy":
+		"bridge_convoy_chase", "intercept_convoy":
 			var start_p: Vector3 = zones.get("convoy_start", Vector3(-30, 0.5, -24))
 			var end_p: Vector3 = zones.get("convoy_end", Vector3(30, 0.5, -24))
 			var convoy := ConvoyHaulerScript.new()
@@ -205,17 +282,38 @@ func _spawn_objectives(world_parent: Node3D, mission: Dictionary, zones: Diction
 			convoy.add_to_group("convoy_haulers")
 			convoy.add_to_group("objectives")
 			convoy.waypoints = [start_p, end_p]
-			convoy.move_speed = 3.8
+			convoy.move_speed = 4.2
 			_spawned_root.add_child(convoy)
 			_add_waypoint_beacon(start_p, Color(1.0, 0.72, 0.12))
 			convoy.tree_exited.connect(func() -> void:
 				if is_inside_tree() and active_hub_id == str(mission.get("hub_id", "")):
 					advance_progress(1)
 			)
-		"defeat_boss":
+		"timed_sabotage", "elevated_relay_hunt", "shield_overload_chain", "destroy_relays":
+			var positions: Array = zones.get("relays", [Vector3(-18, 0, -22), Vector3(0, 0, -34), Vector3(18, 0, -22)])
+			var elev := 6.0 if otype == "elevated_relay_hunt" else 0.0
+			for i in range(mini(target_count, positions.size())):
+				_spawn_relay_tower(positions[i] + Vector3(0, elev, 0), i)
+		"king_of_the_hack", "vault_heist_escape", "escort_hack_drone", "hoverbike_gauntlet":
+			var center: Vector3 = zones.get("outpost", Vector3(0, 0, -28))
+			for i in range(target_count):
+				var offset := Vector3(float(i - 1) * 8.0, 0.0, -float(i % 2) * 8.0)
+				_add_waypoint_beacon(center + offset, Color(0.20, 0.95, 1.0))
+				_spawn_mission_enemy(center + offset, otype == "escort_hack_drone", false)
+		"aerial_swarm_defense":
+			var center: Vector3 = zones.get("outpost", Vector3(0, 0, -28))
+			for i in range(target_count):
+				var offset := Vector3(float(i - 1) * 5.0, 2.5, float(i % 2) * -5.0)
+				_spawn_mission_enemy(center + offset, true, false)
+		"apex_hazard_duel", "defeat_boss":
 			var arena: Vector3 = zones.get("boss_arena", Vector3(0, 0, -32))
-			_spawn_mission_enemy(arena, false, true)
+			_spawn_mission_enemy(arena, false, true, climax_tier)
 			_add_waypoint_beacon(arena, Color(1.0, 0.20, 0.65))
+		"clear_outpost", _:
+			var center: Vector3 = zones.get("outpost", Vector3(0, 0, -28))
+			for i in range(target_count):
+				var offset := Vector3(float(i - 1) * 4.5, 0.2, float(i % 2) * -4.0)
+				_spawn_mission_enemy(center + offset, i == 0, false)
 
 
 func _spawn_relay_tower(pos: Vector3, idx: int) -> void:
@@ -238,15 +336,16 @@ func _spawn_relay_tower(pos: Vector3, idx: int) -> void:
 	)
 
 
-func _spawn_mission_enemy(pos: Vector3, is_drone: bool, is_boss: bool) -> void:
+func _spawn_mission_enemy(pos: Vector3, is_drone: bool, is_boss: bool, climax_tier: int = 8) -> void:
 	var enemy := EnemyBaseScript.new()
-	enemy.name = "MissionBoss" if is_boss else ("MissionDrone" if is_drone else "MissionEnforcer")
-	enemy.enemy_id = "corp_juggernaut_boss" if is_boss else ("corp_drone" if is_drone else "corp_enforcer")
+	var is_apex := is_boss and climax_tier >= 8
+	enemy.name = ("MissionApexOverlord_T8" if is_apex else "MissionForeman_T7") if is_boss else ("MissionDrone" if is_drone else "MissionEnforcer")
+	enemy.enemy_id = ("evil_ai_t8" if is_apex else "evil_ai_t7") if is_boss else ("corp_drone" if is_drone else "corp_enforcer")
 	enemy.faction = "HOSTILE"
-	enemy.max_bio = 380.0 if is_boss else (70.0 if is_drone else 110.0)
-	enemy.max_shield = 160.0 if is_boss else 50.0
+	enemy.max_bio = (480.0 if is_apex else 360.0) if is_boss else (70.0 if is_drone else 110.0)
+	enemy.max_shield = (220.0 if is_apex else 160.0) if is_boss else 50.0
 	enemy.body_color = Color(1.0, 0.15, 0.55) if is_boss else Color(1.0, 0.22, 0.25)
-	enemy.body_height = 3.2 if is_boss else 1.85
+	enemy.body_height = (3.6 if is_apex else 3.1) if is_boss else 1.85
 	enemy.position = pos + Vector3(0.0, 2.8 if is_drone else 0.1, 0.0)
 	enemy.add_to_group("objectives")
 	_spawned_root.add_child(enemy)

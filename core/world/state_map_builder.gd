@@ -91,6 +91,12 @@ static func build_hub_set_piece(parent: Node3D, hub_id: String, anchor_y: float 
 			_build_prairie_wind(root)
 
 	var gov_pos := Vector3(0.0, anchor_y, -4.2)
+	# Signature state-specific landmark accents
+	if hub_id == "st_louis_gateway_node":
+		_build_gateway_arch(root, Vector3(0.0, 0.0, -48.0))
+	elif family == "red_rock_canyon":
+		_build_red_rock_arch(root, Vector3(0.0, 0.0, -44.0))
+
 	var zones := {
 		"outpost": Vector3(0.0, anchor_y, -28.0),
 		"relays": [
@@ -518,6 +524,77 @@ static func _add_palm(parent: Node3D, pos: Vector3) -> void:
 	fronds.mesh = fm
 	fronds.position = pos + Vector3(0.0, 7.1, 0.0)
 	parent.add_child(fronds)
+
+
+static func _build_gateway_arch(root: Node3D, pos: Vector3) -> void:
+	var arch := MeshInstance3D.new()
+	arch.name = "GatewayArchLandmark"
+	var torus := TorusMesh.new()
+	torus.inner_radius = 16.0
+	torus.outer_radius = 18.2
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.84, 0.88, 0.94)
+	mat.metallic = 0.8
+	mat.roughness = 0.22
+	torus.material = mat
+	arch.mesh = torus
+	arch.rotation_degrees = Vector3(0.0, 0.0, 0.0)
+	arch.position = pos + Vector3(0.0, 2.0, 0.0)
+	root.add_child(arch)
+
+
+static func _build_red_rock_arch(root: Node3D, pos: Vector3) -> void:
+	var arch := MeshInstance3D.new()
+	arch.name = "RedRockArchLandmark"
+	var torus := TorusMesh.new()
+	torus.inner_radius = 9.0
+	torus.outer_radius = 12.2
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.78, 0.34, 0.18)
+	mat.roughness = 0.92
+	torus.material = mat
+	arch.mesh = torus
+	arch.position = pos + Vector3(0.0, 1.5, 0.0)
+	root.add_child(arch)
+
+
+## Spawns a lightweight live State Environmental Twist trigger node.
+static func spawn_environmental_twist(parent: Node3D, twist_id: String, center: Vector3) -> Node3D:
+	var twist_root := Node3D.new()
+	twist_root.name = "EnvironmentalTwist_%s" % twist_id
+	twist_root.position = center
+	twist_root.set_meta("twist_id", twist_id)
+	twist_root.add_to_group("environmental_twists")
+
+	var col: Color = Color(0.18, 0.92, 1.0)
+	match twist_id:
+		"volcanic_vents":
+			col = Color(1.0, 0.32, 0.08)
+		"storm_shock_chain":
+			col = Color(0.32, 0.82, 1.0)
+		"blizzard_whiteout":
+			col = Color(0.82, 0.94, 1.0)
+		"canyon_jump_pads":
+			col = Color(1.0, 0.72, 0.18)
+		"prairie_tailwind":
+			col = Color(0.45, 1.0, 0.52)
+		"emp_billboards":
+			col = Color(1.0, 0.20, 0.78)
+
+	_add_emissive_pillar(twist_root, Vector3(-12.0, 2.5, -6.0), col)
+	_add_emissive_pillar(twist_root, Vector3(12.0, 2.5, -6.0), col)
+
+	var area := Area3D.new()
+	area.name = "TwistTrigger"
+	var cs := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(28.0, 6.0, 18.0)
+	cs.shape = box
+	area.add_child(cs)
+	twist_root.add_child(area)
+
+	parent.add_child(twist_root)
+	return twist_root
 
 
 static func _add_emissive_pillar(parent: Node3D, pos: Vector3, col: Color) -> void:

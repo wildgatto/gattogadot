@@ -126,7 +126,10 @@ func _refresh_hub_badges() -> void:
 			btn.text = "●"
 			btn.add_theme_color_override("font_color", USWorldMap.get_biome_color(str(h.get("biome", ""))))
 	if _liberated_label != null:
-		_liberated_label.text = "STATES LIBERATED: %d / %d" % [lib_count, total]
+		var acts_done := 0
+		if SaveManager != null and SaveManager.get("unlocked_act_perks") is Array:
+			acts_done = (SaveManager.get("unlocked_act_perks") as Array).size()
+		_liberated_label.text = "STATES LIBERATED: %d / %d  |  ACTS: %d / 5" % [lib_count, total, acts_done]
 
 
 func get_hub_button_count() -> int:
