@@ -3,6 +3,7 @@ extends CanvasLayer
 
 const LegendaryDatabaseScript = preload("res://core/loot/legendary_database.gd")
 const LegendaryPerkVFXScript = preload("res://core/loot/legendary_perk_vfx.gd")
+const MegacorpMarketScript = preload("res://core/economy/megacorp_market.gd")
 
 ## M5/M11: Interactive weapon & Hover-Bike workbench UI (toggle with B).
 ## Includes live 3D weapon preview SubViewport, owned Legendary equip slots,
@@ -31,6 +32,7 @@ signal legendary_equipped(weapon_id: String)
 
 var workbench: WeaponWorkbench = null
 var active_weapon: ProceduralWeaponData = null
+var market: Node = null
 var handle_hotkey_internally: bool = true
 var active_tab: String = "weapons"
 
@@ -128,6 +130,14 @@ func _build_m11_ui() -> void:
 		refresh()
 	)
 	_tabs_box.add_child(btn_b)
+
+	var btn_m := Button.new()
+	btn_m.text = "MARKET TERMINAL"
+	btn_m.pressed.connect(func() -> void:
+		active_tab = "market"
+		refresh()
+	)
+	_tabs_box.add_child(btn_m)
 
 	_tab_content = VBoxContainer.new()
 	_tab_content.add_theme_constant_override("separation", 6)
@@ -232,6 +242,40 @@ func refresh() -> void:
 					var id_copy := str(wid)
 					lb.pressed.connect(func() -> void: equip_legendary(id_copy, sm))
 					_tab_content.add_child(lb)
+	elif active_tab == "market":
+		if market == null:
+			market = MegacorpMarketScript.new()
+			add_child(market)
+		var disc_lbl := Label.new()
+		disc_lbl.text = "Black-Market Discount: %.0f%% (max 30%%)" % [market.get_best_workbench_discount() * 100.0]
+		_tab_content.add_child(disc_lbl)
+		for snap in market.get_all_snapshots():
+			var ticker := str(snap.get("ticker", "OMNI"))
+			var row := HBoxContainer.new()
+			row.add_theme_constant_override("separation", 6)
+			var lbl := Label.new()
+			lbl.text = "%s $%.2f | Retaliation: %.0f%% | Shorts: %d" % [
+				ticker,
+				float(snap.get("price", 0.0)),
+				float(snap.get("retaliation", 0.0)),
+				int(snap.get("open_shorts", 0)),
+			]
+			row.add_child(lbl)
+			var short_btn := Button.new()
+			short_btn.text = "Short 5"
+			short_btn.pressed.connect(func() -> void:
+				market.open_short(ticker, 5, sm)
+				refresh()
+			)
+			row.add_child(short_btn)
+			var close_btn := Button.new()
+			close_btn.text = "Close Shorts"
+			close_btn.pressed.connect(func() -> void:
+				market.close_short(ticker, sm)
+				refresh()
+			)
+			row.add_child(close_btn)
+			_tab_content.add_child(row)
 	else:
 		for u in BIKE_UPGRADES:
 			var mod_id := str(u["id"])

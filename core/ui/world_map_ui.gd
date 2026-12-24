@@ -8,6 +8,8 @@ class_name WorldMapUI
 
 signal fast_travel_requested(hub_id: String)
 signal map_toggled(is_open: bool)
+signal federal_core_selected()
+signal chaos_tier_selected(tier: int)
 
 const GOVERNORS_PATH: String = "res://packs/base_campaign/data/governors.json"
 const REGION_FILTERS: Array[String] = ["ALL", "NE", "SE", "MW", "SW", "W", "AK/HI"]
@@ -29,6 +31,9 @@ var _liberated_label: Label = null
 var _detail_title: Label = null
 var _detail_meta: Label = null
 var _travel_btn: Button = null
+var _federal_core_btn: Button = null
+var _chaos_box: HBoxContainer = null
+var _endgame_manager: Node = null
 var _sector_generator: Node = null
 var _player_node: Node3D = null
 var _governors_by_hub: Dictionary = {}
@@ -130,6 +135,57 @@ func _refresh_hub_badges() -> void:
 		if SaveManager != null and SaveManager.get("unlocked_act_perks") is Array:
 			acts_done = (SaveManager.get("unlocked_act_perks") as Array).size()
 		_liberated_label.text = "STATES LIBERATED: %d / %d  |  ACTS: %d / 5" % [lib_count, total, acts_done]
+	_refresh_endgame_controls()
+
+
+func bind_endgame(endgame_mgr: Node) -> void:
+	_endgame_manager = endgame_mgr
+	_refresh_endgame_controls()
+
+
+func _refresh_endgame_controls() -> void:
+	if _panel == null:
+		return
+	var unlocked := false
+	var defeated := false
+	var current_tier := 0
+	if _endgame_manager != null:
+		unlocked = _endgame_manager.is_federal_core_unlocked
+		defeated = _endgame_manager.is_overmind_defeated
+		current_tier = _endgame_manager.chaos_tier
+	elif SaveManager != null:
+		unlocked = bool(SaveManager.get("federal_core_unlocked"))
+		defeated = bool(SaveManager.get("overmind_defeated"))
+		current_tier = int(SaveManager.get("chaos_tier"))
+
+	if _federal_core_btn == null:
+		_federal_core_btn = Button.new()
+		_federal_core_btn.name = "FederalCoreButton"
+		_federal_core_btn.text = "★ THE FEDERAL CORE (BOSS)"
+		_federal_core_btn.position = Vector2(20.0, 44.0)
+		_federal_core_btn.add_theme_color_override("font_color", Color(1.0, 0.35, 0.25))
+		_federal_core_btn.pressed.connect(func() -> void: federal_core_selected.emit())
+		_panel.add_child(_federal_core_btn)
+	_federal_core_btn.visible = unlocked
+
+	if _chaos_box == null:
+		_chaos_box = HBoxContainer.new()
+		_chaos_box.name = "ChaosTierSelector"
+		_chaos_box.position = Vector2(260.0, 44.0)
+		_chaos_box.add_theme_constant_override("separation", 4)
+		for t in range(1, 6):
+			var tb := Button.new()
+			tb.text = "C%d" % t
+			var tier_copy := t
+			tb.pressed.connect(func() -> void:
+				if _endgame_manager != null:
+					_endgame_manager.set_chaos_tier(tier_copy, SaveManager)
+				chaos_tier_selected.emit(tier_copy)
+			)
+			_chaos_box.add_child(tb)
+		_panel.add_child(_chaos_box)
+	_chaos_box.visible = defeated
+	_chaos_box.tooltip_text = "Active Chaos Tier: %d" % current_tier
 
 
 func get_hub_button_count() -> int:

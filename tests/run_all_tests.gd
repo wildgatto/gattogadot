@@ -47,6 +47,7 @@ func _run_all() -> void:
 	_test_milestone9_terrain_landmarks_sidemissions()
 	_test_milestone10_combat_juice_and_abilities()
 	_test_milestone11_legendaries_workbench_vehicles()
+	_test_milestone12_market_and_endgame()
 	_test_phase5a_visuals()
 	_test_phase5b_hud_and_feedback()
 	_test_phase5c_workbench_escalation_schema()
@@ -1408,3 +1409,78 @@ func _test_milestone11_legendaries_workbench_vehicles() -> void:
 	sm2.free()
 
 	print("[OK] Milestone 11: 50 state Legendaries, Workbench mod crafting & Hover-Bike upgrade persistence verified")
+
+
+func _test_milestone12_market_and_endgame() -> void:
+	var market_script := load("res://core/economy/megacorp_market.gd")
+	_assert(market_script != null, "M12: megacorp_market.gd must load")
+	var market = market_script.new()
+	var save_script := load("res://core/autoloads/save_manager.gd")
+	var sm = save_script.new()
+	sm.set("mission_credits", 1000)
+
+	# 1. Stock price drops on state liberation
+	var start_price: float = market.get_price("OMNI")
+	_assert(start_price == 120.0, "M12: OMNI base price should be 120.0")
+	_assert(market.open_short("OMNI", 10, sm), "M12: Opening short on OMNI should succeed")
+	var after_price: float = market.record_state_liberation("OMNI", 2, sm)
+	_assert(after_price < start_price, "M12: OMNI price must drop on state liberation")
+
+	# 2. Short-sell payout math & workbench discount
+	var payout_est: int = market.calculate_short_payout("OMNI")
+	_assert(payout_est > 300, "M12: Short payout should include collateral plus profit")
+	var closed: Dictionary = market.close_short("OMNI", sm)
+	_assert(int(closed.get("shares", 0)) == 10, "M12: Closing short must settle 10 shares")
+	_assert(int(closed.get("profit", 0)) > 0, "M12: Short profit must be positive after price drop")
+	_assert(market.get_workbench_discount("OMNI") > 0.0 and market.get_workbench_discount("OMNI") <= 0.30, "M12: Workbench discount must scale up to 30%%")
+
+	# 3. Retaliation threshold trigger & dropship reset
+	var retal_fired := [false]
+	market.retaliation_triggered.connect(func(_t: String) -> void: retal_fired[0] = true)
+	market.add_retaliation("OMNI", 100.0)
+	_assert(retal_fired[0], "M12: Retaliation signal must fire at 100%%")
+	var dropship_script := load("res://core/combat/bounty_dropship.gd")
+	_assert(dropship_script != null, "M12: bounty_dropship.gd must load")
+	var dropship = dropship_script.new()
+	dropship.bind_market(market)
+	dropship.warp_in("OMNI", Vector3.ZERO)
+	_assert(dropship.is_active and dropship.alive_hunters == dropship.squad_size, "M12: Dropship should deploy squad on warp-in")
+	for _i in range(dropship.squad_size):
+		dropship.notify_hunter_defeated()
+	_assert(not dropship.is_active and market.get_retaliation("OMNI") == 0.0, "M12: Defeating squad must reset retaliation meter")
+
+	# 4. Federal Core unlock conditions & Overmind phases
+	var endgame_script := load("res://core/world/endgame_manager.gd")
+	_assert(endgame_script != null, "M12: endgame_manager.gd must load")
+	var eg = endgame_script.new()
+	_assert(not eg.check_federal_core_unlock(["act1", "act2", "act3", "act4"]), "M12: Federal Core must stay locked below 5 acts")
+	_assert(eg.check_federal_core_unlock(["act1", "act2", "act3", "act4", "act5"]), "M12: Federal Core must unlock at 5 acts")
+	_assert(eg.start_overmind_encounter(), "M12: Overmind encounter must start once unlocked")
+	for _p in range(4):
+		eg.destroy_shield_pylon()
+	_assert(eg.current_phase == 2 and eg.orbital_beams_active and eg.harvester_reinforcements_spawned, "M12: Destroying pylons must enter Phase 2")
+	eg.damage_overmind(8000.0)
+	_assert(eg.current_phase == 3, "M12: Damaging Overmind below 35%% must enter Phase 3 meltdown")
+	eg.damage_overmind(5000.0)
+	_assert(eg.is_overmind_defeated and eg.max_chaos_tier_unlocked == 5, "M12: Defeating Overmind must unlock Chaos Tiers 1-5")
+
+	# 5. Chaos Tier scaling & persistence
+	_assert(eg.set_chaos_tier(3, sm), "M12: Selecting Chaos Tier 3 should succeed")
+	var sc3: Dictionary = endgame_script.call("get_chaos_scaling", 3)
+	_assert(bool(sc3.get("double_environmental_twists", false)), "M12: Chaos Tier >= 1 must enable double environmental twists")
+	_assert(float(sc3.get("enemy_density_mult", 1.0)) > 1.0, "M12: Chaos Tier 3 must scale enemy density")
+	_assert(float(sc3.get("mythic_roll_mult", 1.0)) > 1.0, "M12: Chaos Tier 3 must boost Mythic roll multiplier")
+	sm.set("federal_core_unlocked", eg.is_federal_core_unlocked)
+	sm.set("overmind_defeated", eg.is_overmind_defeated)
+	sm.set("max_chaos_tier_unlocked", eg.max_chaos_tier_unlocked)
+	var saved: Dictionary = sm.call("build_save_dict")
+	var sm2 = save_script.new()
+	sm2.call("apply_save_dict", saved)
+	_assert(bool(sm2.get("federal_core_unlocked")) and bool(sm2.get("overmind_defeated")) and int(sm2.get("chaos_tier")) == 3, "M12: Endgame & Chaos Tier must persist across save/load")
+
+	dropship.free()
+	market.free()
+	eg.free()
+	sm.free()
+	sm2.free()
+	print("[OK] Milestone 12: Megacorp Market, Bounty Dropship, Federal Core & Chaos Tiers verified")

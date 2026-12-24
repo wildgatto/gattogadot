@@ -4,16 +4,65 @@ extends Node3D
 ## Holographic 10m x 6m crashing OMNI stock billboard visible from player spawn.
 ## Renders a glowing cyan grid, thick neon-red plunging line chart, and downward arrow.
 
+const MegacorpMarketScript = preload("res://core/economy/megacorp_market.gd")
+
 @export var billboard_size: Vector2 = Vector2(10.0, 6.0)
 @export var ticker_symbol: String = "OMNI"
 @export var stock_price: float = 94.20
+@export var crash_alert_text: String = ""
 
 var _viewport: SubViewport = null
 var _canvas: Control = null
+var _market: Node = null
+var _cycle_index: int = 0
+var _cycle_timer: float = 0.0
 
 
 func _ready() -> void:
 	_build_billboard()
+
+
+func _process(delta: float) -> void:
+	if _market == null:
+		return
+	_cycle_timer += delta
+	if _cycle_timer >= 4.0:
+		_cycle_timer = 0.0
+		_cycle_index = (_cycle_index + 1) % MegacorpMarketScript.CORPS.size()
+		var t: String = MegacorpMarketScript.CORPS[_cycle_index]
+		update_from_market(_market, t)
+
+
+func bind_market(market: Node) -> void:
+	_market = market
+	if _market != null:
+		if not _market.stock_updated.is_connected(_on_market_stock_updated):
+			_market.stock_updated.connect(_on_market_stock_updated)
+		if not _market.crash_alert.is_connected(_on_market_crash_alert):
+			_market.crash_alert.connect(_on_market_crash_alert)
+		update_from_market(_market, ticker_symbol)
+
+
+func update_from_market(market: Node, ticker: String) -> void:
+	ticker_symbol = ticker
+	stock_price = float(market.call("get_price", ticker))
+	var snap: Dictionary = market.call("get_ticker_snapshot", ticker)
+	crash_alert_text = str(snap.get("alert", ""))
+	if _canvas != null:
+		_canvas.queue_redraw()
+
+
+func _on_market_stock_updated(ticker: String, price: float, _delta_pct: float) -> void:
+	if ticker == ticker_symbol:
+		update_price(price)
+
+
+func _on_market_crash_alert(ticker: String, price: float, message: String) -> void:
+	ticker_symbol = ticker
+	stock_price = price
+	crash_alert_text = message
+	if _canvas != null:
+		_canvas.queue_redraw()
 
 
 func update_price(price: float) -> void:
@@ -92,6 +141,9 @@ class _HoloChartControl extends Control:
 		var bb = get_meta("billboard") if has_meta("billboard") else null
 		var ticker := String(bb.ticker_symbol) if bb != null else "OMNI"
 		var price := float(bb.stock_price) if bb != null else 94.20
+		var alert := String(bb.crash_alert_text) if bb != null else ""
 		var font := ThemeDB.fallback_font
 		if font != null:
 			draw_string(font, Vector2(28, 52), "%s  $%.2f  ▼" % [ticker, price], HORIZONTAL_ALIGNMENT_LEFT, -1, 34, Color(1.0, 0.28, 0.28, 1.0))
+			if not alert.is_empty():
+				draw_string(font, Vector2(28, h - 24), alert, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1.0, 0.85, 0.25, 1.0))

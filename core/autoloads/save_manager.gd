@@ -34,6 +34,10 @@ var hover_bike_upgrades: Dictionary = {
 	"ramming_shield": 0,
 	"plasma_turret": 0,
 }
+var federal_core_unlocked: bool = false
+var overmind_defeated: bool = false
+var chaos_tier: int = 0
+var max_chaos_tier_unlocked: int = 0
 
 
 func _ready() -> void:
@@ -78,6 +82,12 @@ func build_save_dict() -> Dictionary:
 		"resources": state_resources.duplicate(true),
 		"crafted_mods": crafted_weapon_mods.duplicate(true),
 		"hover_bike_upgrades": hover_bike_upgrades.duplicate(true),
+		"endgame": {
+			"federal_core_unlocked": federal_core_unlocked,
+			"overmind_defeated": overmind_defeated,
+			"chaos_tier": chaos_tier,
+			"max_chaos_tier_unlocked": max_chaos_tier_unlocked,
+		},
 	}
 	if _mission_manager != null and _mission_manager.has_method("to_save_dict"):
 		data["missions"] = _mission_manager.call("to_save_dict")
@@ -208,6 +218,13 @@ func apply_save_dict(data: Dictionary) -> void:
 	if hb_v is Dictionary:
 		for uk in ["turbo_boost", "jump_thrusters", "ramming_shield", "plasma_turret"]:
 			hover_bike_upgrades[uk] = clampi(int((hb_v as Dictionary).get(uk, 0)), 0, 5)
+	var eg_v: Variant = data.get("endgame", {})
+	if eg_v is Dictionary:
+		var eg: Dictionary = eg_v
+		federal_core_unlocked = bool(eg.get("federal_core_unlocked", false))
+		overmind_defeated = bool(eg.get("overmind_defeated", false))
+		max_chaos_tier_unlocked = clampi(int(eg.get("max_chaos_tier_unlocked", 5 if overmind_defeated else 0)), 0, 5)
+		chaos_tier = clampi(int(eg.get("chaos_tier", 0)), 0, max_chaos_tier_unlocked)
 	var st_v: Variant = data.get("skill_tree", {})
 	if _skill_tree != null and st_v is Dictionary:
 		var st: Dictionary = st_v
