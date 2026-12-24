@@ -1,0 +1,28 @@
+{
+  "slots": {
+    "barrel": [
+      {
+        "id": "ex_ion_barrel",
+        "name": "Ion-Rifled Barrel",
+        "damage_mult": 1.12,
+        "fire_rate_mult": 1.0,
+        "spread_mult": 0.9
+      }
+    ],
+    "receiver": [
+      {
+        "id": "ex_pulse_receiver",
+        "name": "Pulse Receiver",
+        "damage_mult": 1.05,
+        "fire_rate_mult": 1.08
+      }
+    ]
+  },
+  "manufacturers": [
+    {
+      "id": "helios_dynamics",
+      "name": "Helios Dynamics",
+      "quirk": "Stable long-range plasma venting"
+    }
+  ]
+}

@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gattogadot.local/schemas/weapon_parts.schema.json",
+  "title": "GattoGadot Procedural Weapon Parts Table",
+  "type": "object",
+  "required": ["slots"],
+  "properties": {
+    "slots": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": ["id", "name"],
+          "properties": {
+            "id": { "type": "string" },
+            "name": { "type": "string" },
+            "damage_mult": { "type": "number" },
+            "fire_rate_mult": { "type": "number" },
+            "magazine_bonus": { "type": "integer" },
+            "spread_mult": { "type": "number" }
+          }
+        }
+      }
+    },
+    "manufacturers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "name"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "quirk": { "type": "string" }
+        }
+      }
+    }
+  }
+}

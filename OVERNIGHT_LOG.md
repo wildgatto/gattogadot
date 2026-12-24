@@ -23,3 +23,4 @@
 
 - **Task 13 (T13)**: Built `core/autoloads/save_manager.gd` and registered `SaveManager` autoload in `project.godot`. Serializes/restores SkillTree progression, 4-slot procedural weapon loadout, and CampaignRunner progress + Alignment Drift flags to `user://saves/profile.json` with auto-save on sector travel, mission completion, and skill unlock.
 - **Task 14 (T14)**: Added `toggle_mod_manager` (`M`) to `project.godot`, built `core/ui/mod_manager_ui.tscn` + `.gd` wired into `scripts/main.gd`, and extended `core/autoloads/mod_loader.gd` with `user://mods_config.json` persistence, content counts, and `VALID`/`WARN` schema badges.
+- **Task 15 (T15)**: Created `docs/modding/README.md`, JSON schemas (`manifest.schema.json`, `campaign.schema.json`, `weapon_parts.schema.json`), and a valid `docs/modding/example_pack/` template. All 6 JSON files validated with `python3 -m json.tool`.

@@ -1,0 +1,24 @@
+{
+  "id": "example_pack:sample_mission",
+  "title": "Relay Calibration",
+  "missions": [
+    {
+      "id": "m1_relay_ping",
+      "title": "Ping the Relay",
+      "voiceover_start": "[AI] Custom pack online. Please poke the nearest corporate relay.",
+      "voiceover_complete": "[AI] Relay hijacked. Nice work, freelancer.",
+      "alignment_flag": "example_pack_relay_hijacked",
+      "reward_xp": 120,
+      "objectives": [
+        {
+          "id": "obj_hack_relay",
+          "label": "Hack a Terminal",
+          "event": "interacted",
+          "tag": "terminal",
+          "count": 1,
+          "voiceover_complete": "[AI] Terminal compromised."
+        }
+      ]
+    }
+  ]
+}
