@@ -1,6 +1,8 @@
 # Recent Git Commits
-- 2026-12-24 | e4f0bcc | blah
-- 2026-12-24 | 4ecd8bf | blah
+- 2026-12-23 | 99bef01 | updated gitinore
+- 2026-12-23 | 44cb949 | updates
+- 2026-12-23 | dee7a44 | removed branding
+- 2026-12-23 | 8238b00 | local
 - 2026-12-24 | 74d8f70 | updates
 - 2026-12-24 | df07d16 | updates
 - 2026-12-24 | eb28c7b | Oasis scale
@@ -12,5 +14,3 @@
 - 2026-12-01 | b3046d9 | Auto-sync from Google Drive (2026-12-01T16:17:02-05:00)
 - 2026-12-01 | 7ca0fb5 | feat: add initial scenes, player, cat, and game assets
 - 2026-12-01 | 86eb490 | Auto-sync from Google Drive (2026-12-01T15:51:05-05:00)
-- 2026-12-01 | f197ad7 | Auto-sync from Google Drive (2026-12-01T15:31:11-05:00)
-- 2026-12-01 | d30dfcb | feat: add agent guidelines, workflows, and session state tracking documentation

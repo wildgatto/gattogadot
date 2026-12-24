@@ -1,0 +1,36 @@
+# Godot 4
+.godot/
+
+# Imported assets
+.import/
+
+# Exported builds and credentials
+build/
+dist/
+export.cfg
+export_credentials.cfg
+*.pck
+*.zip
+*.exe
+*.dmg
+*.app
+*.apk
+*.aab
+
+# Mono
+.mono/
+.data*/
+mono_crash.*.json
+mono_crash.*.blob
+
+# Editor directories
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS files
+.DS_Store
+Thumbs.db
+Desktop.ini

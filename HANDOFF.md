@@ -1,5 +1,5 @@
 # Active Session Handoff
-- **Goal:** Milestone 1 of GattoGadot (OASIS-scale, mod-first Borderlands-4-inspired looter-shooter platform in Godot 4.7).
+- **Goal:** Milestone 1 of GattoGadot (OASIS-scale, mod-first stylized ink-outlined sci-fi looter-shooter platform in Godot 4.7).
 - **Current Status:** Milestone 1 implemented. `addons/godot_ai` and `_mcp_game_helper` left untouched.
 - **Verification Note:** `godot` / `godot4` was not on `PATH` in this environment; `manifest.json` was validated via Python. Open the project in Godot 4.7 and press **F5** to verify runtime behavior.
 - **Milestone 2 Checklist:**
