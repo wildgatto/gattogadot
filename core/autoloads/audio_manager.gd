@@ -16,6 +16,26 @@ const VO_CLIPS: Dictionary = {
 	"state_liberated": "res://packs/base_campaign/assets/audio/vo/vo_state_liberated.wav",
 }
 
+const MUSIC_MAIN_MENU_PATH: String = "res://packs/base_campaign/assets/audio/music/music_main_menu.ogg"
+const MUSIC_BUS_NAME: String = "Music"
+
+const HARVESTER_TIER_VO: Array[String] = [
+	"res://packs/base_campaign/assets/audio/vo/vo_harvester_01_scrapper.wav",
+	"res://packs/base_campaign/assets/audio/vo/vo_harvester_02_drone.wav",
+	"res://packs/base_campaign/assets/audio/vo/vo_harvester_03_ripper.wav",
+	"res://packs/base_campaign/assets/audio/vo/vo_harvester_04_warden.wav",
+	"res://packs/base_campaign/assets/audio/vo/vo_harvester_05_dreadnought.wav",
+	"res://packs/base_campaign/assets/audio/vo/vo_harvester_06_overseer.wav",
+	"res://packs/base_campaign/assets/audio/vo/vo_harvester_07_behemoth.wav",
+	"res://packs/base_campaign/assets/audio/vo/vo_harvester_08_apex.wav",
+]
+
+const CORP_PA_VO: Dictionary = {
+	"omnisynergy": "res://packs/base_campaign/assets/audio/vo/vo_corp_omnisynergy_pa.wav",
+	"vektorcore": "res://packs/base_campaign/assets/audio/vo/vo_corp_vektorcore_pa.wav",
+	"nullforge": "res://packs/base_campaign/assets/audio/vo/vo_corp_nullforge_pa.wav",
+}
+
 var _players: Array[AudioStreamPlayer] = []
 var _next_player: int = 0
 var _vo_player: AudioStreamPlayer = null
@@ -215,3 +235,78 @@ func play_biome_ambience(region: String) -> void:
 		var sample := sin(phase) * (1.0 - noise_mix) + randf_range(-1.0, 1.0) * noise_mix
 		var v := sample * env
 		pb.push_frame(Vector2(v, v))
+
+
+var _music_player: AudioStreamPlayer = null
+var music_volume_db: float = -6.0
+
+
+func set_music_volume_db(db: float) -> void:
+	music_volume_db = clampf(db, -60.0, 6.0)
+	if AudioServer.get_bus_index(MUSIC_BUS_NAME) == -1:
+		var idx := AudioServer.bus_count
+		AudioServer.add_bus(idx)
+		AudioServer.set_bus_name(idx, MUSIC_BUS_NAME)
+	AudioServer.set_bus_volume_db(AudioServer.get_bus_index(MUSIC_BUS_NAME), music_volume_db)
+	if _music_player != null:
+		_music_player.volume_db = music_volume_db
+
+
+func play_main_menu_music() -> bool:
+	if not _enabled or not ResourceLoader.exists(MUSIC_MAIN_MENU_PATH):
+		return false
+	if AudioServer.get_bus_index(MUSIC_BUS_NAME) == -1:
+		var idx := AudioServer.bus_count
+		AudioServer.add_bus(idx)
+		AudioServer.set_bus_name(idx, MUSIC_BUS_NAME)
+	if _music_player == null:
+		_music_player = AudioStreamPlayer.new()
+		_music_player.bus = MUSIC_BUS_NAME
+		_music_player.volume_db = music_volume_db
+		add_child(_music_player)
+	var stream := load(MUSIC_MAIN_MENU_PATH) as AudioStream
+	if stream == null:
+		return false
+	_music_player.stream = stream
+	_music_player.play()
+	return true
+
+
+func play_harvester_tier_vo(tier: int) -> bool:
+	if not _enabled or _vo_player == null:
+		return false
+	var idx := clampi(tier - 1, 0, HARVESTER_TIER_VO.size() - 1)
+	var path := HARVESTER_TIER_VO[idx]
+	if not ResourceLoader.exists(path):
+		return play_vo_harvester_taunt()
+	var stream := load(path) as AudioStream
+	if stream == null:
+		return false
+	_vo_player.stop()
+	_vo_player.stream = stream
+	_vo_player.play()
+	return true
+
+
+func play_corp_pa(corp_name: String) -> bool:
+	if not _enabled or _vo_player == null:
+		return false
+	var key := corp_name.to_lower()
+	if "omni" in key:
+		key = "omnisynergy"
+	elif "vektor" in key:
+		key = "vektorcore"
+	elif "null" in key:
+		key = "nullforge"
+	else:
+		return false
+	var path := str(CORP_PA_VO.get(key, ""))
+	if path.is_empty() or not ResourceLoader.exists(path):
+		return false
+	var stream := load(path) as AudioStream
+	if stream == null:
+		return false
+	_vo_player.stop()
+	_vo_player.stream = stream
+	_vo_player.play()
+	return true
