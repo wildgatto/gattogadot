@@ -95,7 +95,7 @@ func set_mission_state(new_state: String) -> void:
 
 func _refresh_labels() -> void:
 	if _name_label != null:
-		var state_tag := str(governor_data.get("state", "")).to_upper()
+		var state_tag := str(governor_data.get("state_code", "")).to_upper()
 		_name_label.text = "%s\n[%s]" % [npc_name, state_tag]
 	if _marker_label != null:
 		match mission_state:
@@ -130,7 +130,7 @@ func _rebuild_visuals() -> void:
 	var accent := Color.from_string(str(palette.get("accent", "#00e5ff")), Color(0.0, 0.9, 1.0))
 	var hat_kind := str(palette.get("hat", "none"))
 	var asset_id := str(governor_data.get("asset_id", ""))
-	var state_code := str(governor_data.get("state", "")).to_lower().strip_edges()
+	var state_code := str(governor_data.get("state_code", "")).to_lower().strip_edges()
 	var model_path := GLBModelLoader.find_governor_glb(state_code)
 	if model_path.is_empty() and not asset_id.is_empty():
 		var model_dir := AssetResolver.MODELS_ROOT.path_join(asset_id)
