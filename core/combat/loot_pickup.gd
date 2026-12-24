@@ -8,7 +8,7 @@ extends StaticBody3D
 ## get_interaction_prompt()/set_highlighted(); interact() feeds the
 ## weapon into the player's 4-slot loadout.
 
-@export var weapon: ProceduralWeaponData = null
+var weapon: ProceduralWeaponData = null
 
 @onready var _weapon_box: MeshInstance3D = get_node_or_null("WeaponBox") as MeshInstance3D
 @onready var _beam: MeshInstance3D = get_node_or_null("RarityBeam") as MeshInstance3D

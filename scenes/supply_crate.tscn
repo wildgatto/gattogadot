@@ -14,9 +14,9 @@ size = Vector3(1.2, 1.0, 1.2)
 
 [node name="SupplyCrate" type="StaticBody3D"]
 script = ExtResource("1_interact")
-display_name = "Vault-Tec Supply Crate"
+display_name = "OmniSynergy Supply Crate"
 action_verb = "Loot"
-inspect_message = "Found 2x Stimpaks, 18x 10mm Rounds, and Scrap Metal."
+inspect_message = "Cracked open corporate supply cache."
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
 shape = SubResource("BoxShape3D_crate")

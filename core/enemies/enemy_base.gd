@@ -24,6 +24,10 @@ signal enemy_died(enemy: EnemyBase)
 @export var body_radius: float = 0.45
 @export var body_height: float = 1.6
 
+@export_group("Loot")
+@export var loot_drop_scene: PackedScene = preload("res://core/combat/loot_pickup.tscn")
+@export_range(0.0, 1.0) var loot_drop_chance: float = 1.0
+
 var health: CoreHealthComponent = null
 
 var _target: Node3D = null
@@ -167,5 +171,22 @@ func _on_died(_owner: Node, _killer: Node) -> void:
 	if _dead:
 		return
 	_dead = true
+	_spawn_loot_drop()
 	enemy_died.emit(self)
 	queue_free()
+
+
+func _spawn_loot_drop() -> void:
+	if loot_drop_scene == null or randf() > loot_drop_chance:
+		return
+	var parent := get_parent()
+	if parent == null and get_tree():
+		parent = get_tree().current_scene
+	if parent == null:
+		return
+	var pickup := loot_drop_scene.instantiate() as CoreLootPickup
+	if pickup == null:
+		return
+	pickup.weapon = ProceduralWeaponGenerator.generate()
+	pickup.global_position = global_position + Vector3(0.0, 0.05, 0.0)
+	parent.call_deferred("add_child", pickup)

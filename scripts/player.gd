@@ -368,6 +368,28 @@ func _emit_cooldowns() -> void:
 	)
 
 
+func get_active_weapon() -> ProceduralWeaponData:
+	return _current_weapon()
+
+
+func pickup_procedural_weapon(weapon: ProceduralWeaponData) -> void:
+	if weapon == null:
+		return
+	if _loadout.is_empty():
+		_loadout.append(weapon)
+		_ammo_in_mag.append(weapon.magazine_size)
+		_active_slot = 0
+	else:
+		_loadout[_active_slot] = weapon
+		_ammo_in_mag[_active_slot] = weapon.magazine_size
+	if _is_reloading():
+		_reload_timer = -1.0
+		if _weapon_vm:
+			_weapon_vm.set_reloading(false)
+	_apply_active_weapon()
+	_emit_loadout()
+
+
 func pickup_weapon(weapon: WeaponData) -> void:
 	if weapon_controller:
 		weapon_controller.add_weapon(weapon)
