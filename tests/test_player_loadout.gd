@@ -76,10 +76,15 @@ func _run_tests() -> void:
 	# 2. Hitscan fire drains the enemy's shield/health and decrements the magazine.
 	# Aim slightly downward: the headless camera sits at y~2.0 while the raider's
 	# capsule tops out at y=1.8, so a level ray would pass over its head.
+	# Both bodies are frozen: with no floor in this scene, gravity would drop
+	# them by a load-dependent number of physics ticks per frame, which could
+	# shift the raider out from under the aimed ray (flaky 135 -> 135 misses).
+	player.set_physics_process(false)
 	player.get_node("Head/Camera3D").rotation.x = deg_to_rad(-10.0)
 	var enemy = load("res://scenes/enemy_raider.tscn").instantiate()
 	scene.add_child(enemy)
 	enemy.global_position = Vector3(0.0, 0.0, -4.0)
+	enemy.set_physics_process(false)
 	for _i in 2:
 		await process_frame
 	var total_before: float = enemy.health.current_shield + enemy.health.current_health
