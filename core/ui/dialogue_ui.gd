@@ -103,6 +103,53 @@ func open_for_governor(gov_data: Dictionary, mission_state: String, mission_titl
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
+func open_for_side_mission(gov_data: Dictionary, side_mission: Dictionary, side_state: String) -> void:
+	if _panel == null:
+		_build_ui()
+	current_hub_id = str(side_mission.get("hub_id", gov_data.get("hub_id", "")))
+	var accent := Color(1.0, 0.72, 0.16)
+	var primary := Color(0.22, 0.14, 0.08)
+
+	if _badge != null:
+		_badge.color = primary
+	if _badge_lbl != null:
+		_badge_lbl.text = str(side_mission.get("state_code", "US")).left(2).to_upper()
+		_badge_lbl.add_theme_color_override("font_color", accent)
+	if _name_lbl != null:
+		_name_lbl.text = "%s  //  LANDMARK ALERT" % str(gov_data.get("name", "Governor")).to_upper()
+		_name_lbl.add_theme_color_override("font_color", accent)
+	if _title_lbl != null:
+		_title_lbl.text = str(side_mission.get("title", "Evil AI Scheme"))
+	if _catchphrase_lbl != null:
+		_catchphrase_lbl.text = str(side_mission.get("description", ""))
+
+	var body_text := ""
+	match side_state:
+		"available":
+			body_text = str(side_mission.get("governor_briefing", side_mission.get("description", "")))
+			_accept_btn.visible = true
+			_turn_in_btn.visible = false
+		"ready_to_turn_in":
+			body_text = str(side_mission.get("governor_completion", "Scheme neutralized!"))
+			_accept_btn.visible = false
+			_turn_in_btn.visible = true
+		"completed":
+			body_text = "%s\n\n[SCHEME NEUTRALIZED ★]" % str(side_mission.get("governor_completion", ""))
+			_accept_btn.visible = false
+			_turn_in_btn.visible = false
+		_:
+			body_text = str(side_mission.get("governor_briefing", side_mission.get("description", "")))
+			_accept_btn.visible = false
+			_turn_in_btn.visible = false
+
+	if _body_lbl != null:
+		_body_lbl.text = body_text
+
+	is_open = true
+	visible = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
 func close_dialogue() -> void:
 	if not is_open:
 		return

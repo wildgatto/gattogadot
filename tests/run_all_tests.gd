@@ -1212,11 +1212,30 @@ func _test_milestone9_terrain_landmarks_sidemissions() -> void:
 	var sm_list: Array = (sm_parsed as Dictionary).get("side_missions", [])
 	_assert(sm_list.size() == 50, "side_missions.json must contain at least 50 side missions, got %d" % sm_list.size())
 	var sm_titles: Dictionary = {}
+	var sm_descs: Dictionary = {}
+	var found_mo_wormhole := false
+	var found_az_ewaste := false
 	for entry in sm_list:
-		var title := str((entry as Dictionary).get("title", ""))
+		var ed := entry as Dictionary
+		var title := str(ed.get("title", ""))
+		var desc := str(ed.get("description", ""))
+		var brief := str(ed.get("governor_briefing", ""))
+		var comp := str(ed.get("governor_completion", ""))
 		_assert(not title.is_empty(), "Every side mission must have a non-empty title")
 		_assert(not sm_titles.has(title), "Duplicate side mission title found: %s" % title)
+		_assert(not desc.is_empty(), "Every side mission must have a non-empty description")
+		_assert(not sm_descs.has(desc), "Duplicate side mission description found: %s" % desc)
+		_assert(not brief.is_empty(), "Every side mission must have a non-empty governor_briefing")
+		_assert(not comp.is_empty(), "Every side mission must have a non-empty governor_completion")
 		sm_titles[title] = true
+		sm_descs[desc] = true
+		var sc := str(ed.get("state_code", ""))
+		if sc == "MO" and desc.to_lower().contains("wormhole"):
+			found_mo_wormhole = true
+		if sc == "AZ" and desc.to_lower().contains("e-waste"):
+			found_az_ewaste = true
+	_assert(found_mo_wormhole, "MO side mission must feature the Gateway Arch wormhole scheme")
+	_assert(found_az_ewaste, "AZ side mission must feature the Grand Canyon e-waste scheme")
 
 	# 2. Heightmap terrain non-flat for CO/HI/AZ/AK with flat arrival pad + MO Gateway Arch
 	var test_root := Node3D.new()
@@ -1238,6 +1257,10 @@ func _test_milestone9_terrain_landmarks_sidemissions() -> void:
 	var mo_built := StateMapBuilder.build_hub_set_piece(test_root, "st_louis_arch_gate", 0.0)
 	var mo_root := mo_built.get("root") as Node3D
 	_assert(mo_root != null and mo_root.find_child("GatewayArchLandmark", true, false) != null, "Missouri st_louis_arch_gate must spawn GatewayArchLandmark")
+	_assert(mo_root != null and mo_root.find_child("SchemeProp_st_louis_arch_gate", true, false) != null, "Missouri st_louis_arch_gate must spawn SchemeProp_st_louis_arch_gate")
+	var az_built := StateMapBuilder.build_hub_set_piece(test_root, "phoenix_sun_forge", 0.0)
+	var az_root := az_built.get("root") as Node3D
+	_assert(az_root != null and az_root.find_child("SchemeProp_phoenix_sun_forge", true, false) != null, "Arizona phoenix_sun_forge must spawn SchemeProp_phoenix_sun_forge")
 	root.remove_child(test_root)
 	test_root.free()
 

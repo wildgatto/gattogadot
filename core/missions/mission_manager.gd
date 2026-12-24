@@ -370,6 +370,9 @@ func complete_side_mission(hub_id: String, skill_tree: Node = null, loot_parent:
 	side_mission_completed.emit(hub_id, smid, xp, creds)
 	side_mission_state_changed.emit(hub_id, "completed", "LANDMARK SIDE MISSION COMPLETE ★")
 	if is_inside_tree():
+		for prop in get_tree().get_nodes_in_group("scheme_props"):
+			if prop is Node3D and str(prop.get_meta("hub_id", "")) == hub_id:
+				StateMapBuilder.destroy_scheme_prop(prop as Node3D)
 		var save_mgr := get_node_or_null("/root/SaveManager")
 		if save_mgr != null and save_mgr.has_method("save_profile"):
 			save_mgr.call("save_profile")

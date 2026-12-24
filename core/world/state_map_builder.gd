@@ -298,9 +298,11 @@ static func build_hub_set_piece(parent: Node3D, hub_id: String, anchor_y: float 
 	elif not lm_type.is_empty() and lm_type != "nyc_hero":
 		_build_signature_landmark(root, lm_type, lm_pos)
 
+	var scheme_prop: Node3D = null
 	if not lm_name.is_empty() and lm_type != "nyc_hero":
 		_add_landmark_plaque(root, lm_pos + Vector3(0.0, 9.5, 6.0), lm_id, lm_name)
 		_spawn_side_mission_terminal(root, hub_id, lm_pos + Vector3(6.0, 0.0, 12.0), lm_name)
+		scheme_prop = build_scheme_prop(root, hub_id, lm_pos)
 
 	var zones := {
 		"outpost": Vector3(0.0, sample_terrain_height(0.0, -28.0, hub_id), -28.0),
@@ -325,7 +327,161 @@ static func build_hub_set_piece(parent: Node3D, hub_id: String, anchor_y: float 
 		"geography": geo,
 		"landmark_id": lm_id,
 		"landmark_name": lm_name,
+		"scheme_prop": scheme_prop,
 	}
+
+
+static func _get_scheme_prop_type(hub_id: String) -> String:
+	var sm_path := "res://packs/base_campaign/data/side_missions.json"
+	if not FileAccess.file_exists(sm_path):
+		return "energy_beam"
+	var f := FileAccess.open(sm_path, FileAccess.READ)
+	if f == null:
+		return "energy_beam"
+	var parsed: Variant = JSON.parse_string(f.get_as_text())
+	if not (parsed is Dictionary):
+		return "energy_beam"
+	var rid := USWorldMap.resolve_hub_id(hub_id)
+	for entry in (parsed as Dictionary).get("side_missions", []):
+		if entry is Dictionary:
+			var ehid := str((entry as Dictionary).get("hub_id", ""))
+			if ehid == hub_id or ehid == rid:
+				return str((entry as Dictionary).get("scheme_prop_type", "energy_beam"))
+	return "energy_beam"
+
+
+static func build_scheme_prop(parent: Node3D, hub_id: String, pos: Vector3, prop_type: String = "") -> Node3D:
+	var resolved_type := prop_type if not prop_type.is_empty() else _get_scheme_prop_type(hub_id)
+	var prop := Node3D.new()
+	prop.name = "SchemeProp_%s" % hub_id
+	prop.position = pos
+	prop.set_meta("scheme_prop_type", resolved_type)
+	prop.set_meta("hub_id", hub_id)
+	prop.add_to_group("scheme_props")
+
+	var col := Color(0.72, 0.20, 1.0)
+	match resolved_type:
+		"wormhole_portal":
+			col = Color(0.65, 0.18, 1.0)
+			var disc := MeshInstance3D.new()
+			var torus := TorusMesh.new()
+			torus.inner_radius = 4.2
+			torus.outer_radius = 5.4
+			var mat := StandardMaterial3D.new()
+			mat.albedo_color = col
+			mat.emission_enabled = true
+			mat.emission = col
+			mat.emission_energy_multiplier = 3.2
+			torus.material = mat
+			disc.mesh = torus
+			disc.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+			disc.position = Vector3(0.0, 6.2, 0.0)
+			prop.add_child(disc)
+		"ewaste_dump":
+			col = Color(0.32, 1.0, 0.18)
+			for i in range(3):
+				_add_emissive_box(prop, Vector3(float(i - 1) * 2.8, 0.9, 2.2), Vector3(1.8, 1.6, 1.6), col)
+		"laser_chisel":
+			col = Color(1.0, 0.16, 0.22)
+			_add_emissive_cylinder(prop, Vector3(0.0, 5.0, 3.0), 0.22, 10.0, col)
+		"geyser_cap":
+			col = Color(1.0, 0.56, 0.12)
+			_add_emissive_cylinder(prop, Vector3(0.0, 2.2, 0.0), 1.4, 2.4, col)
+		"heat_sink":
+			col = Color(1.0, 0.38, 0.08)
+			for i in range(3):
+				_add_emissive_box(prop, Vector3(float(i - 1) * 1.4, 4.0, 0.0), Vector3(0.45, 7.5, 2.6), col)
+		"rocket_thrusters":
+			col = Color(1.0, 0.68, 0.14)
+			for i in range(2):
+				_add_emissive_cylinder(prop, Vector3((float(i) * 2.0 - 1.0) * 1.8, 1.8, 0.0), 0.85, 3.6, col)
+		"sonic_ring":
+			col = Color(0.16, 0.90, 1.0)
+			var ring := MeshInstance3D.new()
+			var torus := TorusMesh.new()
+			torus.inner_radius = 4.6
+			torus.outer_radius = 5.1
+			var rmat := StandardMaterial3D.new()
+			rmat.albedo_color = col
+			rmat.emission_enabled = true
+			rmat.emission = col
+			rmat.emission_energy_multiplier = 2.6
+			torus.material = rmat
+			ring.mesh = torus
+			ring.position = Vector3(0.0, 4.5, 0.0)
+			prop.add_child(ring)
+		"tesla_coil":
+			col = Color(0.32, 0.72, 1.0)
+			_add_emissive_cylinder(prop, Vector3(0.0, 5.2, 0.0), 0.35, 9.5, col)
+		"liquid_cooling":
+			col = Color(0.12, 0.88, 0.96)
+			for i in range(2):
+				_add_emissive_cylinder(prop, Vector3((float(i) * 2.0 - 1.0) * 2.6, 2.4, 2.0), 0.55, 4.8, col)
+		"plasma_reactor":
+			col = Color(1.0, 0.82, 0.12)
+			_add_emissive_cylinder(prop, Vector3(0.0, 3.2, 0.0), 1.8, 5.0, col)
+		_:
+			col = Color(1.0, 0.25, 0.78)
+			_add_emissive_cylinder(prop, Vector3(0.0, 6.0, 0.0), 0.45, 12.0, col)
+
+	parent.add_child(prop)
+	return prop
+
+
+static func destroy_scheme_prop(prop: Node3D) -> void:
+	if prop == null or not is_instance_valid(prop):
+		return
+	var parent := prop.get_parent() as Node3D
+	if parent != null:
+		var burst := MeshInstance3D.new()
+		var sph := SphereMesh.new()
+		sph.radius = 2.6
+		sph.height = 5.2
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(1.0, 0.9, 0.35, 0.65)
+		mat.emission_enabled = true
+		mat.emission = Color(1.0, 0.85, 0.25)
+		mat.emission_energy_multiplier = 3.5
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		sph.material = mat
+		burst.mesh = sph
+		burst.position = prop.position + Vector3(0.0, 3.0, 0.0)
+		parent.add_child(burst)
+		burst.queue_free()
+	prop.visible = false
+	prop.queue_free()
+
+
+static func _add_emissive_box(parent: Node3D, pos: Vector3, size: Vector3, col: Color) -> void:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = col
+	mat.emission_enabled = true
+	mat.emission = col
+	mat.emission_energy_multiplier = 2.4
+	bm.material = mat
+	mi.mesh = bm
+	mi.position = pos
+	parent.add_child(mi)
+
+
+static func _add_emissive_cylinder(parent: Node3D, pos: Vector3, radius: float, height: float, col: Color) -> void:
+	var mi := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = radius
+	cm.bottom_radius = radius
+	cm.height = height
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = col
+	mat.emission_enabled = true
+	mat.emission = col
+	mat.emission_energy_multiplier = 2.6
+	cm.material = mat
+	mi.mesh = cm
+	mi.position = pos
+	parent.add_child(mi)
 
 
 static func _add_landmark_plaque(parent: Node3D, pos: Vector3, lm_id: String, lm_name: String) -> void:
