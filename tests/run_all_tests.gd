@@ -1,0 +1,288 @@
+extends SceneTree
+
+## T18: Comprehensive Headless Automated QA Suite.
+## Run with: godot4 --headless -s res://tests/run_all_tests.gd
+
+const WEAPON_PARTS_PATH := "res://packs/base_campaign/loot/weapon_parts.json"
+const COMPLIANCE_CAMPAIGN_PATH := "res://packs/base_campaign/campaigns/compliance_override.json"
+
+var _passed: int = 0
+var _failed: int = 0
+var _started: bool = false
+
+
+func _process(_delta: float) -> bool:
+	if _started:
+		return false
+	_started = true
+	_run_all()
+	print("\n=== QA SUITE SUMMARY: %d passed, %d failed ===" % [_passed, _failed])
+	quit(0 if _failed == 0 else 1)
+	return true
+
+
+func _assert(cond: bool, msg: String) -> void:
+	if cond:
+		_passed += 1
+	else:
+		_failed += 1
+		printerr("[FAIL] %s" % msg)
+
+
+func _run_all() -> void:
+	print("=== Starting GattoGadot Headless QA Suite ===")
+	_test_json_files()
+	_test_weapon_generator()
+	_test_damage_types_matrix()
+	_test_sector_and_dungeon_cleanup()
+	_test_save_manager_roundtrip()
+	_test_campaign_runner()
+	_test_milestone3_campaigns_and_bounties()
+
+
+func _collect_json_files(dir_path: String, out: Array[String]) -> void:
+	var dir := DirAccess.open(dir_path)
+	if dir == null:
+		return
+	dir.list_dir_begin()
+	var name := dir.get_next()
+	while name != "":
+		if not name.begins_with("."):
+			var full := dir_path.path_join(name)
+			if dir.current_is_dir():
+				_collect_json_files(full, out)
+			elif name.ends_with(".json"):
+				out.append(full)
+		name = dir.get_next()
+	dir.list_dir_end()
+
+
+func _test_json_files() -> void:
+	var files: Array[String] = []
+	_collect_json_files("res://packs", files)
+	_collect_json_files("res://docs/modding", files)
+	_assert(files.size() >= 6, "Expected >= 6 JSON files under packs/ and docs/modding/, got %d" % files.size())
+
+	var valid_count := 0
+	for path in files:
+		var f := FileAccess.open(path, FileAccess.READ)
+		_assert(f != null, "Could not open JSON: %s" % path)
+		if f == null:
+			continue
+		var parsed: Variant = JSON.parse_string(f.get_as_text())
+		var ok := typeof(parsed) == TYPE_DICTIONARY or typeof(parsed) == TYPE_ARRAY
+		_assert(ok, "Malformed JSON: %s" % path)
+		if ok:
+			valid_count += 1
+			if path.ends_with("manifest.json") and parsed is Dictionary:
+				var d: Dictionary = parsed
+				_assert(d.has("id") and d.has("name") and d.has("version"), "manifest.json missing id/name/version: %s" % path)
+	print("[OK] JSON validation: %d/%d parsed cleanly" % [valid_count, files.size()])
+
+
+func _test_weapon_generator() -> void:
+	var table: Dictionary = ProceduralWeaponGenerator.get_table()
+	_assert(not table.is_empty(), "ProceduralWeaponGenerator failed to load %s" % WEAPON_PARTS_PATH)
+	if table.is_empty():
+		return
+
+	var ok_count := 0
+	var rng := RandomNumberGenerator.new()
+	for i in range(500):
+		rng.seed = 1000 + i
+		var w := ProceduralWeaponGenerator.generate(rng)
+		var valid: bool = (
+			w != null
+			and w.display_name.length() > 0
+			and w.damage >= 1.0
+			and w.fire_rate > 0.0
+			and w.magazine_size >= 1
+			and w.reload_time > 0.0
+			and w.effective_range >= 5.0
+		)
+		if valid:
+			ok_count += 1
+	_assert(ok_count == 500, "Expected 500 valid rolled weapons, got %d" % ok_count)
+	print("[OK] ProceduralWeaponGenerator: %d/500 valid weapons" % ok_count)
+
+
+func _test_damage_types_matrix() -> void:
+	var elements := [
+		DamageTypes.Element.KINETIC,
+		DamageTypes.Element.INCENDIARY,
+		DamageTypes.Element.SHOCK,
+		DamageTypes.Element.CORROSIVE,
+		DamageTypes.Element.CRYO,
+		DamageTypes.Element.RADIATION,
+	]
+	var layers: Array[String] = ["BIO", "SHIELD", "ARMOR"]
+	var checked := 0
+	for el in elements:
+		for layer in layers:
+			var mult := DamageTypes.get_multiplier(el, layer)
+			_assert(mult > 0.0 and mult <= 3.0, "Unexpected multiplier %.2f for el=%d layer=%s" % [mult, el, layer])
+			checked += 1
+	_assert(DamageTypes.get_multiplier(DamageTypes.Element.INCENDIARY, "BIO") == 1.5, "INCENDIARY should excel vs BIO")
+	_assert(DamageTypes.get_multiplier(DamageTypes.Element.SHOCK, "SHIELD") == 1.5, "SHOCK should excel vs SHIELD")
+	_assert(DamageTypes.get_multiplier(DamageTypes.Element.CORROSIVE, "ARMOR") == 1.5, "CORROSIVE should excel vs ARMOR")
+	print("[OK] DamageTypes 6x3 matrix: %d/18 valid multipliers" % checked)
+
+
+func _test_sector_and_dungeon_cleanup() -> void:
+	var base_orphans := int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
+
+	var biome := BiomeProfile.new()
+	biome.prop_count = 10
+	biome.grapple_tower_count = 2
+	biome.supply_crate_count = 1
+	biome.enemy_count = 1
+
+	var sector_gen_script: GDScript = load("res://core/world/sector_generator.gd")
+	var sector_gen: Node3D = sector_gen_script.new()
+	sector_gen.set("enable_chunk_streaming", false)
+	root.add_child(sector_gen)
+	for i in range(30):
+		for child in sector_gen.get_children():
+			sector_gen.remove_child(child)
+			child.free()
+		var spawn: Vector3 = sector_gen.call("generate_sector", 5000 + i, biome)
+		_assert(spawn.is_finite(), "SectorGenerator spawn invalid for seed %d" % (5000 + i))
+	root.remove_child(sector_gen)
+	sector_gen.free()
+
+	var dungeon_gen_script: GDScript = load("res://core/world/dungeon_generator.gd")
+	var dungeon_gen: Node3D = dungeon_gen_script.new()
+	root.add_child(dungeon_gen)
+	for i in range(10):
+		var dspawn: Vector3 = dungeon_gen.call("generate_dungeon", 9000 + i, 1)
+		_assert(dspawn.is_finite(), "DungeonGenerator spawn invalid for seed %d" % (9000 + i))
+		for child in dungeon_gen.get_children():
+			dungeon_gen.remove_child(child)
+			child.free()
+	root.remove_child(dungeon_gen)
+	dungeon_gen.free()
+
+	var end_orphans := int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
+	var delta_orphans := end_orphans - base_orphans
+	_assert(delta_orphans == 0, "Expected 0 leaked orphan nodes after 30 sectors + 10 dungeons, got %d" % delta_orphans)
+	print("[OK] SectorGenerator (30) + DungeonGenerator (10): orphan delta = %d" % delta_orphans)
+
+
+func _test_save_manager_roundtrip() -> void:
+	var sm_script: GDScript = load("res://core/autoloads/save_manager.gd")
+	var st_script: GDScript = load("res://core/progression/skill_tree.gd")
+	var cr_script: GDScript = load("res://core/narrative/campaign_runner.gd")
+	var sm: Node = sm_script.new()
+	var st: Node = st_script.new()
+	var cr: Node = cr_script.new()
+	root.add_child(sm)
+	root.add_child(st)
+	root.add_child(cr)
+
+	st.set("level", 5)
+	st.set("xp", 42)
+	st.set("skill_points", 3)
+	st.set("unlocked", {"sub_1": 2, "bal_1": 1})
+
+	cr.set("campaign_id", "test:roundtrip")
+	cr.set("current_mission_index", 2)
+	cr.set("objective_progress", {"obj_a": 3})
+	cr.set("alignment_flags", {"breached_uplink": true})
+
+	sm.set("_skill_tree", st)
+	sm.set("_campaign_runner", cr)
+	var snapshot: Dictionary = sm.call("build_save_dict")
+
+	# Mutate and restore
+	st.set("level", 1)
+	st.set("xp", 0)
+	st.set("unlocked", {})
+	cr.set("current_mission_index", 0)
+	cr.set("alignment_flags", {})
+
+	sm.call("apply_save_dict", snapshot)
+	_assert(int(st.get("level")) == 5 and int(st.get("xp")) == 42 and int(st.get("skill_points")) == 3, "SaveManager failed to restore SkillTree stats")
+	var st_unlocked: Dictionary = st.get("unlocked")
+	_assert(int(st_unlocked.get("sub_1", 0)) == 2, "SaveManager failed to restore unlocked skills")
+	_assert(int(cr.get("current_mission_index")) == 2, "SaveManager failed to restore campaign mission index")
+	var cr_flags: Dictionary = cr.get("alignment_flags")
+	_assert(bool(cr_flags.get("breached_uplink", false)) == true, "SaveManager failed to restore alignment flags")
+
+	root.remove_child(sm)
+	root.remove_child(st)
+	root.remove_child(cr)
+	sm.free()
+	st.free()
+	cr.free()
+	print("[OK] SaveManager round-trip serialization verified")
+
+
+func _test_campaign_runner() -> void:
+	var cr_script: GDScript = load("res://core/narrative/campaign_runner.gd")
+	var cr: Node = cr_script.new()
+	root.add_child(cr)
+	var loaded: bool = bool(cr.call("load_campaign", COMPLIANCE_CAMPAIGN_PATH))
+	_assert(loaded, "CampaignRunner failed to load %s" % COMPLIANCE_CAMPAIGN_PATH)
+	if loaded:
+		var sb := root.get_node_or_null("/root/SignalBus")
+		_assert(sb != null, "SignalBus autoload missing")
+		_assert(int(cr.get("current_mission_index")) == 0, "Expected mission 0 on start")
+		if sb != null:
+			sb.emit_signal("objective_event", "interacted", "term_1", PackedStringArray(["terminal"]), cr)
+			sb.emit_signal("objective_event", "enemy_killed", "d1", PackedStringArray(["omnisynergy"]), cr)
+			sb.emit_signal("objective_event", "enemy_killed", "d2", PackedStringArray(["omnisynergy"]), cr)
+			sb.emit_signal("objective_event", "enemy_killed", "d3", PackedStringArray(["omnisynergy"]), cr)
+			sb.emit_signal("objective_event", "interacted", "c1", PackedStringArray(["supply_crate"]), cr)
+		_assert(int(cr.get("current_mission_index")) == 1, "Expected CampaignRunner to advance to mission 1 after completing Signal Breach")
+		var flags: Dictionary = cr.get("alignment_flags")
+		_assert(bool(flags.get("breached_uplink", false)) == true, "Expected breached_uplink alignment flag")
+	root.remove_child(cr)
+	cr.free()
+	print("[OK] CampaignRunner objective progression verified")
+
+
+func _test_milestone3_campaigns_and_bounties() -> void:
+	var cr_script: GDScript = load("res://core/narrative/campaign_runner.gd")
+	var cr: Node = cr_script.new()
+	root.add_child(cr)
+	var sb := root.get_node_or_null("/root/SignalBus")
+
+	# Hostile Merger: load, advance through mission 0 & timed mission 1, test choice_branch
+	var hm_ok: bool = bool(cr.call("load_campaign", "res://packs/base_campaign/campaigns/hostile_merger.json"))
+	_assert(hm_ok, "Failed to load hostile_merger.json")
+	if hm_ok and sb != null:
+		sb.emit_signal("objective_event", "sector_visited", "neon_megacity_ruins", PackedStringArray([]), cr)
+		sb.emit_signal("objective_event", "interacted", "t1", PackedStringArray(["terminal"]), cr)
+		for _i in range(3):
+			sb.emit_signal("objective_event", "elemental_kill", "e1", PackedStringArray(["element:SHOCK"]), cr)
+		_assert(int(cr.get("current_mission_index")) == 1, "Expected hostile_merger to advance to timed mission 1")
+		_assert(float(cr.call("get_time_remaining")) > 0.0, "Expected time_limit_sec countdown > 0 on hm_m2_scrapyard_heist")
+		sb.emit_signal("objective_event", "sector_visited", "orbital_scrapyard", PackedStringArray([]), cr)
+		sb.emit_signal("objective_event", "interacted", "c1", PackedStringArray(["supply_crate"]), cr)
+		sb.emit_signal("objective_event", "interacted", "c2", PackedStringArray(["supply_crate"]), cr)
+		sb.emit_signal("objective_event", "interacted", "t2", PackedStringArray(["terminal"]), cr)
+		_assert(int(cr.get("current_mission_index")) == 2, "Expected hostile_merger to reach choice_branch mission 2")
+		var choices: Array = cr.call("get_active_choices")
+		_assert(choices.size() == 2, "Expected 2 choices on hm_m3_boardroom_fork")
+		var branched: bool = bool(cr.call("select_choice", "leak_patents"))
+		_assert(branched, "select_choice('leak_patents') should succeed")
+		var flags: Dictionary = cr.get("alignment_flags")
+		_assert(bool(flags.get("chaos_broadcaster", false)) == true, "Expected chaos_broadcaster alignment flag")
+		_assert(int(cr.get("current_mission_index")) == 3, "Expected branch to jump to hm_m4_vault_breach (index 3)")
+
+	# Thermal Runaway: load cleanly
+	var tr_ok: bool = bool(cr.call("load_campaign", "res://packs/base_campaign/campaigns/thermal_runaway.json"))
+	_assert(tr_ok, "Failed to load thermal_runaway.json")
+
+	root.remove_child(cr)
+	cr.free()
+
+	# BountyGenerator: 50 contracts
+	var bg_script: GDScript = load("res://core/narrative/bounty_generator.gd")
+	var valid_bounties := 0
+	for i in range(50):
+		var c: Dictionary = bg_script.call("generate_contract", 7000 + i)
+		if c.has("id") and c.has("biome_id") and c.has("reward_xp") and c.get("missions", []).size() == 1:
+			valid_bounties += 1
+	_assert(valid_bounties == 50, "Expected 50 valid BountyGenerator contracts, got %d" % valid_bounties)
+	print("[OK] Milestone 3: hostile_merger, thermal_runaway, choice_branch, timer, and %d/50 bounties verified" % valid_bounties)

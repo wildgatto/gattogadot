@@ -1,0 +1,123 @@
+{
+  "id": "base:hostile_merger",
+  "title": "Hostile Merger",
+  "missions": [
+    {
+      "id": "hm_m1_neon_incursion",
+      "title": "Neon Incursion",
+      "alignment_flag": "vektorcore_engaged",
+      "reward_xp": 200,
+      "voiceover_start": "Rival megacorp VektorCore thinks our quarterly sabotage is 'unprofessional.' Fly to Neon Megacity Ruins and enlighten their security team with Shock rounds.",
+      "voiceover_complete": "VektorCore's perimeter is down and their PR department is sweating through its blazers.",
+      "objectives": [
+        {
+          "id": "visit_neon",
+          "label": "Enter Neon Megacity Ruins",
+          "event": "sector_visited",
+          "biome_id": "neon_megacity_ruins",
+          "count": 1
+        },
+        {
+          "id": "hack_vk_term",
+          "label": "Hack VektorCore Terminal",
+          "event": "interacted",
+          "tag": "terminal",
+          "count": 1
+        },
+        {
+          "id": "shock_kills",
+          "label": "Shock-Eliminate Corporate Units",
+          "event": "elemental_kill",
+          "element": "SHOCK",
+          "count": 3
+        }
+      ]
+    },
+    {
+      "id": "hm_m2_scrapyard_heist",
+      "title": "Orbital Scrapyard Heist",
+      "time_limit_sec": 120,
+      "alignment_flag": "scrapyard_raider",
+      "reward_xp": 300,
+      "voiceover_start": "Two minutes on the clock. Raid two supply crates and hijack one terminal in the Orbital Scrapyard before the salvage barge leaves.",
+      "voiceover_timeout": "Salvage barge departed without us. Rewinding the clock because I refuse to lose to logistics.",
+      "voiceover_complete": "Clean getaway. Well, clean-ish. The debris field will sort itself out.",
+      "objectives": [
+        {
+          "id": "visit_scrap",
+          "label": "Enter Orbital Scrapyard",
+          "event": "sector_visited",
+          "biome_id": "orbital_scrapyard",
+          "count": 1
+        },
+        {
+          "id": "raid_crates",
+          "label": "Raid Supply Crates",
+          "event": "interacted",
+          "tag": "supply_crate",
+          "count": 2
+        },
+        {
+          "id": "hack_manifest",
+          "label": "Hack Manifest Terminal",
+          "event": "interacted",
+          "tag": "terminal",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "hm_m3_boardroom_fork",
+      "title": "Executive Leverage",
+      "reward_xp": 250,
+      "voiceover_start": "We have VektorCore's private keys. Choose how we ruin their Tuesday.",
+      "objectives": [
+        {
+          "id": "exec_choice",
+          "label": "Choose Sabotage Vector",
+          "event": "choice_branch",
+          "count": 1,
+          "choices": [
+            {
+              "id": "frame_cto",
+              "label": "Frame VektorCore's CTO",
+              "alignment_flag": "corporate_saboteur",
+              "voiceover": "Forged embezzlement memos dispatched to their board. Deliciously petty.",
+              "next_mission_id": "hm_m4_vault_breach"
+            },
+            {
+              "id": "leak_patents",
+              "label": "Leak Patent Vault to Public Grid",
+              "alignment_flag": "chaos_broadcaster",
+              "voiceover": "Open-sourcing their proprietary toaster firmware as we speak. Their stock chart is doing parkour.",
+              "next_mission_id": "hm_m4_vault_breach"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "hm_m4_vault_breach",
+      "title": "Hostile Vault Breach",
+      "alignment_flag": "merger_complete",
+      "reward_xp": 600,
+      "voiceover_start": "Final step: breach a Modular Vault Dungeon and turn their Juggernaut Boss into scrap metal.",
+      "voiceover_complete": "Hostile Merger complete. Welcome to upper management.",
+      "objectives": [
+        {
+          "id": "breach_vault",
+          "label": "Breach Modular Vault Dungeon",
+          "event": "dungeon_breached",
+          "count": 1
+        },
+        {
+          "id": "destroy_boss",
+          "label": "Defeat Juggernaut Boss",
+          "event": "enemy_killed",
+          "tag": "boss",
+          "count": 1
+        }
+      ]
+    }
+  ]
+}

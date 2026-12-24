@@ -1,7 +1,11 @@
-[gd_scene load_steps=16 format=3]
+[gd_scene load_steps=19 format=3]
 
 [ext_resource type="PackedScene" path="res://scenes/supply_crate.tscn" id="1_crate"]
 [ext_resource type="PackedScene" path="res://scenes/bunker_terminal.tscn" id="2_terminal"]
+[ext_resource type="PackedScene" path="res://packs/base_campaign/enemies/corp_drone.tscn" id="3_drone"]
+[ext_resource type="PackedScene" path="res://packs/base_campaign/enemies/corp_enforcer.tscn" id="4_enforcer"]
+[ext_resource type="PackedScene" path="res://packs/base_campaign/enemies/corp_juggernaut_boss.tscn" id="5_boss"]
+[ext_resource type="PackedScene" path="res://scenes/encore_terminal.tscn" id="6_encore"]
 [ext_resource type="Texture2D" path="res://packs/base_campaign/assets/textures/terrain/rocky_terrain_02_diff_2k.jpg" id="3_rock_diff"]
 [ext_resource type="Texture2D" path="res://packs/base_campaign/assets/textures/terrain/rocky_terrain_02_nor_gl_2k.jpg" id="4_rock_nor"]
 [ext_resource type="Texture2D" path="res://packs/base_campaign/assets/textures/terrain/rocky_terrain_02_rough_2k.jpg" id="5_rock_rough"]
@@ -91,6 +95,9 @@ is_locked = false
 object_id = "yard_nexus_terminal"
 tags = PackedStringArray("nexus", "terminal", "travel")
 
+[node name="EncoreTerminal" parent="." instance=ExtResource("6_encore")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.0, 0.0, -4.5)
+
 [node name="GrapplePylonNW" type="StaticBody3D" parent="." groups=["grapple_point"]]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -11, 3.5, -10)
 
@@ -178,3 +185,12 @@ shape = SubResource("BoxShape3D_wall_ew")
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="PerimeterEast"]
 mesh = SubResource("BoxMesh_wall_ew")
+
+[node name="CorpDrone" parent="." instance=ExtResource("3_drone")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8, 1.2, 4)
+
+[node name="CorpEnforcer" parent="." instance=ExtResource("4_enforcer")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8, 1.2, -4)
+
+[node name="CorpJuggernautBoss" parent="." instance=ExtResource("5_boss")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.4, 12)

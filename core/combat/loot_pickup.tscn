@@ -1,6 +1,6 @@
 [gd_scene load_steps=5 format=3]
 
-[ext_resource type="Script" path="res://scripts/loot_pickup.gd" id="1_loot"]
+[ext_resource type="Script" path="res://core/combat/loot_pickup.gd" id="1_loot"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_loot"]
 size = Vector3(0.65, 0.55, 0.65)
@@ -13,7 +13,7 @@ top_radius = 0.04
 bottom_radius = 0.14
 height = 4.2
 
-[node name="LootPickup" type="StaticBody3D"]
+[node name="CoreLootPickup" type="StaticBody3D"]
 script = ExtResource("1_loot")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]

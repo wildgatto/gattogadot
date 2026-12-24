@@ -12,6 +12,22 @@
     {
       "id": "base:cryo_server_tundra",
       "resource_path": "res://packs/base_campaign/biomes/cryo_server_tundra.tres"
+    },
+    {
+      "id": "base:neon_megacity_ruins",
+      "resource_path": "res://packs/base_campaign/biomes/neon_megacity_ruins.tres"
+    },
+    {
+      "id": "base:toxic_server_swamp",
+      "resource_path": "res://packs/base_campaign/biomes/toxic_server_swamp.tres"
+    },
+    {
+      "id": "base:orbital_scrapyard",
+      "resource_path": "res://packs/base_campaign/biomes/orbital_scrapyard.tres"
+    },
+    {
+      "id": "base:volcanic_foundry",
+      "resource_path": "res://packs/base_campaign/biomes/volcanic_foundry.tres"
     }
   ],
   "maps": [
@@ -25,6 +41,30 @@
       "spawn_x": 0.0,
       "spawn_y": 1.2,
       "spawn_z": 5.0
+    }
+  ],
+  "loot_tables": [
+    {
+      "id": "base:weapon_parts",
+      "resource_path": "res://packs/base_campaign/loot/weapon_parts.json",
+      "description": "5-slot procedural weapon parts table (receiver/barrel/magazine/grip/optic) plus corp manufacturer quirks."
+    }
+  ],
+  "campaigns": [
+    {
+      "id": "base:compliance_override",
+      "resource_path": "res://packs/base_campaign/campaigns/compliance_override.json",
+      "description": "3-mission rogue-AI story arc (Signal Breach, Sector Sweep, Hostile Takeover)."
+    },
+    {
+      "id": "base:hostile_merger",
+      "resource_path": "res://packs/base_campaign/campaigns/hostile_merger.json",
+      "description": "4-mission VektorCore sabotage arc with timed heist, branching Evil-AI fork, and vault dungeon boss."
+    },
+    {
+      "id": "base:thermal_runaway",
+      "resource_path": "res://packs/base_campaign/campaigns/thermal_runaway.json",
+      "description": "4-mission climate & server grid arc with elemental kills, hold-zone upload, and Tier-2 Encore boss."
     }
   ]
 }

@@ -1,0 +1,19 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/enemies/enemy_base.gd" id="1_base"]
+
+[node name="CorpJuggernautBoss" type="CharacterBody3D"]
+collision_layer = 1
+collision_mask = 1
+script = ExtResource("1_base")
+max_bio = 600.0
+max_shield = 200.0
+max_armor = 150.0
+move_speed = 2.4
+preferred_range = 7.0
+detection_range = 40.0
+attack_damage = 24.0
+attack_interval = 2.2
+body_color = Color(0.55, 0.15, 0.7, 1)
+body_radius = 0.9
+body_height = 2.8

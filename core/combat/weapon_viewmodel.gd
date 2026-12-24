@@ -11,6 +11,16 @@ const WEAPONS_DIR: String = "res://packs/base_campaign/assets/models/weapons"
 @export var recoil_kick: float = 0.09
 @export var element_color: Color = Color(0.15, 0.9, 1.0, 1.0)
 
+## Element colors indexed by DamageTypes.Element value (matches ProceduralWeaponData.ELEMENT_NAMES).
+const ELEMENT_COLORS: Array[Color] = [
+	Color(1.0, 1.0, 1.0),    # KINETIC
+	Color(1.0, 0.38, 0.15),  # INCENDIARY
+	Color(0.3, 0.82, 1.0),   # SHOCK
+	Color(0.55, 1.0, 0.2),   # CORROSIVE
+	Color(0.72, 0.95, 1.0),  # CRYO
+	Color(0.55, 0.9, 0.35),  # RADIATION
+]
+
 var _base_pos: Vector3 = Vector3(0.32, -0.26, -0.52)
 var _sway_offset: Vector2 = Vector2.ZERO
 var _bob_time: float = 0.0
@@ -18,14 +28,19 @@ var _recoil: float = 0.0
 var _muzzle_light: OmniLight3D = null
 var _flash_timer: float = 0.0
 var _tracer_mesh: MeshInstance3D = null
+var _tracer_mat: StandardMaterial3D = null
 var _tracer_timer: float = 0.0
 var _model_root: Node3D = null
+var _trim_mats: Array[StandardMaterial3D] = []
+var _reload_held: bool = false
+var _reload_dip: float = 0.0
 
 
 func _ready() -> void:
 	position = _base_pos
 	_model_root = AssetResolver.instantiate_first_or_fallback(WEAPONS_DIR, _build_fallback_blaster)
 	add_child(_model_root)
+	_collect_emissive_mats(_model_root)
 
 	_muzzle_light = OmniLight3D.new()
 	_muzzle_light.position = Vector3(0.0, 0.04, -0.45)
@@ -37,12 +52,12 @@ func _ready() -> void:
 	_tracer_mesh = MeshInstance3D.new()
 	var box := BoxMesh.new()
 	box.size = Vector3(0.018, 0.018, 12.0)
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = element_color
-	mat.emission_enabled = true
-	mat.emission = element_color
-	mat.emission_energy_multiplier = 4.0
-	box.material = mat
+	_tracer_mat = StandardMaterial3D.new()
+	_tracer_mat.albedo_color = element_color
+	_tracer_mat.emission_enabled = true
+	_tracer_mat.emission = element_color
+	_tracer_mat.emission_energy_multiplier = 4.0
+	box.material = _tracer_mat
 	_tracer_mesh.mesh = box
 	_tracer_mesh.position = Vector3(0.0, 0.03, -6.5)
 	_tracer_mesh.visible = false
@@ -59,6 +74,41 @@ func _build_fallback_blaster() -> Node3D:
 	return root
 
 
+## Recolors muzzle light, tracer, and fallback blaster energy trim to the equipped weapon's element.
+func set_weapon(weapon: ProceduralWeaponData) -> void:
+	_reload_held = false
+	if weapon == null:
+		return
+	element_color = ELEMENT_COLORS[weapon.element] if weapon.element >= 0 and weapon.element < ELEMENT_COLORS.size() else Color.WHITE
+	if _muzzle_light:
+		_muzzle_light.light_color = element_color
+	if _tracer_mat:
+		_tracer_mat.albedo_color = element_color
+		_tracer_mat.emission = element_color
+	for mat in _trim_mats:
+		mat.albedo_color = element_color
+		mat.emission = element_color
+
+
+func _collect_emissive_mats(node: Node) -> void:
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		if mi.mesh:
+			for i in range(mi.mesh.get_surface_count()):
+				var mat := mi.get_active_material(i)
+				if mat is StandardMaterial3D and (mat as StandardMaterial3D).emission_enabled:
+					var dup := (mat as StandardMaterial3D).duplicate()
+					mi.set_surface_override_material(i, dup)
+					_trim_mats.append(dup)
+	for child in node.get_children():
+		_collect_emissive_mats(child)
+
+
+## Dips the weapon rig downward while the player reloads.
+func set_reloading(active: bool) -> void:
+	_reload_held = active
+
+
 func add_sway(rel_motion: Vector2) -> void:
 	_sway_offset.x = clampf(_sway_offset.x - rel_motion.x * 0.0012, -sway_amount, sway_amount)
 	_sway_offset.y = clampf(_sway_offset.y + rel_motion.y * 0.0012, -sway_amount, sway_amount)
@@ -72,7 +122,6 @@ func fire() -> void:
 		_muzzle_light.light_energy = 5.5
 	if _tracer_mesh:
 		_tracer_mesh.visible = true
-	SignalBus.ai_log_message.emit("[OVERRIDE] Discharge authorized. Billing OmniSynergy for ammo.")
 
 
 func _process(delta: float) -> void:
@@ -88,7 +137,10 @@ func _process(delta: float) -> void:
 	var bob_x := cos(_bob_time) * bob_amount * (1.0 if moving else 0.0)
 	var bob_y := absf(sin(_bob_time)) * bob_amount * (1.0 if moving else 0.0)
 
-	position = _base_pos + Vector3(_sway_offset.x + bob_x, _sway_offset.y - bob_y, _recoil)
+	var dip_target := 0.10 if _reload_held else 0.0
+	_reload_dip = move_toward(_reload_dip, dip_target, 0.6 * delta)
+
+	position = _base_pos + Vector3(_sway_offset.x + bob_x, _sway_offset.y - bob_y - _reload_dip, _recoil)
 	rotation.x = _recoil * 1.4
 
 	if _flash_timer > 0.0:

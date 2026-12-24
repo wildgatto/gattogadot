@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gattogadot.local/schemas/manifest.schema.json",
+  "title": "GattoGadot Pack Manifest",
+  "type": "object",
+  "required": ["id", "name", "version"],
+  "properties": {
+    "id": { "type": "string", "minLength": 1 },
+    "name": { "type": "string", "minLength": 1 },
+    "version": { "type": "string", "minLength": 1 },
+    "author": { "type": "string" },
+    "description": { "type": "string" },
+    "default_map_id": { "type": "string" },
+    "biomes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "resource_path"],
+        "properties": {
+          "id": { "type": "string" },
+          "resource_path": { "type": "string" }
+        }
+      }
+    },
+    "maps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "scene_path"],
+        "properties": {
+          "id": { "type": "string" },
+          "display_name": { "type": "string" },
+          "description": { "type": "string" },
+          "scene_path": { "type": "string" },
+          "biome_id": { "type": "string" },
+          "tier": { "type": "integer" },
+          "default_seed": { "type": "integer" },
+          "spawn_x": { "type": "number" },
+          "spawn_y": { "type": "number" },
+          "spawn_z": { "type": "number" }
+        }
+      }
+    },
+    "loot_tables": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "resource_path"],
+        "properties": {
+          "id": { "type": "string" },
+          "resource_path": { "type": "string" }
+        }
+      }
+    },
+    "campaigns": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "resource_path"],
+        "properties": {
+          "id": { "type": "string" },
+          "resource_path": { "type": "string" }
+        }
+      }
+    }
+  }
+}

@@ -16,6 +16,7 @@ class_name BiomeProfile
 @export var prop_count: int = 90
 @export var grapple_tower_count: int = 6
 @export var supply_crate_count: int = 4
+@export var enemy_count: int = 6
 
 @export_group("Visual Overhaul Assets")
 @export var hdri_path: String = ""
