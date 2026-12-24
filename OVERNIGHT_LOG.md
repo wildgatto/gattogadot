@@ -58,3 +58,10 @@
 - Created 3-mission `packs/base_campaign/campaigns/singularity_audit.json` with 3 alignment-driven endings, reinforcement factions, boss modifiers, and legendary blueprint rewards.
 - Updated `docs/modding/README.md` with new Milestone 4 objective types and `alignment_variant` documentation.
 - Added Phase 4E tests in `tests/run_all_tests.gd` (151 passed, 0 failed).
+
+## Milestone 5 — Phase 5A (Visuals)
+- Added `core/visuals/ink_outline.gdshader` (Godot 4.7 Forward Plus 3x3 Sobel depth + normal ink outline with `enabled` toggle).
+- Added `core/visuals/cel_material.gdshader` (stepped toon shading with rim light and emissive accents).
+- Added `core/visuals/stylized_mesh_factory.gd` producing multi-part silhouettes for `weapon_viewmodel`, `corp_drone` (hostile red vs subverted cyan), `corp_enforcer`, `mirror_boss` (ARCHON-9), `hover_bike`, and `convoy_hauler`, plus outline quad creation/toggle helpers.
+- Upgraded `core/combat/loot_pickup.gd` / `.tscn` with tall (8.5m) additive rarity light beams and pulsing torus ground rings.
+- Headless QA: 173 passed, 0 failed.

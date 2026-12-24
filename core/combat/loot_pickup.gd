@@ -1,21 +1,19 @@
 class_name CoreLootPickup
 extends StaticBody3D
 
-## T05: Procedural loot drop — rarity beam, bobbing weapon box, and a
-## weapon-compare prompt. Enemy deaths (core/enemies/enemy_base.gd) and
-## supply crates (core/combat/supply_crate.gd) spawn instances of the
-## paired scene. The player's interact ray drives
-## get_interaction_prompt()/set_highlighted(); interact() feeds the
-## weapon into the player's 4-slot loadout.
+## T05 + M5 Phase 5A: Procedural loot drop — tall translucent additive rarity beam,
+## pulsing ground ring, bobbing weapon box, and a weapon-compare prompt.
 
 var weapon: ProceduralWeaponData = null
 
 @onready var _weapon_box: MeshInstance3D = get_node_or_null("WeaponBox") as MeshInstance3D
 @onready var _beam: MeshInstance3D = get_node_or_null("RarityBeam") as MeshInstance3D
+@onready var _ground_ring: MeshInstance3D = get_node_or_null("GroundRing") as MeshInstance3D
 
 var _time: float = 0.0
-var _beam_base_emission: float = 0.6
-var _beam_highlight_emission: float = 1.6
+var _beam_base_emission: float = 1.1
+var _beam_highlight_emission: float = 2.4
+var _current_rarity_color: Color = Color.WHITE
 
 
 func _ready() -> void:
@@ -30,6 +28,13 @@ func _process(delta: float) -> void:
 	if _weapon_box:
 		_weapon_box.position.y = 0.35 + sin(_time * 2.4) * 0.06
 		_weapon_box.rotate_y(delta * 1.6)
+	if _ground_ring:
+		var pulse := 1.0 + sin(_time * 3.8) * 0.14
+		_ground_ring.scale = Vector3(pulse, 1.0, pulse)
+
+
+static func get_rarity_beam_color(rarity: int) -> Color:
+	return WeaponData.get_rarity_color(rarity)
 
 
 func get_interaction_prompt() -> String:
@@ -66,24 +71,36 @@ func interact(interactor: Node) -> String:
 func _apply_rarity_visuals() -> void:
 	if weapon == null:
 		return
-	var color := WeaponData.get_rarity_color(int(weapon.rarity))
+	_current_rarity_color = get_rarity_beam_color(int(weapon.rarity))
 	if _weapon_box:
 		var mat := StandardMaterial3D.new()
-		mat.albedo_color = color
+		mat.albedo_color = _current_rarity_color
 		mat.emission_enabled = true
-		mat.emission = color
-		mat.emission_energy_multiplier = 1.2
+		mat.emission = _current_rarity_color
+		mat.emission_energy_multiplier = 1.4
 		_weapon_box.material_override = mat
 	if _beam:
 		var beam_mat := StandardMaterial3D.new()
 		beam_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		beam_mat.albedo_color = Color(color.r, color.g, color.b, 0.35)
+		beam_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		beam_mat.albedo_color = Color(_current_rarity_color.r, _current_rarity_color.g, _current_rarity_color.b, 0.38)
 		beam_mat.emission_enabled = true
-		beam_mat.emission = color
+		beam_mat.emission = _current_rarity_color
 		beam_mat.emission_energy_multiplier = _beam_base_emission
 		beam_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		beam_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 		_beam.material_override = beam_mat
+	if _ground_ring:
+		var ring_mat := StandardMaterial3D.new()
+		ring_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		ring_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		ring_mat.albedo_color = Color(_current_rarity_color.r, _current_rarity_color.g, _current_rarity_color.b, 0.55)
+		ring_mat.emission_enabled = true
+		ring_mat.emission = _current_rarity_color
+		ring_mat.emission_energy_multiplier = 1.5
+		ring_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		ring_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_ground_ring.material_override = ring_mat
 
 
 func _dps(w: ProceduralWeaponData) -> float:

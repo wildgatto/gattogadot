@@ -43,6 +43,7 @@ func _run_all() -> void:
 	_test_phase4c_mirror_boss()
 	_test_phase4d_relay_chain()
 	_test_phase4e_singularity_audit()
+	_test_phase5a_visuals()
 
 
 func _collect_json_files(dir_path: String, out: Array[String]) -> void:
@@ -497,3 +498,63 @@ func _test_phase4e_singularity_audit() -> void:
 	root.remove_child(cr)
 	cr.free()
 	print("[OK] Phase 4E: alignment persistence, 3 endings, and singularity_audit verified")
+
+
+func _test_phase5a_visuals() -> void:
+	var smf: GDScript = load("res://core/visuals/stylized_mesh_factory.gd")
+	_assert(smf != null, "stylized_mesh_factory.gd failed to load")
+
+	# Shader compilation/loading
+	var ink_shader: Shader = load("res://core/visuals/ink_outline.gdshader")
+	var cel_shader: Shader = load("res://core/visuals/cel_material.gdshader")
+	_assert(ink_shader != null, "ink_outline.gdshader failed to load")
+	_assert(cel_shader != null, "cel_material.gdshader failed to load")
+
+	# StylizedMeshFactory archetypes
+	var archetypes: Array[String] = [
+		"weapon_viewmodel", "corp_drone", "corp_enforcer",
+		"mirror_boss", "hover_bike", "convoy_hauler",
+	]
+	for arch in archetypes:
+		var node: Node3D = smf.call("build", arch)
+		_assert(node != null and node.get_child_count() >= 3, "StylizedMeshFactory.%s should produce multi-part node" % arch)
+		node.free()
+
+	# Subverted vs hostile drone visor color differs
+	var hostile_drone: Node3D = smf.call("build_corp_drone", false)
+	var ally_drone: Node3D = smf.call("build_corp_drone", true)
+	var h_visor := hostile_drone.get_node_or_null("Visor") as MeshInstance3D
+	var a_visor := ally_drone.get_node_or_null("Visor") as MeshInstance3D
+	_assert(h_visor != null and a_visor != null, "corp_drone should have Visor node")
+	if h_visor and a_visor:
+		var h_col: Color = (h_visor.material_override as ShaderMaterial).get_shader_parameter("emission_color")
+		var a_col: Color = (a_visor.material_override as ShaderMaterial).get_shader_parameter("emission_color")
+		_assert(h_col != a_col, "subverted and hostile corp_drone visors should have distinct colors")
+	hostile_drone.free()
+	ally_drone.free()
+
+	# Outline toggle state
+	var quad: MeshInstance3D = smf.call("create_outline_quad", true)
+	_assert(bool(smf.call("is_outline_enabled")) and quad.visible, "Outline quad should start enabled/visible")
+	smf.call("apply_outline_toggle", quad, false)
+	_assert(not bool(smf.call("is_outline_enabled")) and not quad.visible, "Outline quad should disable cleanly")
+	smf.call("apply_outline_toggle", quad, true)
+	_assert(bool(smf.call("is_outline_enabled")) and quad.visible, "Outline quad should re-enable cleanly")
+	quad.free()
+
+	# Loot pickup beam color mapping & scene nodes
+	var seen_colors: Array[Color] = []
+	for r in range(5):
+		var c := CoreLootPickup.get_rarity_beam_color(r)
+		_assert(not seen_colors.has(c), "Rarity %d should have distinct beam color" % r)
+		seen_colors.append(c)
+
+	var loot_scene: PackedScene = load("res://core/combat/loot_pickup.tscn")
+	_assert(loot_scene != null, "loot_pickup.tscn failed to load")
+	if loot_scene:
+		var inst := loot_scene.instantiate()
+		_assert(inst.get_node_or_null("RarityBeam") != null, "loot_pickup.tscn missing RarityBeam")
+		_assert(inst.get_node_or_null("GroundRing") != null, "loot_pickup.tscn missing GroundRing")
+		inst.free()
+
+	print("[OK] Phase 5A: shaders, StylizedMeshFactory, outline toggle, and loot beams verified")
