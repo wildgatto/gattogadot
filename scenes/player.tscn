@@ -15,7 +15,14 @@ shape = SubResource("CapsuleShape3D_player")
 [node name="Head" type="Node3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.65, 0)
 
+[node name="CameraSpringArm" type="SpringArm3D" parent="Head"]
+collision_mask = 1
+spring_length = 0.0
+margin = 0.22
+
+[node name="SpringTarget" type="Node3D" parent="Head/CameraSpringArm"]
+
 [node name="Camera3D" type="Camera3D" parent="Head"]
 
 [node name="InteractRay" type="RayCast3D" parent="Head/Camera3D"]
-target_position = Vector3(0, 0, -3.2)
+target_position = Vector3(0, 0, -5.0)

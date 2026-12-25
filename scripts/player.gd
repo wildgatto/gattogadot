@@ -32,8 +32,15 @@ signal player_stats_changed(hp: float, max_hp: float, shield: float, max_shield:
 @onready var camera: Camera3D = $Head/Camera3D
 @onready var interact_ray: RayCast3D = $Head/Camera3D/InteractRay
 
+enum CameraMode {
+	FIRST_PERSON = 0,
+	THIRD_PERSON_SHOULDER = 1,
+	THIRD_PERSON_WIDE = 2,
+}
+
 const OUTLINE_SHADER: Shader = preload("res://core/visuals/ink_outline.gdshader")
 const WEAPON_VM_SCRIPT: Script = preload("res://core/combat/weapon_viewmodel.gd")
+const PLAYER_BODY_VISUAL_SCRIPT: Script = preload("res://core/player/player_body_visual.gd")
 const HOVER_BIKE_SCENE: PackedScene = preload("res://core/vehicles/hover_bike.tscn")
 const FRONTIER_ROVER_SCRIPT: Script = preload("res://core/vehicles/frontier_rover.gd")
 const VTOL_SKIMMER_SCRIPT: Script = preload("res://core/vehicles/vtol_skimmer.gd")
@@ -54,6 +61,18 @@ const LADDER_DEFAULT_DOWN_SPEED := 4.5
 const LADDER_DEFAULT_KICK_SPEED := 7.2
 const LADDER_DEFAULT_KICK_UP := 5.2
 const SLIDE_CAPSULE_HEIGHT := 1.1
+const CAM_MARGIN: float = 0.22
+const CAM_FP_FOV: float = 75.0
+const CAM_FP_ADS_FOV: float = 48.0
+const CAM_SHOULDER_DIST: float = 3.1
+const CAM_SHOULDER_OFFSET: Vector3 = Vector3(0.62, 0.24, 0.0)
+const CAM_SHOULDER_ADS_DIST: float = 1.95
+const CAM_SHOULDER_ADS_OFFSET: Vector3 = Vector3(0.52, 0.18, 0.0)
+const CAM_SHOULDER_ADS_FOV: float = 58.0
+const CAM_WIDE_DIST: float = 5.4
+const CAM_WIDE_OFFSET: Vector3 = Vector3(0.22, 0.55, 0.0)
+const CAM_LERP_SPEED: float = 12.0
+const BASE_INTERACT_RANGE: float = 5.0
 
 var _current_interactable: Node = null
 var _jumps_left: int = 2
@@ -68,6 +87,15 @@ var _ordnance_cd_timer: float = 0.0
 var _repkit_cd_timer: float = 0.0
 var _outline_quad: MeshInstance3D = null
 var _weapon_vm: WeaponViewmodel = null
+var _body_visual: Node3D = null
+var _spring_arm: SpringArm3D = null
+var _spring_target: Node3D = null
+var _camera_mode: CameraMode = CameraMode.FIRST_PERSON
+var _camera_shoulder_sign: float = 1.0
+var _current_arm_length: float = 0.0
+var _effective_arm_length: float = 0.0
+var _current_cam_offset: Vector3 = Vector3.ZERO
+var _cam_probe_shape: SphereShape3D = null
 var _spawned_bike: Node3D = null
 var _selected_vehicle_type: String = "hover_bike"
 var _shield_system: Node3D = null
@@ -128,11 +156,14 @@ func _ready() -> void:
 		_on_vitals_changed(0.0, 0.0)
 	_setup_outline_pass()
 	_setup_weapon_viewmodel()
+	_setup_camera_rig()
+	_setup_body_visual()
 	_setup_shield_system()
 	_setup_loadout()
+	_restore_camera_preferences_from_save()
 	_emit_cooldowns()
 	if interact_ray != null:
-		interact_ray.target_position = Vector3(0.0, 0.0, -5.0)
+		interact_ray.target_position = Vector3(0.0, 0.0, -(BASE_INTERACT_RANGE + _effective_arm_length))
 		interact_ray.enabled = true
 
 
@@ -158,6 +189,200 @@ func _setup_weapon_viewmodel() -> void:
 	_weapon_vm = WEAPON_VM_SCRIPT.new()
 	_weapon_vm.name = "WeaponViewmodel"
 	camera.add_child(_weapon_vm)
+
+
+func _setup_camera_rig() -> void:
+	_cam_probe_shape = SphereShape3D.new()
+	_cam_probe_shape.radius = CAM_MARGIN
+	if head == null:
+		return
+	_spring_arm = head.get_node_or_null("CameraSpringArm") as SpringArm3D
+	if _spring_arm == null:
+		_spring_arm = SpringArm3D.new()
+		_spring_arm.name = "CameraSpringArm"
+		head.add_child(_spring_arm)
+	_spring_arm.collision_mask = 1
+	_spring_arm.margin = CAM_MARGIN
+	_spring_arm.spring_length = 0.0
+	_spring_arm.add_excluded_object(get_rid())
+	_spring_target = _spring_arm.get_node_or_null("SpringTarget") as Node3D
+	if _spring_target == null:
+		_spring_target = Node3D.new()
+		_spring_target.name = "SpringTarget"
+		_spring_arm.add_child(_spring_target)
+
+
+func _setup_body_visual() -> void:
+	if _body_visual != null and is_instance_valid(_body_visual):
+		return
+	var existing := get_node_or_null("PlayerBodyVisual") as Node3D
+	if existing != null:
+		_body_visual = existing
+	else:
+		_body_visual = PLAYER_BODY_VISUAL_SCRIPT.new() as Node3D
+		_body_visual.name = "PlayerBodyVisual"
+		add_child(_body_visual)
+	_apply_camera_mode_visibility()
+
+
+func _restore_camera_preferences_from_save() -> void:
+	var sm := get_node_or_null("/root/SaveManager")
+	if sm != null:
+		if sm.get("camera_shoulder_sign") != null:
+			_camera_shoulder_sign = -1.0 if float(sm.get("camera_shoulder_sign")) < 0.0 else 1.0
+		if sm.get("camera_perspective") != null:
+			var saved_mode := clampi(int(sm.get("camera_perspective")), 0, 2)
+			_camera_mode = saved_mode as CameraMode
+	_apply_camera_mode_visibility()
+	_update_camera_rig(0.0, false, true)
+
+
+func _sync_camera_mode_to_save() -> void:
+	var sm := get_node_or_null("/root/SaveManager")
+	if sm != null:
+		sm.set("camera_perspective", int(_camera_mode))
+
+
+func _sync_shoulder_to_save() -> void:
+	var sm := get_node_or_null("/root/SaveManager")
+	if sm != null:
+		sm.set("camera_shoulder_sign", _camera_shoulder_sign)
+
+
+func get_camera_mode() -> int:
+	return int(_camera_mode)
+
+
+func set_camera_mode(mode: int, show_toast: bool = false, snap: bool = false) -> void:
+	var clamped := clampi(mode, 0, 2)
+	_camera_mode = clamped as CameraMode
+	_apply_camera_mode_visibility()
+	_sync_camera_mode_to_save()
+	if snap:
+		_update_camera_rig(0.0, false, true)
+	if show_toast:
+		var label := "Camera: First-Person"
+		match _camera_mode:
+			CameraMode.THIRD_PERSON_SHOULDER:
+				label = "Camera: Third-Person Shoulder"
+			CameraMode.THIRD_PERSON_WIDE:
+				label = "Camera: Third-Person Wide"
+		_show_camera_toast(label)
+
+
+func cycle_camera_mode() -> void:
+	var next_mode := (int(_camera_mode) + 1) % 3
+	set_camera_mode(next_mode, true, false)
+
+
+func get_camera_shoulder_sign() -> float:
+	return _camera_shoulder_sign
+
+
+func set_camera_shoulder_sign(sign_val: float, show_toast: bool = false) -> void:
+	_camera_shoulder_sign = -1.0 if sign_val < 0.0 else 1.0
+	_sync_shoulder_to_save()
+	if show_toast:
+		var side := "Right" if _camera_shoulder_sign > 0.0 else "Left"
+		_show_camera_toast("Camera Shoulder: %s" % side)
+
+
+func toggle_camera_shoulder() -> void:
+	set_camera_shoulder_sign(-_camera_shoulder_sign, _camera_mode != CameraMode.FIRST_PERSON)
+
+
+func _show_camera_toast(message: String) -> void:
+	if get_tree() != null:
+		var hud := get_tree().get_first_node_in_group("combat_hud")
+		if hud != null and hud.has_method("show_toast"):
+			hud.call("show_toast", message, 2.0)
+	if SignalBus != null and SignalBus.has_signal("ai_log_message"):
+		SignalBus.ai_log_message.emit("[OVERRIDE] %s" % message)
+
+
+func _apply_camera_mode_visibility() -> void:
+	var is_fp := (_camera_mode == CameraMode.FIRST_PERSON)
+	if _weapon_vm != null:
+		_weapon_vm.visible = is_fp
+	if _body_visual != null and is_instance_valid(_body_visual):
+		_body_visual.set_first_person_shadows_only(is_fp)
+
+
+func _update_camera_rig(delta: float, is_ads: bool, snap: bool = false) -> void:
+	if camera == null:
+		return
+	var target_dist := 0.0
+	var target_offset := Vector3.ZERO
+	var target_fov := CAM_FP_ADS_FOV if is_ads else CAM_FP_FOV
+	match _camera_mode:
+		CameraMode.THIRD_PERSON_SHOULDER:
+			if is_ads:
+				target_dist = CAM_SHOULDER_ADS_DIST
+				target_offset = Vector3(CAM_SHOULDER_ADS_OFFSET.x * _camera_shoulder_sign, CAM_SHOULDER_ADS_OFFSET.y, 0.0)
+				target_fov = CAM_SHOULDER_ADS_FOV
+			else:
+				target_dist = CAM_SHOULDER_DIST
+				target_offset = Vector3(CAM_SHOULDER_OFFSET.x * _camera_shoulder_sign, CAM_SHOULDER_OFFSET.y, 0.0)
+				target_fov = CAM_FP_FOV
+		CameraMode.THIRD_PERSON_WIDE:
+			target_dist = CAM_WIDE_DIST
+			target_offset = Vector3(CAM_WIDE_OFFSET.x * _camera_shoulder_sign, CAM_WIDE_OFFSET.y, 0.0)
+			target_fov = CAM_FP_FOV
+
+	var weight := 1.0 if snap else clampf(delta * CAM_LERP_SPEED, 0.0, 1.0)
+	_current_arm_length = lerpf(_current_arm_length, target_dist, weight)
+	_current_cam_offset = _current_cam_offset.lerp(target_offset, weight)
+	if absf(_current_arm_length) < 0.004 and target_dist == 0.0:
+		_current_arm_length = 0.0
+	if _current_cam_offset.length_squared() < 0.000016 and target_offset == Vector3.ZERO:
+		_current_cam_offset = Vector3.ZERO
+
+	camera.fov = lerpf(camera.fov, target_fov, weight)
+
+	var safe_offset := _current_cam_offset
+	var resolved_len := _current_arm_length
+	var space: PhysicsDirectSpaceState3D = null
+	if is_inside_tree() and get_world_3d() != null:
+		space = get_world_3d().direct_space_state
+	var col_mask := _spring_arm.collision_mask if _spring_arm != null else 1
+
+	if head != null and space != null and is_inside_tree():
+		# 1. Sweep lateral/vertical shoulder offset so the spring arm root never starts inside a side wall.
+		if safe_offset.length_squared() > 0.0001:
+			var head_pos := head.global_position
+			var target_world := head.to_global(safe_offset)
+			var sq := PhysicsRayQueryParameters3D.create(head_pos, target_world, col_mask)
+			sq.exclude = [get_rid()]
+			var s_hit := space.intersect_ray(sq)
+			if not s_hit.is_empty():
+				var dist_full := head_pos.distance_to(target_world)
+				var dist_hit := head_pos.distance_to(s_hit.get("position") as Vector3)
+				var safe_frac := clampf((dist_hit - CAM_MARGIN) / maxf(dist_full, 0.001), 0.0, 1.0)
+				safe_offset *= safe_frac
+
+		# 2. Sphere-cast backward boom along +Z matching SpringArm3D margin for zero-lag wall pullback.
+		if resolved_len > 0.01 and _cam_probe_shape != null:
+			var arm_origin := head.to_global(safe_offset)
+			var back_vec := head.global_transform.basis.z * resolved_len
+			var sp := PhysicsShapeQueryParameters3D.new()
+			sp.shape = _cam_probe_shape
+			sp.transform = Transform3D(head.global_transform.basis, arm_origin)
+			sp.motion = back_vec
+			sp.collision_mask = col_mask
+			sp.exclude = [get_rid()]
+			var cast_res := space.cast_motion(sp)
+			if cast_res.size() >= 1:
+				var safe_t := clampf(float(cast_res[0]), 0.0, 1.0)
+				resolved_len *= safe_t
+
+	_effective_arm_length = resolved_len
+	if _spring_arm != null:
+		_spring_arm.position = safe_offset
+		_spring_arm.spring_length = _current_arm_length
+
+	camera.position = safe_offset + Vector3(0.0, 0.0, resolved_len)
+	if interact_ray != null:
+		interact_ray.target_position.z = -(BASE_INTERACT_RANGE + _effective_arm_length)
 
 
 func _setup_shield_system() -> void:
@@ -275,6 +500,8 @@ func _try_fire() -> void:
 			WeaponPersonalityScript.try_speak(get_tree(), weapon.personality_chip, "low_ammo")
 	if _weapon_vm:
 		_weapon_vm.fire()
+	if _body_visual:
+		_body_visual.trigger_weapon_fire()
 	_spawn_muzzle_flash(weapon)
 	_fire_hitscan(weapon)
 	if _ammo_in_mag[_active_slot] == 0:
@@ -290,7 +517,11 @@ func _spawn_muzzle_flash(weapon: ProceduralWeaponData) -> void:
 	if weapon != null and weapon.element >= 0 and weapon.element < ProceduralWeaponData.ELEMENT_NAMES.size():
 		elem_name = ProceduralWeaponData.ELEMENT_NAMES[weapon.element]
 	var flash_col: Color = CombatJuice.get_element_color(elem_name)
-	var flash_pos := camera.global_position + (-camera.global_transform.basis.z * 0.72) + (camera.global_transform.basis.x * 0.24) - (camera.global_transform.basis.y * 0.14)
+	var flash_pos := Vector3.ZERO
+	if _camera_mode != CameraMode.FIRST_PERSON and _body_visual != null and is_instance_valid(_body_visual):
+		flash_pos = _body_visual.get_muzzle_global_position()
+	else:
+		flash_pos = camera.global_position + (-camera.global_transform.basis.z * 0.72) + (camera.global_transform.basis.x * 0.24) - (camera.global_transform.basis.y * 0.14)
 	CombatJuice.spawn_muzzle_flash(get_tree().current_scene, flash_pos, flash_col, 0.055)
 
 
@@ -301,18 +532,30 @@ func _fire_hitscan(weapon: ProceduralWeaponData) -> void:
 	var spread := deg_to_rad(HITSCAN_SPREAD_DEG)
 	var jitter := Vector3(_shot_rng.randf_range(-spread, spread), _shot_rng.randf_range(-spread, spread), 0.0)
 	var dir: Vector3 = (camera.global_transform.basis * (Vector3(0.0, 0.0, -1.0) + jitter)).normalized()
-	var query := PhysicsRayQueryParameters3D.create(origin, origin + dir * maxf(weapon.effective_range, 5.0))
+	var max_range := maxf(weapon.effective_range, 5.0)
+	var query := PhysicsRayQueryParameters3D.create(origin, origin + dir * max_range)
 	query.exclude = [get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	var aim_point: Vector3 = hit.get("position") as Vector3 if not hit.is_empty() else (origin + dir * max_range)
+	if _camera_mode != CameraMode.FIRST_PERSON and _body_visual != null and is_instance_valid(_body_visual) and get_tree() != null and get_tree().current_scene != null:
+		var elem_name := "KINETIC"
+		if weapon != null and weapon.element >= 0 and weapon.element < ProceduralWeaponData.ELEMENT_NAMES.size():
+			elem_name = ProceduralWeaponData.ELEMENT_NAMES[weapon.element]
+		CombatJuice.spawn_bullet_tracer(
+			get_tree().current_scene,
+			_body_visual.get_muzzle_global_position(),
+			aim_point,
+			elem_name,
+			0.08
+		)
 	if hit.is_empty():
 		_consecutive_misses += 1
 		if _consecutive_misses >= 3 and not weapon.personality_chip.is_empty():
 			_consecutive_misses = 0
 			WeaponPersonalityScript.try_speak(get_tree(), weapon.personality_chip, "miss_streak")
 		return
-	var hit_pos: Vector3 = hit.get("position")
 	var is_crit := _shot_rng.randf() < clampf(weapon.crit_chance + _get_sidekick_perk_bonus("crit_chance_add", 0.0), 0.0, 0.95)
-	_apply_hitscan_damage(hit.get("collider") as Node, weapon, is_crit, hit_pos)
+	_apply_hitscan_damage(hit.get("collider") as Node, weapon, is_crit, aim_point)
 
 
 func _get_skill_bonus(stat_key: String, default_val: float) -> float:
@@ -476,8 +719,11 @@ func _is_any_overlay_open() -> bool:
 
 func _apply_active_weapon() -> void:
 	_fire_cd_timer = 0.0
+	var active_wpn := _current_weapon()
 	if _weapon_vm:
-		_weapon_vm.set_weapon(_current_weapon())
+		_weapon_vm.set_weapon(active_wpn)
+	if _body_visual != null and is_instance_valid(_body_visual):
+		_body_visual.set_weapon_data(active_wpn)
 
 
 func _emit_loadout() -> void:
@@ -546,6 +792,19 @@ func _unhandled_input(event: InputEvent) -> void:
 			if get_viewport() != null:
 				get_viewport().set_input_as_handled()
 
+	if not overlay_open and (event.is_action_pressed("toggle_camera_view") or key_code == KEY_F4):
+		cycle_camera_mode()
+		if get_viewport() != null:
+			get_viewport().set_input_as_handled()
+		return
+
+	if not overlay_open and (event.is_action_pressed("swap_camera_shoulder") or key_code == KEY_F3):
+		var in_tp := (_camera_mode != CameraMode.FIRST_PERSON)
+		toggle_camera_shoulder()
+		if in_tp and get_viewport() != null:
+			get_viewport().set_input_as_handled()
+			return
+
 	if not overlay_open and (event.is_action_pressed("summon_vehicle") or key_code == KEY_V):
 		summon_vehicle(_selected_vehicle_type)
 
@@ -599,9 +858,8 @@ func _physics_process(delta: float) -> void:
 		var air_mgr := get_tree().get_first_node_in_group("air_support_manager")
 		if air_mgr != null and air_mgr.has_method("is_targeting"):
 			air_targeting = bool(air_mgr.call("is_targeting"))
-	if camera != null:
-		var target_fov := 48.0 if (not air_targeting and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_action_pressed("alt_fire")) else 75.0
-		camera.fov = lerpf(camera.fov, target_fov, clampf(delta * 12.0, 0.0, 1.0))
+	var is_ads := not air_targeting and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_action_pressed("alt_fire")
+	_update_camera_rig(delta, is_ads, false)
 	if not air_targeting and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_action_pressed("fire"):
 		_try_fire()
 	if is_on_floor():
@@ -625,11 +883,13 @@ func _physics_process(delta: float) -> void:
 			velocity = to_target.normalized() * grapple_speed
 		_update_camera_posture(delta, _base_head_y, 0.0)
 		move_and_slide()
+		_update_body_visual_motion(delta, is_ads, crouch_pressed, false)
 		_check_interactable()
 		return
 
 	if _is_mantling:
 		_process_mantle(delta)
+		_update_body_visual_motion(delta, is_ads, crouch_pressed, false)
 		_check_interactable()
 		return
 
@@ -654,12 +914,14 @@ func _physics_process(delta: float) -> void:
 				_jumps_left = max_jumps
 		else:
 			_process_ladder_climb(ladder_area, delta)
+			_update_body_visual_motion(delta, is_ads, crouch_pressed, false)
 			_check_interactable()
 			return
 
 	var input_dir := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var direction := (transform.basis * Vector3(input_dir.x, 0.0, input_dir.y)).normalized()
 
+	var is_gliding := false
 	if is_on_floor():
 		_jumps_left = max_jumps
 		if _slide_carry_vel.length_squared() > 0.01 and not _is_sliding:
@@ -671,6 +933,7 @@ func _physics_process(delta: float) -> void:
 		var eff_glide_fall := glide_max_fall_speed * maxf(0.45, 1.0 - _get_sidekick_perk_bonus("jump_boost", 0.0))
 		if Input.is_action_pressed("ui_accept") and velocity.y < -eff_glide_fall:
 			velocity.y = move_toward(velocity.y, -eff_glide_fall, 22.0 * delta)
+			is_gliding = true
 
 	var launched_slide := false
 	if (
@@ -706,6 +969,7 @@ func _physics_process(delta: float) -> void:
 	if _is_sliding:
 		_process_slide(delta)
 		move_and_slide()
+		_update_body_visual_motion(delta, is_ads, crouch_pressed, false)
 		_check_interactable()
 		return
 
@@ -743,7 +1007,25 @@ func _physics_process(delta: float) -> void:
 
 	_update_camera_posture(delta, _base_head_y, 0.0)
 	move_and_slide()
+	_update_body_visual_motion(delta, is_ads, crouch_pressed, is_gliding)
 	_check_interactable()
+
+
+func _update_body_visual_motion(delta: float, is_ads: bool, is_crouching: bool, is_gliding: bool) -> void:
+	if _body_visual == null or not is_instance_valid(_body_visual):
+		return
+	_body_visual.update_motion(delta, {
+		"velocity": velocity,
+		"is_on_floor": is_on_floor(),
+		"is_sprinting": Input.is_action_pressed("sprint"),
+		"is_sliding": _is_sliding,
+		"is_crouching": is_crouching and not _is_sliding,
+		"is_dashing": _dash_timer > 0.0,
+		"is_gliding": is_gliding,
+		"is_grappling": _is_grappling,
+		"is_aiming": is_ads,
+		"aim_pitch": head.rotation.x if head != null else 0.0,
+	})
 
 
 func _is_crouch_input_pressed() -> bool:
@@ -1138,6 +1420,28 @@ func apply_cosmetic(cosmetic: Dictionary) -> void:
 	var emission_energy := float(cosmetic.get("emission_energy", 1.6))
 	if _weapon_vm != null and _weapon_vm.has_method("apply_cosmetic"):
 		_weapon_vm.call("apply_cosmetic", chassis_col, secondary_col, visor_col, metallic, roughness, emission_energy)
+	if _body_visual != null and is_instance_valid(_body_visual):
+		_body_visual.apply_cosmetic_spec(cosmetic)
+
+
+func apply_player_skin(skin_id: String, show_toast: bool = false, display_name: String = "") -> void:
+	var sm := get_node_or_null("/root/SaveManager")
+	if sm != null and sm.has_method("set_equipped_player_skin"):
+		sm.call("set_equipped_player_skin", skin_id)
+	elif _body_visual != null and is_instance_valid(_body_visual) and _body_visual.has_method("apply_player_skin"):
+		_body_visual.call("apply_player_skin", skin_id)
+	if show_toast:
+		notify_skin_equipped(display_name if not display_name.is_empty() else skin_id)
+
+
+func notify_skin_equipped(display_name: String) -> void:
+	var label := display_name.strip_edges()
+	if label.is_empty():
+		label = "Default Rogue AI Chassis"
+	if _camera_mode == CameraMode.FIRST_PERSON:
+		_show_camera_toast("Skin Equipped: %s (Press F4 for 3rd-Person)" % label)
+	else:
+		_show_camera_toast("Skin Equipped: %s" % label)
 
 
 func reset_after_fast_travel(spawn_pos: Vector3) -> void:
@@ -1158,8 +1462,9 @@ func reset_after_fast_travel(spawn_pos: Vector3) -> void:
 		head.rotation.x = 0.0
 		head.rotation.z = 0.0
 	if camera != null:
-		camera.fov = 75.0
+		camera.fov = CAM_FP_FOV
 		camera.rotation = Vector3.ZERO
+	_update_camera_rig(0.0, false, true)
 
 
 func _on_vitals_changed(_c: float, _m: float) -> void:

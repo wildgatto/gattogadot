@@ -7,9 +7,11 @@ extends CanvasLayer
 ## (with colored number badge fallback), perk details, and [3D Ready]/[Procedural] tags.
 
 signal sidekick_selected(sidekick_id: String)
+signal player_skin_selected(skin_id: String)
 signal closed()
 
 const SidekickCatalogScript = preload("res://core/companions/sidekick_catalog.gd")
+const PlayerBodyVisualScript = preload("res://core/player/player_body_visual.gd")
 
 const LOCKED_TOOLTIP: String = "Defend a Landmark from Evil AI to unlock"
 
@@ -20,6 +22,7 @@ var _counter_label: Label = null
 var _sandbox_label: Label = null
 var _search_edit: LineEdit = null
 var _filter_buttons: Dictionary = {}
+var _starter_skin_buttons: Dictionary = {}
 var _grid: GridContainer = null
 var _status_label: Label = null
 var _scroll: ScrollContainer = null
@@ -116,6 +119,12 @@ func _build_ui() -> void:
 	_sandbox_label.visible = false
 	sub_row.add_child(_sandbox_label)
 
+	var reset_skin_btn := Button.new()
+	reset_skin_btn.text = "Reset to Default Chassis"
+	reset_skin_btn.custom_minimum_size = Vector2(180, 38)
+	reset_skin_btn.pressed.connect(func() -> void: _equip_skin("default_chassis", "Rogue AI Chassis"))
+	header.add_child(reset_skin_btn)
+
 	var random_btn := Button.new()
 	random_btn.text = "Random Unlocked"
 	random_btn.custom_minimum_size = Vector2(150, 38)
@@ -127,6 +136,29 @@ func _build_ui() -> void:
 	close_btn.custom_minimum_size = Vector2(110, 38)
 	close_btn.pressed.connect(close_panel)
 	header.add_child(close_btn)
+
+	# Starter skins quick-equip bar
+	var starter_bar := HBoxContainer.new()
+	starter_bar.add_theme_constant_override("separation", 8)
+	main_vbox.add_child(starter_bar)
+
+	var starter_lbl := Label.new()
+	starter_lbl.text = "Starter Skins:"
+	starter_lbl.add_theme_font_size_override("font_size", 12)
+	starter_lbl.modulate = Color(0.35, 1.0, 0.62)
+	starter_bar.add_child(starter_lbl)
+
+	for s_spec in PlayerBodyVisualScript.get_starter_skins():
+		var sid := str(s_spec.get("id", ""))
+		var sname := str(s_spec.get("name", sid))
+		var sbtn := Button.new()
+		sbtn.text = sname
+		sbtn.custom_minimum_size = Vector2(0, 28)
+		var cap_sid := sid
+		var cap_sname := sname
+		sbtn.pressed.connect(func() -> void: _equip_skin(cap_sid, cap_sname))
+		starter_bar.add_child(sbtn)
+		_starter_skin_buttons[sid] = sbtn
 
 	# Search bar
 	_search_edit = LineEdit.new()
@@ -184,7 +216,19 @@ func _build_ui() -> void:
 func refresh() -> void:
 	_update_header_counts()
 	_refresh_filter_buttons()
+	_refresh_starter_skin_buttons()
 	_rebuild_cards()
+
+
+func _refresh_starter_skin_buttons() -> void:
+	var active_skin := _get_equipped_skin_id()
+	for sid_v in _starter_skin_buttons.keys():
+		var sid := str(sid_v)
+		var btn := _starter_skin_buttons[sid] as Button
+		if btn != null:
+			var is_active := (sid == active_skin)
+			btn.modulate = Color(1.0, 0.84, 0.28) if is_active else Color(0.84, 0.90, 0.96)
+			btn.disabled = is_active
 
 
 func _update_header_counts() -> void:
@@ -259,6 +303,13 @@ func _matches_filter(spec: Dictionary, unlocked: bool) -> bool:
 	return haystack.contains(_search_query)
 
 
+func _get_equipped_skin_id() -> String:
+	var sm := get_node_or_null("/root/SaveManager")
+	if sm != null and sm.has_method("get_equipped_player_skin"):
+		return str(sm.call("get_equipped_player_skin"))
+	return "default_chassis"
+
+
 func _rebuild_cards() -> void:
 	if _grid == null:
 		return
@@ -266,6 +317,7 @@ func _rebuild_cards() -> void:
 		ch.queue_free()
 
 	var equipped_id := _get_equipped_id()
+	var equipped_skin_id := _get_equipped_skin_id()
 	var all_list: Array[Dictionary] = SidekickCatalogScript.get_all_sidekicks()
 	var shown_count := 0
 
@@ -275,7 +327,7 @@ func _rebuild_cards() -> void:
 		if not _matches_filter(spec, unlocked):
 			continue
 		shown_count += 1
-		var card := _build_card(spec, unlocked, sid == equipped_id)
+		var card := _build_card(spec, unlocked, sid == equipped_id, sid == equipped_skin_id)
 		_grid.add_child(card)
 
 	if shown_count == 0:
@@ -285,7 +337,7 @@ func _rebuild_cards() -> void:
 		_grid.add_child(empty)
 
 
-func _build_card(spec: Dictionary, unlocked: bool, is_equipped: bool) -> PanelContainer:
+func _build_card(spec: Dictionary, unlocked: bool, is_equipped: bool, is_worn_skin: bool = false) -> PanelContainer:
 	var sid := str(spec.get("id", ""))
 	var accent: Color = spec.get("accent", Color(0.24, 0.86, 1.0)) as Color
 	var is_pres := bool(spec.get("is_president", false))
@@ -405,7 +457,12 @@ func _build_card(spec: Dictionary, unlocked: bool, is_equipped: bool) -> PanelCo
 	perk_lbl.modulate = Color(0.88, 0.93, 0.98) if unlocked else Color(0.56, 0.58, 0.62)
 	vbox.add_child(perk_lbl)
 
+	var btn_row := HBoxContainer.new()
+	btn_row.add_theme_constant_override("separation", 6)
+	vbox.add_child(btn_row)
+
 	var equip_btn := Button.new()
+	equip_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	equip_btn.custom_minimum_size = Vector2(0, 26)
 	if not unlocked:
 		equip_btn.text = "Locked"
@@ -418,9 +475,54 @@ func _build_card(spec: Dictionary, unlocked: bool, is_equipped: bool) -> PanelCo
 	else:
 		equip_btn.text = "Equip"
 		equip_btn.pressed.connect(func() -> void: _select_sidekick(sid))
-	vbox.add_child(equip_btn)
+	btn_row.add_child(equip_btn)
+
+	if is_pres:
+		var skin_btn := Button.new()
+		skin_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		skin_btn.custom_minimum_size = Vector2(0, 26)
+		if not unlocked:
+			skin_btn.text = "Locked"
+			skin_btn.disabled = true
+			skin_btn.tooltip_text = LOCKED_TOOLTIP
+		elif is_worn_skin:
+			skin_btn.text = "Wearing Skin"
+			skin_btn.disabled = true
+			skin_btn.modulate = Color(1.0, 0.84, 0.28)
+		else:
+			skin_btn.text = "Wear as Skin"
+			var cap_label := SidekickCatalogScript.get_display_label(spec)
+			skin_btn.pressed.connect(func() -> void: _equip_skin(sid, cap_label))
+		btn_row.add_child(skin_btn)
 
 	return card
+
+
+func _equip_skin(skin_id: String, display_name: String) -> void:
+	if not PlayerBodyVisualScript.is_starter_skin(skin_id) and not _is_unlocked(skin_id):
+		if _status_label != null:
+			_status_label.text = LOCKED_TOOLTIP
+		return
+	var sm := get_node_or_null("/root/SaveManager")
+	if sm != null:
+		if sm.has_method("set_equipped_player_skin"):
+			sm.call("set_equipped_player_skin", skin_id)
+		if sm.has_method("save_profile"):
+			sm.call("save_profile")
+	if get_tree() != null:
+		var player := get_tree().get_first_node_in_group("player")
+		if player != null and player.has_method("notify_skin_equipped"):
+			player.call("notify_skin_equipped", display_name)
+		else:
+			var hud := get_tree().get_first_node_in_group("combat_hud")
+			if hud != null and hud.has_method("show_toast"):
+				var is_fp := player == null or (player.has_method("get_camera_mode") and int(player.call("get_camera_mode")) == 0)
+				var msg := ("Skin Equipped: %s (Press F4 for 3rd-Person)" % display_name) if is_fp else ("Skin Equipped: %s" % display_name)
+				hud.call("show_toast", msg, 2.8)
+	player_skin_selected.emit(skin_id)
+	if _status_label != null:
+		_status_label.text = "Wearing Skin: %s" % display_name
+	refresh()
 
 
 func _select_sidekick(sidekick_id: String) -> void:

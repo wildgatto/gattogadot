@@ -13,10 +13,13 @@ const MANUAL_SLOTS: Array[String] = ["slot_1", "slot_2", "slot_3", "slot_4", "sl
 const ALL_SLOTS: Array[String] = ["quicksave", "autosave", "slot_1", "slot_2", "slot_3", "slot_4", "slot_5"]
 const SAVE_VERSION: int = 1
 
+const STARTER_PLAYER_SKINS: Array[String] = ["default_chassis", "male_ranger", "female_vanguard", "heavy_enforcer"]
+
 const WeaponDataScript = preload("res://core/combat/weapon_data.gd")
 const SidekickCatalogScript = preload("res://core/companions/sidekick_catalog.gd")
 
 signal sidekick_unlocked(sidekick_data: Dictionary)
+signal player_skin_changed(skin_id: String)
 signal save_completed(slot_id: String, label: String)
 signal save_deleted(slot_id: String)
 
@@ -87,6 +90,9 @@ var codex_stats: Dictionary = {
 }
 var unlocked_achievements: Array[String] = []
 var equipped_cosmetic_id: String = "default_cyan"
+var equipped_player_skin_id: String = "default_chassis"
+var camera_perspective: int = 0
+var camera_shoulder_sign: float = 1.0
 
 
 func _ready() -> void:
@@ -149,7 +155,11 @@ func _find_mounted_vehicle(player_node: Node) -> Node3D:
 
 func _capture_live_player_state() -> Dictionary:
 	if _player == null or not is_instance_valid(_player) or not _player.is_inside_tree():
-		return _last_player_state.duplicate(true)
+		var fallback := _last_player_state.duplicate(true)
+		if not fallback.is_empty():
+			fallback["camera_perspective"] = clampi(camera_perspective, 0, 2)
+			fallback["camera_shoulder_sign"] = -1.0 if camera_shoulder_sign < 0.0 else 1.0
+		return fallback
 	var hub_id := current_hub_id
 	if is_inside_tree() and get_tree() != null and get_tree().current_scene != null:
 		var scene_hub: Variant = get_tree().current_scene.get("_active_hub_id")
@@ -190,6 +200,11 @@ func _capture_live_player_state() -> Dictionary:
 		if active_mhub is String and not str(active_mhub).is_empty():
 			active_mission_stage = maxi(1, int(_mission_manager.get("current_stage")))
 
+	if _player.has_method("get_camera_mode"):
+		camera_perspective = clampi(int(_player.call("get_camera_mode")), 0, 2)
+	if _player.has_method("get_camera_shoulder_sign"):
+		camera_shoulder_sign = -1.0 if float(_player.call("get_camera_shoulder_sign")) < 0.0 else 1.0
+
 	var state: Dictionary = {
 		"hub_id": hub_id,
 		"position": [pos.x, pos.y, pos.z],
@@ -197,6 +212,8 @@ func _capture_live_player_state() -> Dictionary:
 		"hp": hp,
 		"shield": shield,
 		"active_mission_stage": active_mission_stage,
+		"camera_perspective": camera_perspective,
+		"camera_shoulder_sign": camera_shoulder_sign,
 	}
 	_last_player_state = state.duplicate(true)
 	return state
@@ -226,6 +243,10 @@ func _normalize_player_state(raw: Variant) -> Dictionary:
 		out["hp"] = float(d.get("hp", 100.0))
 	if d.has("shield"):
 		out["shield"] = float(d.get("shield", 100.0))
+	if d.has("camera_perspective"):
+		out["camera_perspective"] = clampi(int(d.get("camera_perspective", 0)), 0, 2)
+	if d.has("camera_shoulder_sign"):
+		out["camera_shoulder_sign"] = -1.0 if float(d.get("camera_shoulder_sign", 1.0)) < 0.0 else 1.0
 	return out
 
 
@@ -263,6 +284,7 @@ func build_save_dict() -> Dictionary:
 			"stats": codex_stats.duplicate(true),
 			"unlocked_achievements": unlocked_achievements.duplicate(),
 			"equipped_cosmetic_id": equipped_cosmetic_id,
+			"equipped_player_skin_id": equipped_player_skin_id,
 		},
 		"endgame": {
 			"federal_core_unlocked": federal_core_unlocked,
@@ -273,6 +295,11 @@ func build_save_dict() -> Dictionary:
 	}
 	if not live_player_state.is_empty():
 		data["player_state"] = live_player_state
+	else:
+		data["player_state"] = {
+			"camera_perspective": clampi(camera_perspective, 0, 2),
+			"camera_shoulder_sign": -1.0 if camera_shoulder_sign < 0.0 else 1.0,
+		}
 	if _mission_manager != null and _mission_manager.has_method("to_save_dict"):
 		data["missions"] = _mission_manager.call("to_save_dict")
 	if _workbench != null and _workbench.has_method("to_save_dict"):
@@ -749,6 +776,10 @@ func apply_save_dict(data: Dictionary) -> void:
 					unlocked_achievements.append(aid)
 		var cos_id := str(cdx.get("equipped_cosmetic_id", "default_cyan")).strip_edges().to_lower()
 		equipped_cosmetic_id = cos_id if not cos_id.is_empty() else "default_cyan"
+		if cdx.has("equipped_player_skin_id"):
+			equipped_player_skin_id = _normalize_player_skin_id(str(cdx.get("equipped_player_skin_id", "default_chassis")))
+	if data.has("equipped_player_skin_id"):
+		equipped_player_skin_id = _normalize_player_skin_id(str(data.get("equipped_player_skin_id", equipped_player_skin_id)))
 	var eg_v: Variant = data.get("endgame", {})
 	if eg_v is Dictionary:
 		var eg: Dictionary = eg_v
@@ -759,13 +790,22 @@ func apply_save_dict(data: Dictionary) -> void:
 
 	# Exact resume player_state (backward compatible when omitted)
 	if data.has("player_state") and data["player_state"] is Dictionary:
-		var normalized_ps := _normalize_player_state(data["player_state"])
+		var ps_raw := data["player_state"] as Dictionary
+		if ps_raw.has("camera_perspective"):
+			camera_perspective = clampi(int(ps_raw.get("camera_perspective", 0)), 0, 2)
+		if ps_raw.has("camera_shoulder_sign"):
+			camera_shoulder_sign = -1.0 if float(ps_raw.get("camera_shoulder_sign", 1.0)) < 0.0 else 1.0
+		var normalized_ps := _normalize_player_state(ps_raw)
 		pending_restore_player_state = normalized_ps.duplicate(true)
 		_last_player_state = normalized_ps.duplicate(true)
 		if not normalized_ps.is_empty():
 			current_hub_id = str(normalized_ps.get("hub_id", current_hub_id))
 	else:
 		pending_restore_player_state = {}
+	if data.has("camera_perspective"):
+		camera_perspective = clampi(int(data.get("camera_perspective", camera_perspective)), 0, 2)
+	if data.has("camera_shoulder_sign"):
+		camera_shoulder_sign = -1.0 if float(data.get("camera_shoulder_sign", camera_shoulder_sign)) < 0.0 else 1.0
 
 	_apply_runtime_nodes_from_dict(data)
 
@@ -807,6 +847,12 @@ func _apply_runtime_nodes_from_dict(data: Dictionary) -> void:
 				_player.set("active_slot", active_idx)
 				if _player.has_method("_emit_loadout"):
 					_player.call("_emit_loadout")
+	if _player != null:
+		if _player.has_method("set_camera_shoulder_sign"):
+			_player.call("set_camera_shoulder_sign", camera_shoulder_sign, false)
+		if _player.has_method("set_camera_mode"):
+			_player.call("set_camera_mode", camera_perspective, false, true)
+	player_skin_changed.emit(get_equipped_player_skin())
 
 	var cp_v: Variant = data.get("campaign", {})
 	if _campaign_runner != null and cp_v is Dictionary:
@@ -979,6 +1025,41 @@ func unlock_president_for_landmark(landmark_id: String, state_id: String) -> Dic
 	save_profile()
 	sidekick_unlocked.emit(candidate)
 	return candidate
+
+
+func _normalize_player_skin_id(skin_id: String) -> String:
+	var clean := skin_id.strip_edges().to_lower()
+	if clean.is_empty():
+		return "default_chassis"
+	if clean in STARTER_PLAYER_SKINS:
+		return clean
+	if SidekickCatalogScript.is_president(clean) and is_sidekick_unlocked(clean):
+		return clean
+	return "default_chassis"
+
+
+func is_player_skin_unlocked(skin_id: String) -> bool:
+	var clean := skin_id.strip_edges().to_lower()
+	if clean.is_empty() or clean in STARTER_PLAYER_SKINS:
+		return true
+	return SidekickCatalogScript.is_president(clean) and is_sidekick_unlocked(clean)
+
+
+func get_equipped_player_skin() -> String:
+	return _normalize_player_skin_id(equipped_player_skin_id)
+
+
+func set_equipped_player_skin(skin_id: String) -> void:
+	var clean := skin_id.strip_edges().to_lower()
+	if clean.is_empty():
+		clean = "default_chassis"
+	if not (clean in STARTER_PLAYER_SKINS) and not is_player_skin_unlocked(clean):
+		return
+	if equipped_player_skin_id == clean:
+		player_skin_changed.emit(clean)
+		return
+	equipped_player_skin_id = clean
+	player_skin_changed.emit(clean)
 
 
 func set_selected_sidekick(sidekick_id: String) -> void:

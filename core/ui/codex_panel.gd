@@ -5,8 +5,11 @@ extends Control
 ## Mounted inside both WarRoomMap (top tabs) and PauseMenu.
 
 signal cosmetic_selected(cosmetic_id: String)
+signal player_skin_selected(skin_id: String)
 
 const CodexAchievementsScript = preload("res://core/progression/codex_achievements.gd")
+const SidekickCatalogScript = preload("res://core/companions/sidekick_catalog.gd")
+const PlayerBodyVisualScript = preload("res://core/player/player_body_visual.gd")
 
 const COL_BG := Color(0.043, 0.075, 0.125, 0.96)
 const COL_CARD := Color(0.068, 0.11, 0.18, 0.96)
@@ -23,6 +26,11 @@ var _ach_scroll: ScrollContainer = null
 var _cos_scroll: ScrollContainer = null
 var _codex_grid: GridContainer = null
 var _ach_list: VBoxContainer = null
+var _cos_content: VBoxContainer = null
+var _starter_skin_grid: GridContainer = null
+var _skin_grid: GridContainer = null
+var _skin_default_host: VBoxContainer = null
+var _skin_header_label: Label = null
 var _cos_grid: GridContainer = null
 var _summary_label: Label = null
 var _show_internal_tabs: bool = true
@@ -131,19 +139,74 @@ func _build_ui() -> void:
 	_ach_list.add_theme_constant_override("separation", 8)
 	_ach_scroll.add_child(_ach_list)
 
-	# 3) Cosmetics Grid
+	# 3) Cosmetics Tab (Player Character Skin + Visor & Paint Cosmetics)
 	_cos_scroll = ScrollContainer.new()
 	_cos_scroll.visible = false
 	_cos_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_cos_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_cos_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	root_vbox.add_child(_cos_scroll)
+
+	_cos_content = VBoxContainer.new()
+	_cos_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_cos_content.add_theme_constant_override("separation", 14)
+	_cos_scroll.add_child(_cos_content)
+
+	_skin_header_label = Label.new()
+	_skin_header_label.text = "PLAYER CHARACTER SKIN"
+	_skin_header_label.add_theme_font_size_override("font_size", 16)
+	_skin_header_label.add_theme_color_override("font_color", COL_CYAN)
+	_cos_content.add_child(_skin_header_label)
+
+	_skin_default_host = VBoxContainer.new()
+	_skin_default_host.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_skin_default_host.add_theme_constant_override("separation", 6)
+	_cos_content.add_child(_skin_default_host)
+
+	var starter_lbl := Label.new()
+	starter_lbl.text = "STARTER SKINS (ALWAYS UNLOCKED)"
+	starter_lbl.add_theme_font_size_override("font_size", 12)
+	starter_lbl.add_theme_color_override("font_color", COL_GREEN)
+	_skin_default_host.add_child(starter_lbl)
+
+	_starter_skin_grid = GridContainer.new()
+	_starter_skin_grid.columns = 4
+	_starter_skin_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_starter_skin_grid.add_theme_constant_override("h_separation", 10)
+	_starter_skin_grid.add_theme_constant_override("v_separation", 10)
+	_skin_default_host.add_child(_starter_skin_grid)
+
+	var pres_lbl := Label.new()
+	pres_lbl.text = "US PRESIDENT SKINS"
+	pres_lbl.add_theme_font_size_override("font_size", 12)
+	pres_lbl.add_theme_color_override("font_color", COL_GOLD)
+	_cos_content.add_child(pres_lbl)
+
+	var pres_grid_scroll := ScrollContainer.new()
+	pres_grid_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pres_grid_scroll.custom_minimum_size = Vector2(0.0, 320.0)
+	pres_grid_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_cos_content.add_child(pres_grid_scroll)
+
+	_skin_grid = GridContainer.new()
+	_skin_grid.columns = 3
+	_skin_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_skin_grid.add_theme_constant_override("h_separation", 10)
+	_skin_grid.add_theme_constant_override("v_separation", 10)
+	pres_grid_scroll.add_child(_skin_grid)
+
+	var paint_header := Label.new()
+	paint_header.text = "VISOR & CHASSIS COSMETICS"
+	paint_header.add_theme_font_size_override("font_size", 16)
+	paint_header.add_theme_color_override("font_color", COL_GOLD)
+	_cos_content.add_child(paint_header)
 
 	_cos_grid = GridContainer.new()
 	_cos_grid.columns = 3
 	_cos_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_cos_grid.add_theme_constant_override("h_separation", 14)
 	_cos_grid.add_theme_constant_override("v_separation", 14)
-	_cos_scroll.add_child(_cos_grid)
+	_cos_content.add_child(_cos_grid)
 
 
 func refresh() -> void:
@@ -166,6 +229,7 @@ func refresh() -> void:
 
 	_rebuild_codex(stats)
 	_rebuild_achievements(mgr, stats, ach_defs)
+	_rebuild_player_skins()
 	_rebuild_cosmetics(mgr, equipped_cos)
 
 
@@ -318,6 +382,253 @@ func _rebuild_achievements(mgr: CodexAchievementsScript, stats: Dictionary, ach_
 		status_lbl.add_theme_font_size_override("font_size", 13)
 		status_lbl.add_theme_color_override("font_color", COL_GREEN if unlocked else badge_col)
 		prog_col.add_child(status_lbl)
+
+
+func _get_save_manager() -> Node:
+	return get_node_or_null("/root/SaveManager")
+
+
+func _get_active_skin_id() -> String:
+	var sm := _get_save_manager()
+	if sm != null and sm.has_method("get_equipped_player_skin"):
+		return str(sm.call("get_equipped_player_skin"))
+	return "default_chassis"
+
+
+func _is_president_skin_unlocked(pres_id: String) -> bool:
+	if PlayerBodyVisualScript.is_starter_skin(pres_id):
+		return true
+	var sm := _get_save_manager()
+	if sm != null:
+		if sm.has_method("is_player_skin_unlocked"):
+			return bool(sm.call("is_player_skin_unlocked", pres_id))
+		if sm.has_method("is_sidekick_unlocked"):
+			return bool(sm.call("is_sidekick_unlocked", pres_id))
+	return false
+
+
+func _equip_player_skin(skin_id: String, display_name: String) -> void:
+	if not PlayerBodyVisualScript.is_starter_skin(skin_id) and not _is_president_skin_unlocked(skin_id):
+		return
+	var sm := _get_save_manager()
+	if sm != null:
+		if sm.has_method("set_equipped_player_skin"):
+			sm.call("set_equipped_player_skin", skin_id)
+		if sm.has_method("save_profile"):
+			sm.call("save_profile")
+	if get_tree() != null:
+		var player := get_tree().get_first_node_in_group("player")
+		if player != null and player.has_method("notify_skin_equipped"):
+			player.call("notify_skin_equipped", display_name)
+		else:
+			var hud := get_tree().get_first_node_in_group("combat_hud")
+			if hud != null and hud.has_method("show_toast"):
+				var is_fp := player == null or (player.has_method("get_camera_mode") and int(player.call("get_camera_mode")) == 0)
+				var msg := ("Skin Equipped: %s (Press F4 for 3rd-Person)" % display_name) if is_fp else ("Skin Equipped: %s" % display_name)
+				hud.call("show_toast", msg, 2.8)
+	player_skin_selected.emit(skin_id)
+	refresh()
+
+
+func _rebuild_player_skins() -> void:
+	if _skin_grid == null or _starter_skin_grid == null:
+		return
+	for c in _starter_skin_grid.get_children():
+		_starter_skin_grid.remove_child(c)
+		c.queue_free()
+	for c in _skin_grid.get_children():
+		_skin_grid.remove_child(c)
+		c.queue_free()
+
+	var active_skin := _get_active_skin_id()
+	var sm := _get_save_manager()
+	var sandbox := sm != null and sm.has_method("is_sandbox_unlock_all_enabled") and bool(sm.call("is_sandbox_unlock_all_enabled"))
+	var presidents: Array[Dictionary] = SidekickCatalogScript.get_presidents()
+	var unlocked_count := 0
+	for p in presidents:
+		if _is_president_skin_unlocked(str(p.get("id", ""))):
+			unlocked_count += 1
+	if _skin_header_label != null:
+		var sandbox_tag := "  [SANDBOX UNLOCK ACTIVE]" if sandbox else ""
+		_skin_header_label.text = "PLAYER CHARACTER SKIN  (4 Starter + %d / %d Presidents)%s" % [unlocked_count, presidents.size(), sandbox_tag]
+
+	# 4 Always-Unlocked Starter Skins row
+	for s_spec in PlayerBodyVisualScript.get_starter_skins():
+		var sid := str(s_spec.get("id", ""))
+		var sname := str(s_spec.get("name", sid))
+		var sdesc := str(s_spec.get("desc", ""))
+		var primary_col: Color = s_spec.get("primary_color", Color(0.92, 0.94, 0.97)) as Color
+		var accent_col: Color = s_spec.get("accent_color", COL_CYAN) as Color
+		var visor_col: Color = s_spec.get("visor_color", COL_CYAN) as Color
+		var is_eq := (sid == active_skin)
+		var has_glb := PlayerBodyVisualScript.has_starter_glb(sid)
+
+		var scard := PanelContainer.new()
+		scard.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		scard.custom_minimum_size = Vector2(180.0, 148.0)
+		scard.add_theme_stylebox_override("panel", _make_card_style(COL_GOLD if is_eq else accent_col))
+		_starter_skin_grid.add_child(scard)
+
+		var svbox := VBoxContainer.new()
+		svbox.add_theme_constant_override("separation", 5)
+		scard.add_child(svbox)
+
+		var art_box := PanelContainer.new()
+		art_box.custom_minimum_size = Vector2(0.0, 74.0)
+		var asb := StyleBoxFlat.new()
+		asb.bg_color = Color(primary_col.r * 0.25, primary_col.g * 0.25, primary_col.b * 0.25, 1.0)
+		asb.border_color = visor_col
+		asb.set_border_width_all(1)
+		asb.set_corner_radius_all(4)
+		art_box.add_theme_stylebox_override("panel", asb)
+		svbox.add_child(art_box)
+
+		var ptex: Texture2D = PlayerBodyVisualScript.load_starter_portrait(sid)
+		if ptex != null:
+			var tr := TextureRect.new()
+			tr.texture = ptex
+			tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+			tr.set_anchors_preset(Control.PRESET_FULL_RECT)
+			art_box.add_child(tr)
+		else:
+			var sw := HBoxContainer.new()
+			sw.set_anchors_preset(Control.PRESET_FULL_RECT)
+			sw.add_theme_constant_override("separation", 2)
+			art_box.add_child(sw)
+			var c1 := ColorRect.new()
+			c1.color = primary_col
+			c1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			c1.size_flags_stretch_ratio = 2.0
+			sw.add_child(c1)
+			var c2 := ColorRect.new()
+			c2.color = accent_col
+			c2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			sw.add_child(c2)
+			var c3 := ColorRect.new()
+			c3.color = visor_col
+			c3.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			c3.size_flags_stretch_ratio = 0.6
+			sw.add_child(c3)
+
+		var stitle := Label.new()
+		stitle.text = sname
+		stitle.clip_text = true
+		stitle.add_theme_font_size_override("font_size", 13)
+		stitle.add_theme_color_override("font_color", COL_GOLD if is_eq else Color.WHITE)
+		svbox.add_child(stitle)
+
+		var smeta := Label.new()
+		smeta.text = "Starter • %s" % ("[3D]" if has_glb else "[Proc]")
+		smeta.add_theme_font_size_override("font_size", 10)
+		smeta.add_theme_color_override("font_color", COL_GREEN if is_eq else visor_col)
+		svbox.add_child(smeta)
+
+		var sdesc_lbl := Label.new()
+		sdesc_lbl.text = sdesc
+		sdesc_lbl.clip_text = true
+		sdesc_lbl.add_theme_font_size_override("font_size", 10)
+		sdesc_lbl.add_theme_color_override("font_color", COL_MUTED)
+		svbox.add_child(sdesc_lbl)
+
+		var sbtn := Button.new()
+		sbtn.custom_minimum_size = Vector2(0.0, 26.0)
+		sbtn.disabled = is_eq
+		sbtn.text = "EQUIPPED ★" if is_eq else "EQUIP SKIN"
+		var cap_sid := sid
+		var cap_sname := sname
+		sbtn.pressed.connect(func() -> void: _equip_player_skin(cap_sid, cap_sname))
+		svbox.add_child(sbtn)
+
+	# All 45 US President skin cards
+	for spec in presidents:
+		var pid := str(spec.get("id", ""))
+		var num_lbl := str(spec.get("number_label", ""))
+		var pname := str(spec.get("name", pid))
+		var display_name := SidekickCatalogScript.get_display_label(spec)
+		var era_str := str(spec.get("era", "Modern"))
+		var accent: Color = spec.get("accent", COL_CYAN) as Color
+		var unlocked := _is_president_skin_unlocked(pid)
+		var is_eq := (pid == active_skin)
+		var has_glb := SidekickCatalogScript.has_glb_model(pid)
+
+		var card := PanelContainer.new()
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		card.custom_minimum_size = Vector2(210.0, 96.0)
+		var bcol := COL_GOLD if is_eq else (Color(accent.r, accent.g, accent.b, 0.8) if unlocked else Color(0.24, 0.28, 0.36, 0.55))
+		card.add_theme_stylebox_override("panel", _make_card_style(bcol))
+		if not unlocked:
+			card.tooltip_text = "Defend landmarks to unlock"
+		_skin_grid.add_child(card)
+
+		var hbox := HBoxContainer.new()
+		hbox.add_theme_constant_override("separation", 8)
+		card.add_child(hbox)
+
+		var art := PanelContainer.new()
+		art.custom_minimum_size = Vector2(56.0, 72.0)
+		var afsb := StyleBoxFlat.new()
+		afsb.bg_color = Color(accent.r * 0.16, accent.g * 0.16, accent.b * 0.16, 1.0) if unlocked else Color(0.05, 0.06, 0.08, 1.0)
+		afsb.border_color = accent if unlocked else Color(0.24, 0.28, 0.34, 0.6)
+		afsb.set_border_width_all(1)
+		afsb.set_corner_radius_all(4)
+		art.add_theme_stylebox_override("panel", afsb)
+		hbox.add_child(art)
+
+		var tex: Texture2D = SidekickCatalogScript.load_portrait_texture(pid)
+		if tex != null:
+			var tr := TextureRect.new()
+			tr.texture = tex
+			tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+			tr.set_anchors_preset(Control.PRESET_FULL_RECT)
+			if not unlocked:
+				tr.modulate = Color(0.18, 0.20, 0.24, 0.72)
+			art.add_child(tr)
+		else:
+			var badge := Label.new()
+			badge.text = num_lbl
+			badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			badge.add_theme_font_size_override("font_size", 13)
+			badge.add_theme_color_override("font_color", accent if unlocked else COL_MUTED)
+			badge.set_anchors_preset(Control.PRESET_FULL_RECT)
+			art.add_child(badge)
+
+		var info := VBoxContainer.new()
+		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		info.add_theme_constant_override("separation", 2)
+		hbox.add_child(info)
+
+		var n_lbl := Label.new()
+		n_lbl.text = "%s %s" % [num_lbl, pname]
+		n_lbl.clip_text = true
+		n_lbl.add_theme_font_size_override("font_size", 13)
+		n_lbl.add_theme_color_override("font_color", COL_GOLD if is_eq else (Color.WHITE if unlocked else COL_MUTED))
+		info.add_child(n_lbl)
+
+		var meta := Label.new()
+		meta.text = "%s • %s" % [era_str, "[3D]" if has_glb else "[Proc]"]
+		meta.clip_text = true
+		meta.add_theme_font_size_override("font_size", 10)
+		meta.add_theme_color_override("font_color", accent if unlocked else Color(0.45, 0.48, 0.56))
+		info.add_child(meta)
+
+		var hint := Label.new()
+		hint.text = "Equipped" if is_eq else ("Ready" if unlocked else "Defend landmarks to unlock")
+		hint.clip_text = true
+		hint.add_theme_font_size_override("font_size", 10)
+		hint.add_theme_color_override("font_color", COL_GREEN if is_eq else (COL_MUTED if unlocked else Color("#F59E0B")))
+		info.add_child(hint)
+
+		var eq_btn := Button.new()
+		eq_btn.custom_minimum_size = Vector2(0.0, 24.0)
+		eq_btn.disabled = (not unlocked) or is_eq
+		eq_btn.text = "Equipped" if is_eq else ("Equip Skin" if unlocked else "Locked")
+		var cap_id := pid
+		var cap_name := display_name
+		eq_btn.pressed.connect(func() -> void: _equip_player_skin(cap_id, cap_name))
+		info.add_child(eq_btn)
 
 
 func _rebuild_cosmetics(mgr: CodexAchievementsScript, equipped_id: String) -> void:
