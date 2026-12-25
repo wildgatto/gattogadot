@@ -18,6 +18,11 @@ const LootCrateScript = preload("res://core/world/loot_crate.gd")
 const LootPickupScene: PackedScene = preload("res://core/combat/loot_pickup.tscn")
 const WackyGadgetsScript = preload("res://core/combat/wacky_gadgets.gd")
 const StylizedMaterialLibScript = preload("res://core/visuals/stylized_material_lib.gd")
+const GLBModelLoaderScript = preload("res://core/world/glb_model_loader.gd")
+
+const POSTERS_DIR: String = "res://packs/base_campaign/assets/ui/posters"
+const PROPS_DIR_PRIMARY: String = "res://packs/base_campaign/assets/models/props"
+const PROPS_DIR_SECONDARY: String = "res://packs/base_campaign/assets/models/props_and_units"
 
 const ARENA_HALF: float = 28.0
 const INTERMISSION_SEC: float = 3.5
@@ -110,6 +115,8 @@ func _ready() -> void:
 	_init_materials()
 	_build_arena_shell()
 	_build_tactical_props()
+	_build_posters_and_signs()
+	_build_hero_props()
 	_build_lighting()
 	_build_selector_ui()
 	_build_gauntlet_hud()
@@ -371,19 +378,19 @@ func _build_arena_shell() -> void:
 	# Distant cyber-colosseum skyline silhouettes using urban_facade.gdshader
 	_build_colosseum_backdrop()
 
-	# Hero arena signage + live holographic Harvester Tier banners on N & W/E walls
+	# Hero arena signage + live holographic Harvester Tier banners below the jumbotron & billboards
 	var sign_lbl := Label3D.new()
 	sign_lbl.text = "HARVESTER GAUNTLET"
 	sign_lbl.font_size = 64
 	sign_lbl.pixel_size = 0.013
 	sign_lbl.outline_size = 10
 	sign_lbl.modulate = Color(1.0, 0.28, 0.30)
-	sign_lbl.position = Vector3(0.0, 9.4, -ARENA_HALF + 1.4)
+	sign_lbl.position = Vector3(0.0, 15.95, -ARENA_HALF + 1.45)
 	add_child(sign_lbl)
 
-	_build_tier_banner("BannerN", Vector3(0.0, 7.6, -ARENA_HALF + 1.45), 0.0)
-	_build_tier_banner("BannerW", Vector3(-ARENA_HALF + 1.45, 7.6, 0.0), 90.0)
-	_build_tier_banner("BannerE", Vector3(ARENA_HALF - 1.45, 7.6, 0.0), -90.0)
+	_build_tier_banner("BannerN", Vector3(0.0, 7.35, -ARENA_HALF + 1.45), 0.0)
+	_build_tier_banner("BannerW", Vector3(-ARENA_HALF + 1.45, 7.35, 0.0), 90.0)
+	_build_tier_banner("BannerE", Vector3(ARENA_HALF - 1.45, 7.35, 0.0), -90.0)
 
 
 func _add_buttress(node_name: String, base_pos: Vector3, yaw_deg: float) -> void:
@@ -440,20 +447,27 @@ func _build_floodlight_tower(pos: Vector3, look_target: Vector3) -> void:
 	tower.position = pos
 	add_child(tower)
 
-	_add_child_box(tower, Vector3(1.5, 19.5, 1.5), Vector3(0.0, 9.75, 0.0), _mat_steel_outlined)
-	_add_child_box(tower, Vector3(2.2, 0.85, 2.2), Vector3(0.0, 0.425, 0.0), _mat_hazard_red)
+	var dir := look_target - pos
+	dir.y = 0.0
+	if dir.length_squared() > 0.001:
+		tower.rotation.y = atan2(-dir.x, -dir.z)
 
-	var head := Node3D.new()
-	head.position = Vector3(0.0, 19.2, 0.0)
-	tower.add_child(head)
-	head.look_at(look_target + Vector3(0.0, 1.0, 0.0), Vector3.UP)
+	var tower_vis := _load_hero_prop_or_fallback(
+		"prop_floodlight_tower",
+		19.5,
+		4.8,
+		_build_fallback_floodlight_mesh,
+		Vector3.ZERO
+	)
+	tower.add_child(tower_vis)
 
-	_add_child_box(head, Vector3(4.6, 1.65, 0.65), Vector3.ZERO, _mat_steel_outlined)
-	var lens_mat := StylizedMaterialLibScript.make_emissive_material(Color(0.88, 0.94, 1.0), 3.4 if _is_high_quality else 1.8)
-	_add_child_box(head, Vector3(4.0, 1.05, 0.18), Vector3(0.0, 0.0, -0.35), lens_mat)
-
-	# Subtle additive-style volumetric beam cone on High preset
+	# Aimed light head mount for volumetric beam cone on High preset
 	if _is_high_quality:
+		var head := Node3D.new()
+		head.position = Vector3(0.0, 18.8, 0.0)
+		tower.add_child(head)
+		head.look_at(look_target + Vector3(0.0, 1.0, 0.0), Vector3.UP)
+
 		var cone := MeshInstance3D.new()
 		var cm := CylinderMesh.new()
 		cm.top_radius = 1.6
@@ -469,6 +483,20 @@ func _build_floodlight_tower(pos: Vector3, look_target: Vector3) -> void:
 		cone.position = Vector3(0.0, 0.0, -11.5)
 		cone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		head.add_child(cone)
+
+
+func _build_fallback_floodlight_mesh() -> Node3D:
+	var root := Node3D.new()
+	_add_child_box(root, Vector3(1.5, 19.2, 1.5), Vector3(0.0, 9.6, 0.0), _mat_steel_outlined)
+	_add_child_box(root, Vector3(2.2, 0.85, 2.2), Vector3(0.0, 0.425, 0.0), _mat_hazard_red)
+	var head := Node3D.new()
+	head.position = Vector3(0.0, 19.0, -0.35)
+	head.rotation_degrees.x = -32.0
+	root.add_child(head)
+	_add_child_box(head, Vector3(4.6, 1.65, 0.65), Vector3.ZERO, _mat_steel_outlined)
+	var lens_mat := StylizedMaterialLibScript.make_emissive_material(Color(0.88, 0.94, 1.0), 3.4 if _is_high_quality else 1.8)
+	_add_child_box(head, Vector3(4.0, 1.05, 0.18), Vector3(0.0, 0.0, -0.35), lens_mat)
+	return root
 
 
 func _build_colosseum_backdrop() -> void:
@@ -570,11 +598,16 @@ func _build_tactical_props() -> void:
 		jp.set("launch_velocity_y", 20.0)
 		add_child(jp)
 
-	# 3 Interactive Supply Terminals with glowing floor supply pads
+	# 3 Interactive Supply Terminals with glowing floor supply pads + flanking supply pods
 	var term_positions := [
 		Vector3(-21.0, 0.0, 0.0),
 		Vector3(21.0, 0.0, 0.0),
 		Vector3(0.0, 0.0, -21.5),
+	]
+	var pod_offsets := [
+		{"off": Vector3(-2.3, 0.0, -1.5), "yaw": 72.0},
+		{"off": Vector3(2.3, 0.0, 1.5), "yaw": -108.0},
+		{"off": Vector3(2.3, 0.0, -1.4), "yaw": -155.0},
 	]
 	for i in range(term_positions.size()):
 		var tp: Vector3 = term_positions[i]
@@ -605,6 +638,15 @@ func _build_tactical_props() -> void:
 		add_child(term)
 		_supply_terminals.append(term)
 
+		var po: Dictionary = pod_offsets[i]
+		var pod := _load_hero_prop_or_fallback(
+			"prop_supply_pod", 2.3, 1.65, _build_fallback_supply_pod, Vector3(1.3, 2.2, 1.3)
+		)
+		pod.name = "SupplyPod_%d" % i
+		pod.position = tp + (po["off"] as Vector3)
+		pod.rotation_degrees.y = float(po["yaw"])
+		add_child(pod)
+
 
 func _build_armored_barricade(node_name: String, pos: Vector3, sz: Vector3, use_glb: bool, cyan_accent: bool) -> void:
 	var body := StaticBody3D.new()
@@ -618,6 +660,20 @@ func _build_armored_barricade(node_name: String, pos: Vector3, sz: Vector3, use_
 
 	var is_wide_z := sz.z > sz.x
 	var accent_mat := _mat_trim_cyan if cyan_accent else _mat_trim_red
+
+	# Prefer dedicated prop_armor_barricade.glb; fall back to procedural armored barricade
+	var barricade_path := _find_hero_prop_path("prop_armor_barricade")
+	if not barricade_path.is_empty():
+		var glb_inst := GLBModelLoaderScript.load_glb(barricade_path)
+		if glb_inst != null:
+			_normalize_and_ground_prop(glb_inst, sz.y, maxf(sz.x, sz.z))
+			StylizedMaterialLibScript.apply_ink_outline_recursive(glb_inst, 0.015)
+			if is_wide_z:
+				glb_inst.rotation_degrees.y = 90.0
+			glb_inst.position.y -= sz.y * 0.5
+			body.add_child(glb_inst)
+			add_child(body)
+			return
 
 	if use_glb:
 		var barrier_vis := AssetResolver.instantiate_first_or_fallback(
@@ -1282,6 +1338,328 @@ func _refresh_hud() -> void:
 			if bool(mutators.get(str(def["id"]), false)):
 				active_names.append(str(def["label"]))
 		_hud_mut_lbl.text = "Mutators: %s" % (", ".join(active_names) if not active_names.is_empty() else "None")
+
+
+# ---------------------------------------------------------------------------
+# Framed Arena Jumbotron, Billboards & 3D GLB Hero Props
+# ---------------------------------------------------------------------------
+
+func _build_posters_and_signs() -> void:
+	# Massive glowing arena jumbotron banner high on the main far North wall facing spawn
+	var jumbo := _mount_framed_poster(
+		"PosterGauntletBanner",
+		"poster_gauntlet_banner.jpg",
+		Vector2(12.0, 6.75),
+		Vector3(0.0, 11.75, -ARENA_HALF + 1.05),
+		0.0,
+		1.65 if _is_high_quality else 0.98,
+		Color(1.0, 0.24, 0.28)
+	)
+	if jumbo != null:
+		# Structural mounting stanchions anchoring the jumbotron to the North wall parapet
+		_add_child_box(jumbo, Vector3(0.65, 4.4, 0.65), Vector3(-4.6, -2.0, -0.35), _mat_steel_outlined)
+		_add_child_box(jumbo, Vector3(0.65, 4.4, 0.65), Vector3(4.6, -2.0, -0.35), _mat_steel_outlined)
+		if _is_high_quality:
+			var jumbo_glow := OmniLight3D.new()
+			jumbo_glow.name = "JumbotronWash"
+			jumbo_glow.position = Vector3(0.0, 0.0, 2.2)
+			jumbo_glow.light_color = Color(1.0, 0.36, 0.30)
+			jumbo_glow.light_energy = 3.2
+			jumbo_glow.omni_range = 24.0
+			jumbo_glow.shadow_enabled = false
+			jumbo.add_child(jumbo_glow)
+
+	# Two weathered corporate propaganda billboards on left (West) and right (East) arena walls
+	_mount_framed_poster(
+		"PosterCorpBillboardW",
+		"poster_corp_propaganda.jpg",
+		Vector2(7.5, 4.22),
+		Vector3(-ARENA_HALF + 1.05, 10.65, 0.0),
+		90.0,
+		0.95 if _is_high_quality else 0.55,
+		Color(0.18, 0.90, 1.0)
+	)
+	_mount_framed_poster(
+		"PosterCorpBillboardE",
+		"poster_corp_propaganda.jpg",
+		Vector2(7.5, 4.22),
+		Vector3(ARENA_HALF - 1.05, 10.65, 0.0),
+		-90.0,
+		0.95 if _is_high_quality else 0.55,
+		Color(1.0, 0.56, 0.16)
+	)
+
+
+func _load_poster_texture(filename: String) -> Texture2D:
+	var res_path := POSTERS_DIR.path_join(filename)
+	if ResourceLoader.exists(res_path):
+		var loaded := ResourceLoader.load(res_path)
+		if loaded is Texture2D:
+			return loaded as Texture2D
+	var global_path := ProjectSettings.globalize_path(res_path)
+	if FileAccess.file_exists(global_path):
+		var img := Image.load_from_file(global_path)
+		if img != null and not img.is_empty():
+			img.generate_mipmaps()
+			return ImageTexture.create_from_image(img)
+	return null
+
+
+func _mount_framed_poster(
+	node_name: String,
+	filename: String,
+	size_wh: Vector2,
+	pos: Vector3,
+	yaw_deg: float,
+	emission_energy: float,
+	trim_color: Color
+) -> Node3D:
+	var tex := _load_poster_texture(filename)
+	if tex == null:
+		return null
+
+	var root := Node3D.new()
+	root.name = node_name
+	root.position = pos
+	root.rotation_degrees.y = yaw_deg
+	add_child(root)
+
+	var frame_thick := 0.32
+	var frame_depth := 0.24
+	var back_w := size_wh.x + frame_thick * 2.0
+	var back_h := size_wh.y + frame_thick * 2.0
+
+	_add_child_box(root, Vector3(back_w, back_h, frame_depth), Vector3(0.0, 0.0, -frame_depth * 0.5), _mat_steel_outlined)
+	_add_child_box(root, Vector3(back_w + 0.14, frame_thick, frame_depth + 0.12), Vector3(0.0, size_wh.y * 0.5 + frame_thick * 0.5, 0.03), _mat_gunmetal)
+	_add_child_box(root, Vector3(back_w + 0.14, frame_thick, frame_depth + 0.12), Vector3(0.0, -size_wh.y * 0.5 - frame_thick * 0.5, 0.03), _mat_gunmetal)
+	_add_child_box(root, Vector3(frame_thick, size_wh.y, frame_depth + 0.12), Vector3(-size_wh.x * 0.5 - frame_thick * 0.5, 0.0, 0.03), _mat_gunmetal)
+	_add_child_box(root, Vector3(frame_thick, size_wh.y, frame_depth + 0.12), Vector3(size_wh.x * 0.5 + frame_thick * 0.5, 0.0, 0.03), _mat_gunmetal)
+
+	var trim_mat := StylizedMaterialLibScript.make_emissive_material(trim_color, 2.2 if _is_high_quality else 1.2)
+	_add_child_box(root, Vector3(back_w + 0.12, 0.12, 0.10), Vector3(0.0, back_h * 0.5 + 0.05, 0.08), trim_mat)
+	_add_child_box(root, Vector3(back_w + 0.12, 0.12, 0.10), Vector3(0.0, -back_h * 0.5 - 0.05, 0.08), trim_mat)
+
+	var quad_mi := MeshInstance3D.new()
+	quad_mi.name = "BannerQuad"
+	var qm := QuadMesh.new()
+	qm.size = size_wh
+	var pmat := StandardMaterial3D.new()
+	pmat.albedo_texture = tex
+	pmat.roughness = 0.45
+	pmat.metallic = 0.10
+	if emission_energy > 0.0:
+		pmat.emission_enabled = true
+		pmat.emission_texture = tex
+		pmat.emission_energy_multiplier = emission_energy
+	qm.material = pmat
+	quad_mi.mesh = qm
+	quad_mi.position = Vector3(0.0, 0.0, 0.07)
+	root.add_child(quad_mi)
+
+	return root
+
+
+func _build_hero_props() -> void:
+	# 6 towering glowing energy pylons framing arena corners and jumbotron flanks
+	var pylon_specs := [
+		{"pos": Vector3(-25.2, 0.0, -25.2), "col": Color(1.0, 0.22, 0.26), "yaw": 45.0},
+		{"pos": Vector3(25.2, 0.0, -25.2), "col": Color(0.18, 0.90, 1.0), "yaw": -45.0},
+		{"pos": Vector3(-25.2, 0.0, 25.2), "col": Color(0.18, 0.90, 1.0), "yaw": 135.0},
+		{"pos": Vector3(25.2, 0.0, 25.2), "col": Color(1.0, 0.22, 0.26), "yaw": -135.0},
+		{"pos": Vector3(-11.5, 0.0, -24.2), "col": Color(1.0, 0.22, 0.26), "yaw": 0.0},
+		{"pos": Vector3(11.5, 0.0, -24.2), "col": Color(0.18, 0.90, 1.0), "yaw": 0.0},
+	]
+	for i in range(pylon_specs.size()):
+		var ps: Dictionary = pylon_specs[i]
+		var pcol: Color = ps["col"] as Color
+		var pylon := _load_hero_prop_or_fallback(
+			"prop_arena_pylon",
+			7.8,
+			2.0,
+			func() -> Node3D: return _build_fallback_arena_pylon(pcol),
+			Vector3(1.4, 7.6, 1.4)
+		)
+		pylon.name = "ArenaPylon_%d" % i
+		pylon.position = ps["pos"] as Vector3
+		pylon.rotation_degrees.y = float(ps["yaw"])
+		add_child(pylon)
+
+		if _is_high_quality or i < 2:
+			var accent_light := OmniLight3D.new()
+			accent_light.name = "PylonLight_%d" % i
+			accent_light.position = Vector3(0.0, 5.4, 0.0)
+			accent_light.light_color = pcol
+			accent_light.light_energy = 2.8 if _is_high_quality else 1.5
+			accent_light.omni_range = 16.0
+			accent_light.shadow_enabled = false
+			pylon.add_child(accent_light)
+
+
+func _find_hero_prop_path(prop_name: String) -> String:
+	var fname := prop_name if prop_name.ends_with(".glb") else "%s.glb" % prop_name
+	for dir_path: String in [PROPS_DIR_PRIMARY, PROPS_DIR_SECONDARY]:
+		var candidate: String = dir_path.path_join(fname)
+		if ResourceLoader.exists(candidate) or FileAccess.file_exists(ProjectSettings.globalize_path(candidate)):
+			return candidate
+	return ""
+
+
+func _load_hero_prop_or_fallback(
+	prop_name: String,
+	target_height: float,
+	target_footprint: float,
+	fallback_builder: Callable,
+	collision_size: Vector3 = Vector3.ZERO
+) -> Node3D:
+	var container := Node3D.new()
+	var visual: Node3D = null
+
+	var glb_path := _find_hero_prop_path(prop_name)
+	if not glb_path.is_empty():
+		var inst := GLBModelLoaderScript.load_glb(glb_path)
+		if inst != null:
+			_normalize_and_ground_prop(inst, target_height, target_footprint)
+			StylizedMaterialLibScript.apply_ink_outline_recursive(inst, 0.015)
+			visual = inst
+
+	if visual == null and fallback_builder.is_valid():
+		visual = fallback_builder.call() as Node3D
+
+	if visual != null:
+		container.add_child(visual)
+
+	if collision_size != Vector3.ZERO:
+		var body := StaticBody3D.new()
+		body.name = "PropCollider"
+		var col := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = collision_size
+		col.shape = bs
+		col.position = Vector3(0.0, collision_size.y * 0.5, 0.0)
+		body.add_child(col)
+		container.add_child(body)
+
+	return container
+
+
+func _normalize_and_ground_prop(model: Node3D, target_height: float, target_footprint: float) -> void:
+	var min_v := Vector3(INF, INF, INF)
+	var max_v := Vector3(-INF, -INF, -INF)
+	var found := false
+	var stack: Array[Node] = [model]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		if cur is MeshInstance3D:
+			var mi := cur as MeshInstance3D
+			if mi.mesh != null:
+				var aabb := mi.mesh.get_aabb()
+				var xf := Transform3D.IDENTITY
+				var p: Node = mi
+				while p != null and p != model:
+					if p is Node3D:
+						xf = (p as Node3D).transform * xf
+					p = p.get_parent()
+				for corner in [
+					aabb.position,
+					aabb.position + Vector3(aabb.size.x, 0.0, 0.0),
+					aabb.position + Vector3(0.0, aabb.size.y, 0.0),
+					aabb.position + Vector3(0.0, 0.0, aabb.size.z),
+					aabb.position + Vector3(aabb.size.x, aabb.size.y, 0.0),
+					aabb.position + Vector3(aabb.size.x, 0.0, aabb.size.z),
+					aabb.position + Vector3(0.0, aabb.size.y, aabb.size.z),
+					aabb.position + aabb.size,
+				]:
+					var wc: Vector3 = xf * corner
+					min_v = Vector3(minf(min_v.x, wc.x), minf(min_v.y, wc.y), minf(min_v.z, wc.z))
+					max_v = Vector3(maxf(max_v.x, wc.x), maxf(max_v.y, wc.y), maxf(max_v.z, wc.z))
+				found = true
+		for ch in cur.get_children():
+			stack.append(ch)
+	if not found:
+		return
+	var dims := max_v - min_v
+	var scale_h := target_height / maxf(dims.y, 0.01) if target_height > 0.0 else INF
+	var raw_fp := maxf(dims.x, dims.z)
+	var scale_fp := target_footprint / maxf(raw_fp, 0.01) if target_footprint > 0.0 else INF
+	var s := minf(scale_h, scale_fp)
+	if not is_finite(s) or s <= 0.0:
+		s = 1.0
+	model.scale = Vector3.ONE * s
+	model.position = Vector3(
+		-(min_v.x + max_v.x) * 0.5 * s,
+		-min_v.y * s,
+		-(min_v.z + max_v.z) * 0.5 * s
+	)
+
+
+func _build_fallback_arena_pylon(glow_color: Color) -> Node3D:
+	var root := Node3D.new()
+	var glow_mat := StylizedMaterialLibScript.make_emissive_material(glow_color, 2.8 if _is_high_quality else 1.6)
+	# Hazard plinth base
+	_add_child_box(root, Vector3(1.85, 0.55, 1.85), Vector3(0.0, 0.275, 0.0), _mat_hazard_amber)
+	# Tapered hexagonal core obelisk
+	var core := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.42
+	cm.bottom_radius = 0.68
+	cm.height = 6.8
+	cm.radial_segments = 6
+	cm.material = _mat_steel_outlined
+	core.mesh = cm
+	core.position = Vector3(0.0, 3.9, 0.0)
+	root.add_child(core)
+	# Stacked glowing capacitor rings
+	for ry in [2.2, 4.1, 6.0]:
+		var ring := MeshInstance3D.new()
+		var rm := TorusMesh.new()
+		rm.inner_radius = 0.52
+		rm.outer_radius = 0.68
+		rm.material = glow_mat
+		ring.mesh = rm
+		ring.position = Vector3(0.0, ry, 0.0)
+		root.add_child(ring)
+	# Vertical emitter fins & glowing cap
+	for ang_deg in [0.0, 90.0, 180.0, 270.0]:
+		var fin_pivot := Node3D.new()
+		fin_pivot.rotation_degrees.y = ang_deg
+		root.add_child(fin_pivot)
+		_add_child_box(fin_pivot, Vector3(0.14, 5.2, 0.26), Vector3(0.0, 3.8, 0.66), glow_mat)
+	var cap := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.46
+	sm.height = 0.92
+	sm.material = glow_mat
+	cap.mesh = sm
+	cap.position = Vector3(0.0, 7.35, 0.0)
+	root.add_child(cap)
+	return root
+
+
+func _build_fallback_supply_pod() -> Node3D:
+	var root := Node3D.new()
+	# Angled orbital stabilizer fins
+	for ang_deg in [45.0, 135.0, 225.0, 315.0]:
+		var fin_p := Node3D.new()
+		fin_p.rotation_degrees.y = ang_deg
+		root.add_child(fin_p)
+		var leg := _add_child_box(fin_p, Vector3(0.18, 0.72, 0.44), Vector3(0.0, 0.36, 0.62), _mat_steel_outlined)
+		leg.rotation_degrees.x = -18.0
+	# Main hexagonal drop-pod chassis
+	var hull := MeshInstance3D.new()
+	var hm := CylinderMesh.new()
+	hm.top_radius = 0.46
+	hm.bottom_radius = 0.62
+	hm.height = 1.95
+	hm.radial_segments = 6
+	hm.material = _mat_gunmetal
+	hull.mesh = hm
+	hull.position = Vector3(0.0, 1.15, 0.0)
+	root.add_child(hull)
+	# Hazard nose collar + glowing green cargo strip
+	_add_child_box(root, Vector3(1.18, 0.22, 1.18), Vector3(0.0, 0.45, 0.0), _mat_hazard_amber)
+	_add_child_box(root, Vector3(0.44, 1.15, 0.10), Vector3(0.0, 1.25, 0.56), _mat_trim_green)
+	_add_child_box(root, Vector3(0.68, 0.18, 0.68), Vector3(0.0, 2.20, 0.0), _mat_trim_cyan)
+	return root
 
 
 # ---------------------------------------------------------------------------

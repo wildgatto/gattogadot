@@ -29,6 +29,13 @@ const DPS_WINDOW_SEC: float = 5.0
 const MAX_LOUNGE_PRESIDENTS: int = 6
 
 const SHIPPING_CONTAINER_REL: String = "props_and_units/prop_shipping_container.glb"
+const POSTERS_DIR: String = "res://packs/base_campaign/assets/ui/posters"
+const PROPS_DIR_PRIMARY: String = "res://packs/base_campaign/assets/models/props"
+const PROPS_DIR_SECONDARY: String = "res://packs/base_campaign/assets/models/props_and_units"
+
+const ROOF_EAVE_Y: float = 11.6
+const ROOF_RIDGE_Y: float = 14.2
+const TRUSS_BOTTOM_Y: float = 11.1
 
 const VEHICLE_PAD_SPECS: Array[Dictionary] = [
 	{"id": "hover_bike", "label": "HOVER BIKE", "sub": "Fast Recon Speeder  |  [E] Test-Drive", "pos": Vector3(-18.5, 0.0, -7.5), "yaw_deg": 90.0, "color": Color(0.18, 0.92, 1.0)},
@@ -115,6 +122,8 @@ func _ready() -> void:
 	_build_trophy_hall()
 	_build_workbench_and_terminals()
 	_build_firing_range()
+	_build_posters_and_signs()
+	_build_hero_props()
 	_build_range_hud()
 	_build_terminal_popup()
 
@@ -233,21 +242,16 @@ func _build_garage_shell() -> void:
 	_add_visual_box("HazardSkirtW", Vector3(0.16, 0.58, FLOOR_HALF_D * 1.96), Vector3(-FLOOR_HALF_W + 0.68, 0.29, 0.0), _mat_hazard)
 	_add_visual_box("HazardSkirtE", Vector3(0.16, 0.58, FLOOR_HALF_D * 1.96), Vector3(FLOOR_HALF_W - 0.68, 0.29, 0.0), _mat_hazard)
 
-	# Vertical steel structural pilasters along all 4 walls
+	# Vertical steel structural pilasters along all 4 walls rising to roof eaves
 	for wx in [-24.0, -12.0, 0.0, 12.0, 24.0]:
-		_add_visual_box("PilasterN_%d" % int(wx), Vector3(0.75, 8.8, 0.85), Vector3(wx, 4.4, -FLOOR_HALF_D + 0.8), _mat_steel_outlined)
-		_add_visual_box("PilasterS_%d" % int(wx), Vector3(0.75, 6.1, 0.85), Vector3(wx, 3.05, FLOOR_HALF_D - 0.8), _mat_steel_outlined)
+		_add_visual_box("PilasterN_%d" % int(wx), Vector3(0.75, ROOF_EAVE_Y + 0.2, 0.85), Vector3(wx, (ROOF_EAVE_Y + 0.2) * 0.5, -FLOOR_HALF_D + 0.8), _mat_steel_outlined)
+		_add_visual_box("PilasterS_%d" % int(wx), Vector3(0.75, ROOF_EAVE_Y + 0.2, 0.85), Vector3(wx, (ROOF_EAVE_Y + 0.2) * 0.5, FLOOR_HALF_D - 0.8), _mat_steel_outlined)
 	for wz in [-24.0, -14.0, -4.0, 6.0, 16.0]:
-		_add_visual_box("PilasterW_%d" % int(wz), Vector3(0.85, 8.4, 0.75), Vector3(-FLOOR_HALF_W + 0.8, 4.2, wz), _mat_steel_outlined)
-		_add_visual_box("PilasterE_%d" % int(wz), Vector3(0.85, 8.4, 0.75), Vector3(FLOOR_HALF_W - 0.8, 4.2, wz), _mat_steel_outlined)
+		_add_visual_box("PilasterW_%d" % int(wz), Vector3(0.85, ROOF_EAVE_Y + 0.2, 0.75), Vector3(-FLOOR_HALF_W + 0.8, (ROOF_EAVE_Y + 0.2) * 0.5, wz), _mat_steel_outlined)
+		_add_visual_box("PilasterE_%d" % int(wz), Vector3(0.85, ROOF_EAVE_Y + 0.2, 0.75), Vector3(FLOOR_HALF_W - 0.8, (ROOF_EAVE_Y + 0.2) * 0.5, wz), _mat_steel_outlined)
 
-	# Overhead steel I-beam roof trusses spanning garage wings with cross-bracing
-	for z_pos in [-24.0, -14.0, -4.0, 6.0, 16.0]:
-		_build_i_beam_truss("WestTruss_%d" % int(z_pos), Vector3(-20.0, 7.6, z_pos), 19.2)
-		_build_i_beam_truss("EastTruss_%d" % int(z_pos), Vector3(19.5, 7.6, z_pos), 20.0)
-	# Longitudinal purlin rails linking trusses together
-	for px in [-27.0, -15.5, 14.0, 27.0]:
-		_add_visual_box("Purlin_%d" % int(px), Vector3(0.32, 0.36, 44.0), Vector3(px, 8.15, -4.0), _mat_steel)
+	# Full enclosed industrial hangar roof, gables, I-beam trusses & recessed skylights
+	_build_enclosed_hangar_roof()
 
 	# Upper metal catwalk / railing framing West, North, and East walls
 	_build_catwalk_run("WestCatwalk", Vector3(-FLOOR_HALF_W + 2.1, 4.75, 0.0), Vector3(2.4, 0.16, 48.0), "east")
@@ -351,25 +355,160 @@ func _build_floor_markings() -> void:
 		_add_visual_box("CenterDash_%d" % int(dz), Vector3(0.45, 0.02, 1.8), Vector3(-2.0, 0.016, dz), lane_yellow)
 
 
-func _build_i_beam_truss(node_name: String, center: Vector3, span_x: float) -> void:
+func _build_enclosed_hangar_roof() -> void:
+	# Upper metal wall extensions sealing the garage cleanly up to the pitched roof eaves
+	_add_visual_box("NorthWallUpper", Vector3(FLOOR_HALF_W * 2.0, ROOF_EAVE_Y - 8.6 + 0.4, 1.2), Vector3(0.0, 8.6 + (ROOF_EAVE_Y - 8.6 + 0.4) * 0.5, -FLOOR_HALF_D), _mat_wall_corrugated)
+	_add_visual_box("SouthWallUpper", Vector3(FLOOR_HALF_W * 2.0, ROOF_EAVE_Y - 5.8 + 0.4, 1.2), Vector3(0.0, 5.8 + (ROOF_EAVE_Y - 5.8 + 0.4) * 0.5, FLOOR_HALF_D), _mat_wall_corrugated)
+	_add_visual_box("WestWallUpper", Vector3(1.2, ROOF_EAVE_Y - 8.0 + 0.5, FLOOR_HALF_D * 2.0), Vector3(-FLOOR_HALF_W, 8.0 + (ROOF_EAVE_Y - 8.0 + 0.5) * 0.5, 0.0), _mat_wall_corrugated)
+	_add_visual_box("EastWallUpper", Vector3(1.2, ROOF_EAVE_Y - 8.0 + 0.5, FLOOR_HALF_D * 2.0), Vector3(FLOOR_HALF_W, 8.0 + (ROOF_EAVE_Y - 8.0 + 0.5) * 0.5, 0.0), _mat_wall_corrugated)
+
+	# Heavy exposed roof-truss steel girder spanning garage gable bases + pitched gable triangles
+	var gable_rise := ROOF_RIDGE_Y - ROOF_EAVE_Y
+	for side_z in [-FLOOR_HALF_D, FLOOR_HALF_D]:
+		var g_name := "NorthGable" if side_z < 0.0 else "SouthGable"
+		_add_visual_box("%sTieBeam" % g_name, Vector3(FLOOR_HALF_W * 2.0, 0.48, 1.35), Vector3(0.0, ROOF_EAVE_Y, side_z), _mat_steel_outlined)
+		_add_gable_triangle_wall("%sWall" % g_name, Vector3(0.0, ROOF_EAVE_Y, side_z), FLOOR_HALF_W, gable_rise + 0.28, 1.15)
+
+	# Corrugated dark-steel pitched roof deck with recessed frosted-glass skylight strips
+	var roof_mat := StylizedMaterialLibScript.make_corrugated_metal_material(
+		Color(0.11, 0.13, 0.17), Vector3(10.0, 4.0, 1.0), 0.62, 0.48, false, 0.0
+	)
+	roof_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var skylight_mat := StylizedMaterialLibScript.make_emissive_material(Color(0.68, 0.84, 1.0), 1.35 if _is_high_quality else 0.85, 0.90)
+	skylight_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var roof_len_z := FLOOR_HALF_D * 2.0 + 2.0
+	var slope_angle := atan2(gable_rise, FLOOR_HALF_W)
+	var cos_a := cos(slope_angle)
+	var deck_thick := 0.36
+
+	# Slope bands along horizontal distance from ridge (0..FLOOR_HALF_W + 0.8)
+	# Gaps at [8.5..11.5] and [19.5..22.5] become recessed frosted-glass skylight strips
+	var deck_bands := [
+		{"r0": 0.0, "r1": 8.5, "skylight": false},
+		{"r0": 8.5, "r1": 11.5, "skylight": true},
+		{"r0": 11.5, "r1": 19.5, "skylight": false},
+		{"r0": 19.5, "r1": 22.5, "skylight": true},
+		{"r0": 22.5, "r1": FLOOR_HALF_W + 0.9, "skylight": false},
+	]
+	var roof_root := Node3D.new()
+	roof_root.name = "HangarRoofDeck"
+	add_child(roof_root)
+	for side_sign in [-1.0, 1.0]:
+		var side_tag := "W" if side_sign < 0.0 else "E"
+		for bi in range(deck_bands.size()):
+			var b: Dictionary = deck_bands[bi]
+			var r0 := float(b["r0"])
+			var r1 := float(b["r1"])
+			var r_mid := (r0 + r1) * 0.5
+			var run_w := r1 - r0
+			var slope_w := run_w / maxf(cos_a, 0.5)
+			var y_mid := ROOF_RIDGE_Y - (r_mid / FLOOR_HALF_W) * gable_rise
+			var is_sky := bool(b["skylight"])
+			var seg := MeshInstance3D.new()
+			seg.name = "Roof%s_%s_%d" % [side_tag, "Skylight" if is_sky else "Deck", bi]
+			var bm := BoxMesh.new()
+			if is_sky:
+				bm.size = Vector3(slope_w, 0.14, roof_len_z - 1.2)
+				bm.material = skylight_mat
+				seg.position = Vector3(side_sign * r_mid, y_mid + 0.34, 0.0)
+			else:
+				bm.size = Vector3(slope_w + 0.12, deck_thick, roof_len_z)
+				bm.material = roof_mat
+				seg.position = Vector3(side_sign * r_mid, y_mid + deck_thick * 0.5, 0.0)
+			seg.mesh = bm
+			seg.rotation.z = -side_sign * slope_angle
+			seg.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if is_sky else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			roof_root.add_child(seg)
+
+			# Recessed steel curb framing and transverse mullions for each skylight strip
+			if is_sky:
+				for edge_r: float in [r0, r1]:
+					var ey: float = ROOF_RIDGE_Y - (edge_r / FLOOR_HALF_W) * gable_rise
+					var curb := _add_child_box(roof_root, Vector3(0.32, 0.56, roof_len_z - 0.8), Vector3(side_sign * edge_r, ey + 0.16, 0.0), _mat_steel_outlined)
+					curb.rotation.z = -side_sign * slope_angle
+				for mz in [-24.0, -19.0, -14.0, -9.0, -4.0, 1.0, 6.0, 11.0, 16.0, 21.0, 24.0]:
+					var mull := _add_child_box(roof_root, Vector3(slope_w + 0.25, 0.26, 0.22), Vector3(side_sign * r_mid, y_mid + 0.22, mz), _mat_steel)
+					mull.rotation.z = -side_sign * slope_angle
+
+	# Heavy full-width exposed steel I-beam roof trusses spanning garage width
+	for z_pos in [-24.0, -14.0, -4.0, 6.0, 16.0, 24.0]:
+		_build_full_span_roof_truss("RoofTruss_%d" % int(z_pos), float(z_pos))
+
+	# Central ridge beam & longitudinal purlins tying trusses together
+	_add_visual_box("RoofRidgeBeam", Vector3(0.65, 0.68, roof_len_z - 0.6), Vector3(0.0, ROOF_RIDGE_Y - 0.24, 0.0), _mat_steel_outlined)
+	for px in [-24.0, -16.0, -8.5, 8.5, 16.0, 24.0]:
+		var py := ROOF_RIDGE_Y - (absf(px) / FLOOR_HALF_W) * gable_rise - 0.18
+		_add_visual_box("RoofPurlin_%d" % int(px), Vector3(0.30, 0.34, roof_len_z - 0.8), Vector3(px, py, 0.0), _mat_steel)
+
+
+func _add_gable_triangle_wall(node_name: String, base_center: Vector3, half_w: float, rise: float, thick: float) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var hz := thick * 0.5
+	var p_bl := Vector3(-half_w, 0.0, hz)
+	var p_br := Vector3(half_w, 0.0, hz)
+	var p_t := Vector3(0.0, rise, hz)
+	var b_bl := Vector3(-half_w, 0.0, -hz)
+	var b_br := Vector3(half_w, 0.0, -hz)
+	var b_t := Vector3(0.0, rise, -hz)
+	# Front face
+	st.set_uv(Vector2(0.0, 1.0)); st.add_vertex(p_bl)
+	st.set_uv(Vector2(1.0, 1.0)); st.add_vertex(p_br)
+	st.set_uv(Vector2(0.5, 0.0)); st.add_vertex(p_t)
+	# Back face
+	st.set_uv(Vector2(0.0, 1.0)); st.add_vertex(b_br)
+	st.set_uv(Vector2(1.0, 1.0)); st.add_vertex(b_bl)
+	st.set_uv(Vector2(0.5, 0.0)); st.add_vertex(b_t)
+	st.generate_normals()
+	var mi := MeshInstance3D.new()
+	mi.name = node_name
+	mi.mesh = st.commit()
+	mi.position = base_center
+	var mat := _mat_wall_corrugated.duplicate() as StandardMaterial3D
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mi.material_override = mat
+	add_child(mi)
+
+
+func _build_full_span_roof_truss(node_name: String, z_pos: float) -> void:
 	var root := Node3D.new()
 	root.name = node_name
-	root.position = center
+	root.position = Vector3(0.0, 0.0, z_pos)
 	add_child(root)
 
-	# Bottom flange, web, top flange
-	_add_child_box(root, Vector3(span_x, 0.14, 0.72), Vector3(0.0, -0.34, 0.0), _mat_steel_outlined)
-	_add_child_box(root, Vector3(span_x, 0.62, 0.20), Vector3(0.0, 0.0, 0.0), _mat_steel)
-	_add_child_box(root, Vector3(span_x, 0.14, 0.72), Vector3(0.0, 0.36, 0.0), _mat_steel_outlined)
+	var span_x := FLOOR_HALF_W * 2.0 - 1.2
+	var half_span := span_x * 0.5
+	var rise := ROOF_RIDGE_Y - ROOF_EAVE_Y
+	var slope_angle := atan2(rise, FLOOR_HALF_W)
+	var rafter_len := half_span / maxf(cos(slope_angle), 0.5)
 
-	# Diagonal lattice bracing struts inside truss bay
-	var segs := 6
-	var step := span_x / float(segs)
-	for i in range(segs):
-		var sx := -span_x * 0.5 + step * (float(i) + 0.5)
-		var brace := _add_child_box(root, Vector3(step * 1.15, 0.12, 0.16), Vector3(sx, 0.72, 0.0), _mat_steel)
-		brace.rotation_degrees.z = 26.0 if (i % 2 == 0) else -26.0
-	_add_child_box(root, Vector3(span_x, 0.18, 0.52), Vector3(0.0, 1.08, 0.0), _mat_steel_outlined)
+	# Heavy horizontal bottom chord I-beam (clear interior height >= 11.1m)
+	_add_child_box(root, Vector3(span_x, 0.16, 0.78), Vector3(0.0, TRUSS_BOTTOM_Y - 0.18, 0.0), _mat_steel_outlined)
+	_add_child_box(root, Vector3(span_x, 0.42, 0.24), Vector3(0.0, TRUSS_BOTTOM_Y + 0.08, 0.0), _mat_steel)
+	_add_child_box(root, Vector3(span_x, 0.14, 0.74), Vector3(0.0, TRUSS_BOTTOM_Y + 0.34, 0.0), _mat_steel_outlined)
+
+	# Sloped top chord rafters meeting at ridge
+	for side_sign: float in [-1.0, 1.0]:
+		var mid_x: float = side_sign * (half_span * 0.5)
+		var mid_y := ROOF_RIDGE_Y - (absf(mid_x) / FLOOR_HALF_W) * rise - 0.18
+		var rafter := _add_child_box(root, Vector3(rafter_len + 0.2, 0.38, 0.62), Vector3(mid_x, mid_y, 0.0), _mat_steel_outlined)
+		rafter.rotation.z = -side_sign * slope_angle
+
+	# Vertical king/queen posts & diagonal lattice web bracing inside truss
+	var stations := [-24.0, -18.0, -12.0, -6.0, 0.0, 6.0, 12.0, 18.0, 24.0]
+	for i in range(stations.size()):
+		var sx := float(stations[i])
+		var top_y := ROOF_RIDGE_Y - (absf(sx) / FLOOR_HALF_W) * rise - 0.25
+		var post_h := maxf(0.45, top_y - TRUSS_BOTTOM_Y)
+		_add_child_box(root, Vector3(0.24, post_h, 0.24), Vector3(sx, TRUSS_BOTTOM_Y + post_h * 0.5, 0.0), _mat_steel_outlined)
+		if i < stations.size() - 1:
+			var nx := float(stations[i + 1])
+			var n_top_y := ROOF_RIDGE_Y - (absf(nx) / FLOOR_HALF_W) * rise - 0.25
+			var p_a := Vector3(sx, TRUSS_BOTTOM_Y + 0.25 if (i % 2 == 0) else top_y - 0.12, 0.0)
+			var p_b := Vector3(nx, n_top_y - 0.12 if (i % 2 == 0) else TRUSS_BOTTOM_Y + 0.25, 0.0)
+			var diff := p_b - p_a
+			var brace := _add_child_box(root, Vector3(diff.length(), 0.16, 0.18), (p_a + p_b) * 0.5, _mat_steel)
+			brace.rotation.z = atan2(diff.y, diff.x)
 
 
 func _build_catwalk_run(node_name: String, pos: Vector3, deck_size: Vector3, rail_side: String) -> void:
@@ -509,12 +648,14 @@ func _add_container_prop(node_name: String, pos: Vector3, sz: Vector3, tint: Col
 # ---------------------------------------------------------------------------
 
 func _build_lighting() -> void:
-	# Hanging industrial pendant fixtures with emissive bulbs
+	# Hanging industrial pendant fixtures suspended from the overhead roof trusses
 	var pendant_specs := [
-		{"pos": Vector3(-18.5, 7.2, -3.5), "color": Color(0.28, 0.90, 1.0), "energy": 6.5, "range": 18.0, "angle": 54.0, "shadow": true},
-		{"pos": Vector3(0.0, 7.5, -20.0), "color": Color(1.0, 0.84, 0.48), "energy": 7.5, "range": 22.0, "angle": 56.0, "shadow": true},
-		{"pos": Vector3(-9.5, 6.2, 14.2), "color": Color(1.0, 0.72, 0.34), "energy": 6.0, "range": 14.0, "angle": 48.0, "shadow": false},
-		{"pos": Vector3(17.5, 7.2, -5.5), "color": Color(1.0, 0.64, 0.32), "energy": 6.2, "range": 20.0, "angle": 58.0, "shadow": false},
+		{"pos": Vector3(-18.5, 7.2, -4.0), "color": Color(0.28, 0.90, 1.0), "energy": 7.0, "range": 19.0, "angle": 56.0, "shadow": true},
+		{"pos": Vector3(-18.5, 7.2, 6.0), "color": Color(0.32, 0.92, 1.0), "energy": 5.5, "range": 17.0, "angle": 54.0, "shadow": false},
+		{"pos": Vector3(0.0, 7.5, -20.0), "color": Color(1.0, 0.84, 0.48), "energy": 7.8, "range": 22.0, "angle": 56.0, "shadow": true},
+		{"pos": Vector3(-9.5, 6.4, 14.2), "color": Color(1.0, 0.72, 0.34), "energy": 6.4, "range": 15.0, "angle": 50.0, "shadow": false},
+		{"pos": Vector3(17.5, 7.2, -4.0), "color": Color(1.0, 0.64, 0.32), "energy": 6.5, "range": 20.0, "angle": 58.0, "shadow": false},
+		{"pos": Vector3(17.5, 7.2, 4.0), "color": Color(1.0, 0.74, 0.42), "energy": 5.4, "range": 18.0, "angle": 54.0, "shadow": false},
 	]
 	var max_spots := pendant_specs.size() if _is_high_quality else 2
 	for i in range(pendant_specs.size()):
@@ -532,9 +673,22 @@ func _build_lighting() -> void:
 			spot.light_energy = float(spec["energy"]) if _is_high_quality else float(spec["energy"]) * 0.75
 			spot.spot_range = float(spec["range"])
 			spot.spot_angle = float(spec["angle"])
-			spot.spot_attenuation = 1.15
+			spot.spot_attenuation = 1.12
 			spot.shadow_enabled = _is_high_quality and bool(spec["shadow"])
 			add_child(spot)
+
+	# Subtle cool daylight bleed from recessed frosted-glass roof skylights
+	if _is_high_quality:
+		for si in range(2):
+			var sky_x := -10.0 if si == 0 else 10.0
+			var sky_fill := OmniLight3D.new()
+			sky_fill.name = "SkylightDaylight_%d" % si
+			sky_fill.position = Vector3(sky_x, ROOF_EAVE_Y + 0.2, -2.0)
+			sky_fill.light_color = Color(0.68, 0.84, 1.0)
+			sky_fill.light_energy = 1.85
+			sky_fill.omni_range = 34.0
+			sky_fill.shadow_enabled = false
+			add_child(sky_fill)
 
 	# Focused cyan/amber rim accent lights (low intensity for moody depth separation)
 	var rim_specs := [
@@ -585,15 +739,24 @@ func _build_pendant_fixture(node_name: String, pos: Vector3, glow_color: Color) 
 	root.position = pos
 	add_child(root)
 
+	var drop_h := maxf(1.5, TRUSS_BOTTOM_Y - pos.y)
 	var rod := MeshInstance3D.new()
 	var rm := CylinderMesh.new()
-	rm.top_radius = 0.05
-	rm.bottom_radius = 0.05
-	rm.height = 1.5
+	rm.top_radius = 0.055
+	rm.bottom_radius = 0.055
+	rm.height = drop_h
 	rm.material = _mat_steel
 	rod.mesh = rm
-	rod.position = Vector3(0.0, 0.75, 0.0)
+	rod.position = Vector3(0.0, drop_h * 0.5, 0.0)
 	root.add_child(rod)
+
+	var mount := MeshInstance3D.new()
+	var mm := BoxMesh.new()
+	mm.size = Vector3(0.32, 0.22, 0.32)
+	mm.material = _mat_steel_outlined
+	mount.mesh = mm
+	mount.position = Vector3(0.0, drop_h, 0.0)
+	root.add_child(mount)
 
 	var shade := MeshInstance3D.new()
 	var sm := CylinderMesh.new()
@@ -964,32 +1127,30 @@ func _respawn_lounge_presidents(unlocked_ids: Array) -> void:
 # ---------------------------------------------------------------------------
 
 func _build_workbench_and_terminals() -> void:
-	var desk_pos := Vector3(-9.5, 0.525, 14.5)
-	_add_solid_box("WorkbenchDesk", Vector3(4.2, 1.05, 1.6), desk_pos, _mat_gunmetal)
-	_add_visual_box("WorkbenchTopTrim", Vector3(4.32, 0.10, 1.72), Vector3(-9.5, 1.08, 14.5), _mat_hazard)
-	_add_visual_box("WorkbenchGlowEdge", Vector3(4.1, 0.06, 0.06), Vector3(-9.5, 1.00, 13.68), _mat_emissive_green)
+	# Collision body preserved at exact original position/size; visual swaps to prop_workbench_station.glb
+	var desk_body := StaticBody3D.new()
+	desk_body.name = "WorkbenchDesk"
+	desk_body.position = Vector3(-9.5, 0.0, 14.5)
+	var desk_col := CollisionShape3D.new()
+	var desk_bs := BoxShape3D.new()
+	desk_bs.size = Vector3(4.2, 1.05, 1.6)
+	desk_col.shape = desk_bs
+	desk_col.position = Vector3(0.0, 0.525, 0.0)
+	desk_body.add_child(desk_col)
+	var desk_vis := _load_hero_prop_or_fallback(
+		"prop_workbench_station",
+		2.85,
+		4.3,
+		_build_fallback_workbench_mesh,
+		Vector3.ZERO
+	)
+	desk_vis.rotation_degrees.y = 180.0
+	desk_body.add_child(desk_vis)
+	add_child(desk_body)
 
-	# Perforated tool rack / backboard behind workbench
-	_add_visual_box("WorkbenchBackboard", Vector3(4.2, 2.05, 0.14), Vector3(-9.5, 2.1, 15.22), _mat_steel_outlined)
-	_add_visual_box("BackboardFrameTop", Vector3(4.36, 0.16, 0.24), Vector3(-9.5, 3.15, 15.2), _mat_hazard)
-	# Mounted tool silhouettes (wrenches, rack bar, spare rifle block)
-	_add_visual_box("ToolBarRail", Vector3(3.6, 0.10, 0.08), Vector3(-9.5, 2.65, 15.10), _mat_emissive_amber)
-	for tx in [-10.9, -10.4, -9.9, -9.4]:
-		_add_visual_box("WrenchSil_%d" % int(tx * 10.0), Vector3(0.08, 0.65, 0.06), Vector3(tx, 2.18, 15.11), _mat_steel_outlined)
-	_add_visual_box("SpareReceiver", Vector3(1.15, 0.28, 0.16), Vector3(-8.2, 2.12, 15.08), _mat_gunmetal)
-
-	# Dual angled emissive diagnostic monitors on the bench
-	for mx in [-10.75, -8.25]:
-		var mon := _add_visual_box("BenchMonitor_%d" % int(mx * 10.0), Vector3(0.95, 0.60, 0.06), Vector3(mx, 1.56, 14.95), _mat_steel_outlined)
-		mon.rotation_degrees = Vector3(-12.0, 18.0 if mx < -9.5 else -18.0, 0.0)
-		var scr := _add_visual_box("BenchScreen_%d" % int(mx * 10.0), Vector3(0.84, 0.48, 0.03), Vector3(mx, 1.56, 14.91), _mat_emissive_cyan if mx < -9.5 else _mat_emissive_green)
-		scr.rotation_degrees = mon.rotation_degrees
-
-	# Overhead articulated warm work-lamp
-	_add_visual_box("LampArmV", Vector3(0.10, 1.85, 0.10), Vector3(-9.5, 2.0, 15.08), _mat_steel_outlined)
-	_add_visual_box("LampArmH", Vector3(0.10, 0.10, 0.95), Vector3(-9.5, 2.9, 14.65), _mat_steel_outlined)
-	_add_visual_box("LampHood", Vector3(1.35, 0.22, 0.46), Vector3(-9.5, 2.82, 14.22), _mat_hazard)
-	_add_visual_box("LampBulb", Vector3(1.15, 0.07, 0.28), Vector3(-9.5, 2.68, 14.22), _mat_emissive_warm_bulb)
+	# Supporting frame stanchion for the weapon blueprint poster behind the workbench
+	_add_visual_box("BlueprintStanchionL", Vector3(0.14, 5.4, 0.14), Vector3(-11.15, 2.7, 15.32), _mat_steel_outlined)
+	_add_visual_box("BlueprintStanchionR", Vector3(0.14, 5.4, 0.14), Vector3(-7.85, 2.7, 15.32), _mat_steel_outlined)
 
 	# Subtle welding-spark GPUParticles3D rising from the workbench vise
 	var sparks := GPUParticles3D.new()
@@ -1184,9 +1345,12 @@ func _build_firing_range() -> void:
 		StylizedMaterialLibScript.apply_ink_outline(sil_mat, 0.014)
 		_add_visual_box("TargetSilhouette_%d" % s_idx, Vector3(2.2, 2.8, 0.12), Vector3(float(ss["x"]), 2.1, -14.95), sil_mat)
 
-	# Overhead digital scoreboard gantry with steel truss hangers
-	_add_visual_box("ScoreboardHangerL", Vector3(0.22, 2.4, 0.22), Vector3(12.2, 6.2, -11.5), _mat_steel_outlined)
-	_add_visual_box("ScoreboardHangerR", Vector3(0.22, 2.4, 0.22), Vector3(22.8, 6.2, -11.5), _mat_steel_outlined)
+	# Overhead digital scoreboard gantry hung directly from the overhead roof truss
+	var hanger_top := TRUSS_BOTTOM_Y
+	var hanger_bot := 6.08
+	var hanger_h := hanger_top - hanger_bot
+	_add_visual_box("ScoreboardHangerL", Vector3(0.22, hanger_h, 0.22), Vector3(12.2, hanger_bot + hanger_h * 0.5, -11.5), _mat_steel_outlined)
+	_add_visual_box("ScoreboardHangerR", Vector3(0.22, hanger_h, 0.22), Vector3(22.8, hanger_bot + hanger_h * 0.5, -11.5), _mat_steel_outlined)
 	_add_visual_box("ScoreboardPanel", Vector3(12.6, 2.25, 0.38), Vector3(17.5, 4.95, -11.5), _mat_steel_outlined)
 	_add_visual_box("ScoreboardBorderT", Vector3(12.8, 0.12, 0.44), Vector3(17.5, 6.08, -11.48), _mat_emissive_cyan)
 	_add_visual_box("ScoreboardBorderB", Vector3(12.8, 0.12, 0.44), Vector3(17.5, 3.82, -11.48), _mat_emissive_cyan)
@@ -1335,6 +1499,449 @@ func reset_firing_range() -> void:
 		var hud := get_tree().get_first_node_in_group("combat_hud")
 		if hud != null and hud.has_method("show_toast"):
 			hud.call("show_toast", "Firing Range Dummies & DPS Scoreboard Reset", 2.0)
+
+
+# ---------------------------------------------------------------------------
+# Framed 2D Posters & Signs
+# ---------------------------------------------------------------------------
+
+func _build_posters_and_signs() -> void:
+	# Large illuminated neon hangar marquee high above the main South hangar bay door
+	var sign_node := _mount_framed_poster(
+		"PosterScrapyardSign",
+		"poster_scrapyard_sign.jpg",
+		Vector2(6.5, 3.65),
+		Vector3(0.0, 8.2, FLOOR_HALF_D - 0.72),
+		180.0,
+		0.0,
+		1.25 if _is_high_quality else 0.72,
+		Color(0.24, 0.88, 1.0)
+	)
+	if sign_node != null and _is_high_quality:
+		var marquee_glow := OmniLight3D.new()
+		marquee_glow.name = "MarqueeGlowWash"
+		marquee_glow.position = Vector3(0.0, 0.0, 0.9)
+		marquee_glow.light_color = Color(1.0, 0.72, 0.28)
+		marquee_glow.light_energy = 2.0
+		marquee_glow.omni_range = 13.0
+		marquee_glow.shadow_enabled = false
+		sign_node.add_child(marquee_glow)
+
+	# Weapon blueprint poster mounted directly behind/above the Weapon Workbench, lightly backlit
+	_mount_framed_poster(
+		"PosterWeaponBlueprint",
+		"poster_weapon_blueprint.jpg",
+		Vector2(3.4, 1.91),
+		Vector3(-9.5, 4.35, 15.18),
+		180.0,
+		0.0,
+		0.68 if _is_high_quality else 0.42,
+		Color(0.20, 0.86, 1.0)
+	)
+
+	# Wanted Rogue AI poster near Trophy Hall / North wall, slightly crooked for rebel character
+	_mount_framed_poster(
+		"PosterWantedRogueAI",
+		"poster_wanted_rogue_ai.jpg",
+		Vector2(1.5, 2.0),
+		Vector3(-14.2, 2.65, -FLOOR_HALF_D + 0.72),
+		0.0,
+		-4.5,
+		0.18 if _is_high_quality else 0.10,
+		Color(1.0, 0.36, 0.28)
+	)
+
+	# Garage Rules poster on East wall beside the Firing Range shooting bench
+	_mount_framed_poster(
+		"PosterGarageRules",
+		"poster_garage_rules.jpg",
+		Vector2(1.5, 2.0),
+		Vector3(FLOOR_HALF_W - 0.72, 2.65, 2.0),
+		-90.0,
+		1.5,
+		0.18 if _is_high_quality else 0.10,
+		Color(1.0, 0.74, 0.22)
+	)
+
+
+func _load_poster_texture(filename: String) -> Texture2D:
+	var res_path := POSTERS_DIR.path_join(filename)
+	if ResourceLoader.exists(res_path):
+		var loaded := ResourceLoader.load(res_path)
+		if loaded is Texture2D:
+			return loaded as Texture2D
+	var global_path := ProjectSettings.globalize_path(res_path)
+	if FileAccess.file_exists(global_path):
+		var img := Image.load_from_file(global_path)
+		if img != null and not img.is_empty():
+			img.generate_mipmaps()
+			return ImageTexture.create_from_image(img)
+	return null
+
+
+func _mount_framed_poster(
+	node_name: String,
+	filename: String,
+	size_wh: Vector2,
+	pos: Vector3,
+	yaw_deg: float,
+	roll_deg: float,
+	emission_energy: float,
+	trim_color: Color
+) -> Node3D:
+	var tex := _load_poster_texture(filename)
+	if tex == null:
+		return null
+
+	var root := Node3D.new()
+	root.name = node_name
+	root.position = pos
+	root.rotation_degrees = Vector3(0.0, yaw_deg, roll_deg)
+	add_child(root)
+
+	var frame_thick := 0.14 if size_wh.x < 4.0 else 0.24
+	var frame_depth := 0.14
+	var back_w := size_wh.x + frame_thick * 2.0
+	var back_h := size_wh.y + frame_thick * 2.0
+
+	# Solid beveled dark-steel backing plate + 4 perimeter border rails (with ink outline)
+	_add_child_box(root, Vector3(back_w, back_h, frame_depth), Vector3(0.0, 0.0, -frame_depth * 0.5), _mat_steel_outlined)
+	_add_child_box(root, Vector3(back_w + 0.08, frame_thick, frame_depth + 0.08), Vector3(0.0, size_wh.y * 0.5 + frame_thick * 0.5, 0.02), _mat_gunmetal)
+	_add_child_box(root, Vector3(back_w + 0.08, frame_thick, frame_depth + 0.08), Vector3(0.0, -size_wh.y * 0.5 - frame_thick * 0.5, 0.02), _mat_gunmetal)
+	_add_child_box(root, Vector3(frame_thick, size_wh.y, frame_depth + 0.08), Vector3(-size_wh.x * 0.5 - frame_thick * 0.5, 0.0, 0.02), _mat_gunmetal)
+	_add_child_box(root, Vector3(frame_thick, size_wh.y, frame_depth + 0.08), Vector3(size_wh.x * 0.5 + frame_thick * 0.5, 0.0, 0.02), _mat_gunmetal)
+
+	# Subtle emissive top/bottom accent bar matching poster mood
+	var accent_mat := StylizedMaterialLibScript.make_emissive_material(trim_color, 1.8 if _is_high_quality else 1.0)
+	_add_child_box(root, Vector3(back_w + 0.04, 0.055, 0.05), Vector3(0.0, back_h * 0.5 + 0.02, 0.06), accent_mat)
+
+	# Poster QuadMesh facing +Z
+	var quad_mi := MeshInstance3D.new()
+	quad_mi.name = "ArtworkQuad"
+	var qm := QuadMesh.new()
+	qm.size = size_wh
+	var pmat := StandardMaterial3D.new()
+	pmat.albedo_texture = tex
+	pmat.roughness = 0.52
+	pmat.metallic = 0.08
+	if emission_energy > 0.0:
+		pmat.emission_enabled = true
+		pmat.emission_texture = tex
+		pmat.emission_energy_multiplier = emission_energy
+	qm.material = pmat
+	quad_mi.mesh = qm
+	quad_mi.position = Vector3(0.0, 0.0, 0.045)
+	root.add_child(quad_mi)
+
+	return root
+
+
+# ---------------------------------------------------------------------------
+# 3D GLB Hero Props (with Clean Stylized Procedural Fallbacks)
+# ---------------------------------------------------------------------------
+
+func _build_hero_props() -> void:
+	# 3 rolling tool chests beside the workbench and vehicle bays
+	var cabinet_specs := [
+		{"name": "ToolCabinet_Bench", "pos": Vector3(-6.4, 0.0, 14.6), "yaw": 180.0},
+		{"name": "ToolCabinet_BayMid", "pos": Vector3(-25.8, 0.0, -3.6), "yaw": 90.0},
+		{"name": "ToolCabinet_BaySouth", "pos": Vector3(-25.8, 0.0, 4.2), "yaw": 90.0},
+	]
+	for cs in cabinet_specs:
+		var cab := _load_hero_prop_or_fallback(
+			"prop_tool_cabinet", 1.35, 1.5, _build_fallback_tool_cabinet, Vector3(1.4, 1.35, 0.72)
+		)
+		cab.name = str(cs["name"])
+		cab.position = cs["pos"] as Vector3
+		cab.rotation_degrees.y = float(cs["yaw"])
+		add_child(cab)
+
+	# Engine hoist beside the Vehicle Bay turntables
+	var hoist := _load_hero_prop_or_fallback(
+		"prop_engine_hoist", 3.2, 2.5, _build_fallback_engine_hoist, Vector3(1.6, 2.9, 2.1)
+	)
+	hoist.name = "EngineHoist_Bay"
+	hoist.position = Vector3(-13.8, 0.0, -3.8)
+	hoist.rotation_degrees.y = -65.0
+	add_child(hoist)
+
+	# Welding cart near the workbench / bay corner with subtle spark particles
+	var cart := _load_hero_prop_or_fallback(
+		"prop_welding_cart", 1.55, 1.25, _build_fallback_welding_cart, Vector3(1.05, 1.5, 0.85)
+	)
+	cart.name = "WeldingCart_Corner"
+	cart.position = Vector3(-12.3, 0.0, 14.2)
+	cart.rotation_degrees.y = 155.0
+	add_child(cart)
+
+	var cart_sparks := GPUParticles3D.new()
+	cart_sparks.name = "WeldingCartSparks"
+	cart_sparks.amount = 18 if _is_high_quality else 6
+	cart_sparks.lifetime = 0.65
+	cart_sparks.explosiveness = 0.35
+	cart_sparks.position = Vector3(0.18, 1.15, 0.32)
+	var csp := ParticleProcessMaterial.new()
+	csp.direction = Vector3(0.2, 1.0, 0.4)
+	csp.spread = 52.0
+	csp.initial_velocity_min = 1.1
+	csp.initial_velocity_max = 2.6
+	csp.gravity = Vector3(0.0, -7.8, 0.0)
+	csp.scale_min = 0.45
+	csp.scale_max = 0.95
+	cart_sparks.process_material = csp
+	var csm := BoxMesh.new()
+	csm.size = Vector3(0.035, 0.035, 0.07)
+	csm.material = StylizedMaterialLibScript.make_emissive_material(Color(0.68, 0.92, 1.0), 3.6)
+	cart_sparks.draw_pass_1 = csm
+	cart.add_child(cart_sparks)
+
+	# 4 rotated scrap piles in garage corners and along outer walls
+	var pile_specs := [
+		{"name": "ScrapPile_NE", "pos": Vector3(26.5, 0.0, -23.5), "yaw": 35.0, "h": 1.65},
+		{"name": "ScrapPile_NW", "pos": Vector3(-26.2, 0.0, -14.8), "yaw": -48.0, "h": 1.45},
+		{"name": "ScrapPile_SE", "pos": Vector3(26.2, 0.0, 23.8), "yaw": 142.0, "h": 1.75},
+		{"name": "ScrapPile_SW", "pos": Vector3(-22.5, 0.0, 24.4), "yaw": -125.0, "h": 1.50},
+	]
+	for ps in pile_specs:
+		var pile := _load_hero_prop_or_fallback(
+			"prop_scrap_pile", float(ps["h"]), 3.2, _build_fallback_scrap_pile, Vector3(2.8, 1.2, 2.2)
+		)
+		pile.name = str(ps["name"])
+		pile.position = ps["pos"] as Vector3
+		pile.rotation_degrees.y = float(ps["yaw"])
+		add_child(pile)
+
+
+func _find_hero_prop_path(prop_name: String) -> String:
+	var fname := prop_name if prop_name.ends_with(".glb") else "%s.glb" % prop_name
+	for dir_path: String in [PROPS_DIR_PRIMARY, PROPS_DIR_SECONDARY]:
+		var candidate: String = dir_path.path_join(fname)
+		if ResourceLoader.exists(candidate) or FileAccess.file_exists(ProjectSettings.globalize_path(candidate)):
+			return candidate
+	return ""
+
+
+func _load_hero_prop_or_fallback(
+	prop_name: String,
+	target_height: float,
+	target_footprint: float,
+	fallback_builder: Callable,
+	collision_size: Vector3 = Vector3.ZERO
+) -> Node3D:
+	var container := Node3D.new()
+	var visual: Node3D = null
+
+	var glb_path := _find_hero_prop_path(prop_name)
+	if not glb_path.is_empty():
+		var inst := GLBModelLoaderScript.load_glb(glb_path)
+		if inst != null:
+			_normalize_and_ground_prop(inst, target_height, target_footprint)
+			StylizedMaterialLibScript.apply_ink_outline_recursive(inst, 0.014)
+			visual = inst
+
+	if visual == null and fallback_builder.is_valid():
+		visual = fallback_builder.call() as Node3D
+
+	if visual != null:
+		container.add_child(visual)
+
+	if collision_size != Vector3.ZERO:
+		var body := StaticBody3D.new()
+		body.name = "PropCollider"
+		var col := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = collision_size
+		col.shape = bs
+		col.position = Vector3(0.0, collision_size.y * 0.5, 0.0)
+		body.add_child(col)
+		container.add_child(body)
+
+	return container
+
+
+func _normalize_and_ground_prop(model: Node3D, target_height: float, target_footprint: float) -> void:
+	var min_v := Vector3(INF, INF, INF)
+	var max_v := Vector3(-INF, -INF, -INF)
+	var found := false
+	var stack: Array[Node] = [model]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		if cur is MeshInstance3D:
+			var mi := cur as MeshInstance3D
+			if mi.mesh != null:
+				var aabb := mi.mesh.get_aabb()
+				var xf := Transform3D.IDENTITY
+				var p: Node = mi
+				while p != null and p != model:
+					if p is Node3D:
+						xf = (p as Node3D).transform * xf
+					p = p.get_parent()
+				for corner in [
+					aabb.position,
+					aabb.position + Vector3(aabb.size.x, 0.0, 0.0),
+					aabb.position + Vector3(0.0, aabb.size.y, 0.0),
+					aabb.position + Vector3(0.0, 0.0, aabb.size.z),
+					aabb.position + Vector3(aabb.size.x, aabb.size.y, 0.0),
+					aabb.position + Vector3(aabb.size.x, 0.0, aabb.size.z),
+					aabb.position + Vector3(0.0, aabb.size.y, aabb.size.z),
+					aabb.position + aabb.size,
+				]:
+					var wc: Vector3 = xf * corner
+					min_v = Vector3(minf(min_v.x, wc.x), minf(min_v.y, wc.y), minf(min_v.z, wc.z))
+					max_v = Vector3(maxf(max_v.x, wc.x), maxf(max_v.y, wc.y), maxf(max_v.z, wc.z))
+				found = true
+		for ch in cur.get_children():
+			stack.append(ch)
+	if not found:
+		return
+	var dims := max_v - min_v
+	var scale_h := target_height / maxf(dims.y, 0.01) if target_height > 0.0 else INF
+	var raw_fp := maxf(dims.x, dims.z)
+	var scale_fp := target_footprint / maxf(raw_fp, 0.01) if target_footprint > 0.0 else INF
+	var s := minf(scale_h, scale_fp)
+	if not is_finite(s) or s <= 0.0:
+		s = 1.0
+	model.scale = Vector3.ONE * s
+	model.position = Vector3(
+		-(min_v.x + max_v.x) * 0.5 * s,
+		-min_v.y * s,
+		-(min_v.z + max_v.z) * 0.5 * s
+	)
+
+
+func _build_fallback_workbench_mesh() -> Node3D:
+	# Built in local space facing +Z (rotated 180 deg by caller so front faces -Z)
+	var root := Node3D.new()
+	_add_child_box(root, Vector3(4.2, 1.05, 1.6), Vector3(0.0, 0.525, 0.0), _mat_gunmetal)
+	_add_child_box(root, Vector3(4.32, 0.10, 1.72), Vector3(0.0, 1.08, 0.0), _mat_hazard)
+	_add_child_box(root, Vector3(4.1, 0.06, 0.06), Vector3(0.0, 1.00, 0.82), _mat_emissive_green)
+
+	# Backboard & tools at local -Z
+	_add_child_box(root, Vector3(4.2, 2.05, 0.14), Vector3(0.0, 2.1, -0.72), _mat_steel_outlined)
+	_add_child_box(root, Vector3(4.36, 0.16, 0.24), Vector3(0.0, 3.15, -0.70), _mat_hazard)
+	_add_child_box(root, Vector3(3.6, 0.10, 0.08), Vector3(0.0, 2.65, -0.60), _mat_emissive_amber)
+	for tx in [-1.4, -0.9, -0.4, 0.1]:
+		_add_child_box(root, Vector3(0.08, 0.65, 0.06), Vector3(tx, 2.18, -0.61), _mat_steel_outlined)
+	_add_child_box(root, Vector3(1.15, 0.28, 0.16), Vector3(1.3, 2.12, -0.58), _mat_gunmetal)
+
+	# Dual angled diagnostic monitors
+	for mx in [-1.25, 1.25]:
+		var mon := _add_child_box(root, Vector3(0.95, 0.60, 0.06), Vector3(mx, 1.56, -0.45), _mat_steel_outlined)
+		mon.rotation_degrees = Vector3(12.0, -18.0 if mx < 0.0 else 18.0, 0.0)
+		var scr := _add_child_box(root, Vector3(0.84, 0.48, 0.03), Vector3(mx, 1.56, -0.41), _mat_emissive_cyan if mx < 0.0 else _mat_emissive_green)
+		scr.rotation_degrees = mon.rotation_degrees
+
+	# Articulated warm work-lamp
+	_add_child_box(root, Vector3(0.10, 1.85, 0.10), Vector3(0.0, 2.0, -0.58), _mat_steel_outlined)
+	_add_child_box(root, Vector3(0.10, 0.10, 0.95), Vector3(0.0, 2.9, -0.15), _mat_steel_outlined)
+	_add_child_box(root, Vector3(1.35, 0.22, 0.46), Vector3(0.0, 2.82, 0.28), _mat_hazard)
+	_add_child_box(root, Vector3(1.15, 0.07, 0.28), Vector3(0.0, 2.68, 0.28), _mat_emissive_warm_bulb)
+	return root
+
+
+func _build_fallback_tool_cabinet() -> Node3D:
+	var root := Node3D.new()
+	var red_mat := StylizedMaterialLibScript.make_corrugated_metal_material(
+		Color(0.68, 0.14, 0.14), Vector3(1.5, 1.5, 1.0), 0.55, 0.38, true, 0.015
+	)
+	# Casters
+	for cx in [-0.58, 0.58]:
+		for cz in [-0.26, 0.26]:
+			_add_child_box(root, Vector3(0.12, 0.12, 0.12), Vector3(cx, 0.06, cz), _mat_steel)
+	# Cabinet hull + rubber work mat top
+	_add_child_box(root, Vector3(1.38, 1.12, 0.68), Vector3(0.0, 0.68, 0.0), red_mat)
+	_add_child_box(root, Vector3(1.42, 0.08, 0.72), Vector3(0.0, 1.28, 0.0), _mat_steel_outlined)
+	# Recessed horizontal drawer pulls facing +Z
+	for dy in [0.28, 0.50, 0.72, 0.94, 1.12]:
+		_add_child_box(root, Vector3(1.18, 0.045, 0.04), Vector3(0.0, dy, 0.35), _mat_hazard)
+	# Side push handle
+	_add_child_box(root, Vector3(0.06, 0.08, 0.52), Vector3(0.75, 1.08, 0.0), _mat_steel_outlined)
+	return root
+
+
+func _build_fallback_engine_hoist() -> Node3D:
+	var root := Node3D.new()
+	var yellow_mat := StylizedMaterialLibScript.make_corrugated_metal_material(
+		Color(0.92, 0.64, 0.10), Vector3(1.0, 2.0, 1.0), 0.45, 0.42, true, 0.015
+	)
+	# Stabilizer base legs & wheels
+	for lx in [-0.62, 0.62]:
+		_add_child_box(root, Vector3(0.14, 0.14, 1.95), Vector3(lx, 0.16, 0.22), yellow_mat)
+		_add_child_box(root, Vector3(0.18, 0.16, 0.18), Vector3(lx, 0.08, 1.12), _mat_steel)
+		_add_child_box(root, Vector3(0.18, 0.16, 0.18), Vector3(lx, 0.08, -0.68), _mat_steel)
+	_add_child_box(root, Vector3(1.38, 0.16, 0.22), Vector3(0.0, 0.16, -0.62), _mat_hazard)
+	# Upright hydraulic mast
+	var mast := _add_child_box(root, Vector3(0.20, 2.15, 0.22), Vector3(0.0, 1.22, -0.58), yellow_mat)
+	mast.rotation_degrees.x = 6.0
+	# Cantilevered lifting boom + diagonal ram piston
+	var boom := _add_child_box(root, Vector3(0.18, 0.20, 2.25), Vector3(0.0, 2.55, 0.35), yellow_mat)
+	boom.rotation_degrees.x = -18.0
+	var ram := _add_child_box(root, Vector3(0.10, 1.15, 0.10), Vector3(0.0, 1.80, -0.02), _mat_steel_outlined)
+	ram.rotation_degrees.x = -34.0
+	# Hanging chain & lift hook
+	_add_child_box(root, Vector3(0.06, 0.95, 0.06), Vector3(0.0, 2.38, 1.32), _mat_steel_outlined)
+	_add_child_box(root, Vector3(0.26, 0.22, 0.18), Vector3(0.0, 1.86, 1.32), _mat_hazard)
+	return root
+
+
+func _build_fallback_welding_cart() -> Node3D:
+	var root := Node3D.new()
+	# Rolling chassis + rear wheels
+	_add_child_box(root, Vector3(0.86, 0.10, 0.96), Vector3(0.0, 0.16, 0.0), _mat_steel_outlined)
+	for wx in [-0.46, 0.46]:
+		var wheel := MeshInstance3D.new()
+		var wm := CylinderMesh.new()
+		wm.top_radius = 0.18
+		wm.bottom_radius = 0.18
+		wm.height = 0.08
+		wm.radial_segments = 12
+		wm.material = _mat_steel
+		wheel.mesh = wm
+		wheel.rotation_degrees.z = 90.0
+		wheel.position = Vector3(wx, 0.18, -0.26)
+		root.add_child(wheel)
+	# Twin pressurized gas cylinders (cyan O2 + amber acetylene)
+	for cyl_spec in [
+		{"x": -0.20, "col": Color(0.14, 0.62, 0.78), "h": 1.32},
+		{"x": 0.20, "col": Color(0.82, 0.48, 0.12), "h": 1.18},
+	]:
+		var cmat := StylizedMaterialLibScript.make_corrugated_metal_material(
+			cyl_spec["col"] as Color, Vector3(1.0, 1.0, 1.0), 0.48, 0.36, true, 0.014
+		)
+		var ch := float(cyl_spec["h"])
+		var tank := MeshInstance3D.new()
+		var tm := CylinderMesh.new()
+		tm.top_radius = 0.14
+		tm.bottom_radius = 0.14
+		tm.height = ch
+		tm.radial_segments = 12
+		tm.material = cmat
+		tank.mesh = tm
+		tank.position = Vector3(float(cyl_spec["x"]), 0.20 + ch * 0.5, -0.20)
+		root.add_child(tank)
+	# Arc welder power box + glowing status indicator
+	_add_child_box(root, Vector3(0.56, 0.46, 0.42), Vector3(0.0, 0.44, 0.24), _mat_gunmetal)
+	_add_child_box(root, Vector3(0.18, 0.08, 0.04), Vector3(0.0, 0.54, 0.46), _mat_emissive_cyan)
+	_add_child_box(root, Vector3(0.66, 0.06, 0.06), Vector3(0.0, 0.92, -0.44), _mat_hazard)
+	return root
+
+
+func _build_fallback_scrap_pile() -> Node3D:
+	var root := Node3D.new()
+	var rust_mat := StylizedMaterialLibScript.make_corrugated_metal_material(
+		Color(0.46, 0.24, 0.14), Vector3(2.0, 2.0, 1.0), 0.48, 0.62, true, 0.016
+	)
+	var plate_specs := [
+		{"sz": Vector3(2.3, 0.24, 1.8), "pos": Vector3(0.0, 0.12, 0.0), "rot": Vector3(0.0, 12.0, 0.0), "mat": _mat_gunmetal},
+		{"sz": Vector3(1.6, 0.18, 1.3), "pos": Vector3(-0.45, 0.42, 0.18), "rot": Vector3(18.0, -24.0, 22.0), "mat": rust_mat},
+		{"sz": Vector3(1.9, 0.22, 0.34), "pos": Vector3(0.32, 0.62, -0.22), "rot": Vector3(-14.0, 36.0, -28.0), "mat": _mat_steel_outlined},
+		{"sz": Vector3(1.1, 0.65, 0.9), "pos": Vector3(0.62, 0.36, 0.38), "rot": Vector3(8.0, -18.0, 6.0), "mat": _mat_hazard},
+		{"sz": Vector3(0.42, 0.38, 0.42), "pos": Vector3(-0.18, 0.78, -0.10), "rot": Vector3(24.0, 40.0, -16.0), "mat": _mat_emissive_amber},
+	]
+	for sp in plate_specs:
+		var m := _add_child_box(root, sp["sz"] as Vector3, sp["pos"] as Vector3, sp["mat"] as Material)
+		m.rotation_degrees = sp["rot"] as Vector3
+	return root
 
 
 # ---------------------------------------------------------------------------
