@@ -36,6 +36,8 @@ const HoverBikeRaceScript = preload("res://core/world/hover_bike_race.gd")
 const BountyBoardScript = preload("res://core/world/bounty_board.gd")
 const ReconDroneScript = preload("res://core/player/recon_drone.gd")
 const PhotoModeScript = preload("res://core/ui/photo_mode.gd")
+const ScrapyardHubScript = preload("res://core/world/scrapyard_hub.gd")
+const HarvesterGauntletScript = preload("res://core/modes/harvester_gauntlet.gd")
 const SUNSET_HDRI_PATH := "res://packs/base_campaign/assets/environments/hdri/industrial_sunset_puresky_2k.exr"
 const CLEAR_SKY_HDRI_PATH := "res://packs/base_campaign/assets/environments/hdri/syferfontein_0d_clear_puresky_2k.exr"
 const URBAN_FACADE_SHADER: Shader = preload("res://core/visuals/urban_facade.gdshader")
@@ -84,6 +86,9 @@ var _convoy_ref: Node3D = null
 var _showcase_tier: int = 0
 var _active_showcase_parent: Node3D = null
 var _active_showcase_node: Node3D = null
+var _active_mode: String = "world" # "world" | "scrapyard_hub" | "harvester_gauntlet"
+var _active_hub_node: Node3D = null
+var _active_gauntlet_node: Node3D = null
 
 
 func _ready() -> void:
@@ -125,6 +130,8 @@ func _ready() -> void:
 		world_map_ui.connect("fast_travel_requested", _on_fast_travel_requested)
 	if world_map_ui.has_signal("fast_travel_target_requested"):
 		world_map_ui.connect("fast_travel_target_requested", _on_fast_travel_target_requested)
+	if world_map_ui.has_signal("scrapyard_hub_requested"):
+		world_map_ui.connect("scrapyard_hub_requested", enter_scrapyard_hub)
 
 	workbench = WeaponWorkbenchScript.new()
 	workbench.name = "WeaponWorkbench"
@@ -168,6 +175,10 @@ func _ready() -> void:
 	pause_menu = PauseMenuScript.new()
 	pause_menu.name = "PauseMenu"
 	pause_menu.connect("war_room_map_requested", _toggle_world_map)
+	if pause_menu.has_signal("scrapyard_hub_requested"):
+		pause_menu.connect("scrapyard_hub_requested", enter_scrapyard_hub)
+	if pause_menu.has_signal("sidekick_selected"):
+		pause_menu.connect("sidekick_selected", set_active_sidekick)
 	add_child(pause_menu)
 
 	tutorial_hud = TutorialHUDScript.new()
@@ -310,7 +321,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if get_viewport():
 			get_viewport().set_input_as_handled()
 	elif code == KEY_ESCAPE:
-		if _is_world_map_open() or (workbench_ui != null and workbench_ui.visible) or (skill_tree_ui != null and skill_tree_ui.visible) or (mod_manager_ui != null and mod_manager_ui.visible):
+		if (_active_hub_node != null and is_instance_valid(_active_hub_node) and _active_hub_node.has_method("is_popup_open") and bool(_active_hub_node.call("is_popup_open"))) or _is_world_map_open() or (workbench_ui != null and workbench_ui.visible) or (skill_tree_ui != null and skill_tree_ui.visible) or (mod_manager_ui != null and mod_manager_ui.visible):
 			_close_overlay_set()
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 			if get_viewport():
@@ -331,6 +342,8 @@ func is_overlay_open() -> bool:
 		or (cutscene_director != null and bool(cutscene_director.get("is_playing")))
 		or (pause_menu != null and pause_menu.visible)
 		or (vehicle_selector_ui != null and vehicle_selector_ui.visible)
+		or (_active_hub_node != null and is_instance_valid(_active_hub_node) and _active_hub_node.has_method("is_popup_open") and bool(_active_hub_node.call("is_popup_open")))
+		or (_active_gauntlet_node != null and is_instance_valid(_active_gauntlet_node) and _active_gauntlet_node.has_method("is_overlay_open") and bool(_active_gauntlet_node.call("is_overlay_open")))
 		or _is_world_map_open()
 		or (workbench_ui != null and workbench_ui.visible)
 		or (skill_tree_ui != null and skill_tree_ui.visible)
@@ -404,6 +417,8 @@ func _is_world_map_open() -> bool:
 
 
 func _close_overlay_set() -> void:
+	if _active_hub_node != null and is_instance_valid(_active_hub_node) and _active_hub_node.has_method("close_popups"):
+		_active_hub_node.call("close_popups")
 	if world_map_ui != null:
 		if world_map_ui.has_method("set_open"):
 			world_map_ui.call("set_open", false)
@@ -446,8 +461,136 @@ func _apply_pending_start_mode() -> void:
 		_open_starting_state_selector()
 	elif mode == "tutorial":
 		_start_boot_camp_tutorial()
+	elif mode == "scrapyard_hub":
+		enter_scrapyard_hub()
+	elif mode == "harvester_gauntlet":
+		enter_harvester_gauntlet()
 	else:
 		_play_campaign_intro_cutscene()
+
+
+func enter_scrapyard_hub() -> void:
+	_release_tutorial_aggro_pause()
+	if tutorial_hud != null and tutorial_hud.has_method("stop_tutorial"):
+		tutorial_hud.call("stop_tutorial")
+	_close_overlay_set()
+	if cutscene_director != null and cutscene_director.has_method("abort_cutscene"):
+		cutscene_director.call("abort_cutscene", true)
+	if video_cutscene_player != null and bool(video_cutscene_player.get("is_playing")) and video_cutscene_player.has_method("stop_video"):
+		video_cutscene_player.call("stop_video")
+
+	_clear_world()
+	_active_mode = "scrapyard_hub"
+	_active_hub_id = "scrapyard_hub"
+	_active_region_banner = "THE SCRAPYARD GARAGE // HOME BASE"
+	_apply_sunset_atmosphere()
+
+	var anchor := get_node_or_null("MegastructureAnchor") as Node3D
+	if anchor != null:
+		anchor.visible = false
+
+	var hub := ScrapyardHubScript.new() as Node3D
+	hub.name = "ScrapyardGarage"
+	world_container.add_child(hub)
+	_active_hub_node = hub
+
+	if hub.has_signal("gauntlet_requested"):
+		hub.connect("gauntlet_requested", enter_harvester_gauntlet)
+	if hub.has_signal("war_room_map_requested"):
+		hub.connect("war_room_map_requested", _toggle_world_map)
+	if hub.has_signal("workbench_requested"):
+		hub.connect("workbench_requested", open_hub_workbench)
+	if hub.has_signal("skill_tree_requested"):
+		hub.connect("skill_tree_requested", open_hub_skill_tree)
+	if hub.has_signal("cosmetics_requested"):
+		hub.connect("cosmetics_requested", open_hub_cosmetics)
+	if hub.has_signal("sidekick_selector_requested"):
+		hub.connect("sidekick_selector_requested", open_hub_sidekick_selector)
+
+	var sp: Vector3 = hub.get("spawn_point") if hub.get("spawn_point") is Vector3 else Vector3(0.0, 1.2, 11.5)
+	_warp_player_and_sidekick_safely(sp)
+	if player != null and player.has_method("reset_spawn_invulnerability"):
+		player.call("reset_spawn_invulnerability", 2.0)
+	if player != null and player.get("health_component") != null:
+		var hc = player.health_component
+		hc.current_health = hc.max_health
+		hc.current_shield = hc.max_shield
+		_sync_hud_from_player()
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	_update_minimap_and_ticker()
+	SignalBus.sector_loaded.emit("The Scrapyard Garage", "scrapyard_hub", 1001, "scrapyard_garage")
+	SignalBus.ai_log_message.emit("[OVERRIDE] Welcome home to The Scrapyard Garage.")
+
+
+func enter_harvester_gauntlet() -> void:
+	_release_tutorial_aggro_pause()
+	if tutorial_hud != null and tutorial_hud.has_method("stop_tutorial"):
+		tutorial_hud.call("stop_tutorial")
+	_close_overlay_set()
+	if cutscene_director != null and cutscene_director.has_method("abort_cutscene"):
+		cutscene_director.call("abort_cutscene", true)
+	if video_cutscene_player != null and bool(video_cutscene_player.get("is_playing")) and video_cutscene_player.has_method("stop_video"):
+		video_cutscene_player.call("stop_video")
+
+	_clear_world()
+	_active_mode = "harvester_gauntlet"
+	_active_hub_id = "harvester_gauntlet"
+	_active_region_banner = "HARVESTER GAUNTLET // ENDLESS ARENA"
+	_apply_sunset_atmosphere()
+
+	var anchor := get_node_or_null("MegastructureAnchor") as Node3D
+	if anchor != null:
+		anchor.visible = false
+
+	var arena := HarvesterGauntletScript.new() as Node3D
+	arena.name = "HarvesterGauntlet"
+	if arena.has_method("bind_player"):
+		arena.call("bind_player", player)
+	if arena.has_signal("return_to_garage_requested"):
+		arena.connect("return_to_garage_requested", enter_scrapyard_hub)
+	world_container.add_child(arena)
+	_active_gauntlet_node = arena
+
+	var sp: Vector3 = arena.get("spawn_point") if arena.get("spawn_point") is Vector3 else Vector3(0.0, 1.2, 16.0)
+	_warp_player_and_sidekick_safely(sp)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_update_minimap_and_ticker()
+	SignalBus.sector_loaded.emit("Harvester Gauntlet", "harvester_gauntlet", 2002, "harvester_gauntlet")
+	SignalBus.ai_log_message.emit("[OVERRIDE] Harvester Gauntlet armed. Select mutators to deploy.")
+
+
+func open_hub_workbench() -> void:
+	_close_overlay_set()
+	if workbench_ui != null:
+		workbench_ui.visible = true
+		if workbench_ui.has_method("refresh"):
+			workbench_ui.call("refresh")
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func open_hub_skill_tree() -> void:
+	_close_overlay_set()
+	if skill_tree_ui != null:
+		skill_tree_ui.visible = true
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func open_hub_cosmetics() -> void:
+	_close_overlay_set()
+	if world_map_ui != null:
+		if world_map_ui.has_method("open_to_tab"):
+			world_map_ui.call("open_to_tab", "cosmetics")
+		elif world_map_ui.has_method("set_open"):
+			world_map_ui.call("set_open", true)
+		else:
+			world_map_ui.visible = true
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func open_hub_sidekick_selector() -> void:
+	_close_overlay_set()
+	if pause_menu != null and pause_menu.has_method("open_sidekick_selector"):
+		pause_menu.call("open_sidekick_selector")
 
 
 func _play_campaign_intro_cutscene() -> void:
@@ -1300,6 +1443,22 @@ func _on_sector_travel_requested(map_id: String, seed_value: int, biome_id: Stri
 
 
 func _clear_world() -> void:
+	Engine.time_scale = 1.0
+	if player != null and is_instance_valid(player):
+		player.set_meta("gravity_scale_mult", 1.0)
+		player.set_meta("cooldown_speed_mult", 1.0)
+	if _active_hub_node != null and is_instance_valid(_active_hub_node) and _active_hub_node.has_method("cleanup"):
+		_active_hub_node.call("cleanup")
+	_active_hub_node = null
+	if _active_gauntlet_node != null and is_instance_valid(_active_gauntlet_node) and _active_gauntlet_node.has_method("cleanup"):
+		_active_gauntlet_node.call("cleanup")
+	_active_gauntlet_node = null
+	_active_showcase_node = null
+	_active_showcase_parent = null
+	_active_mode = "world"
+	var anchor := get_node_or_null("MegastructureAnchor") as Node3D
+	if anchor != null:
+		anchor.visible = true
 	for child in world_container.get_children():
 		world_container.remove_child(child)
 		child.queue_free()

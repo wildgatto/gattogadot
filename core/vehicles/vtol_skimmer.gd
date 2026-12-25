@@ -713,7 +713,8 @@ func _physics_process(delta: float) -> void:
 		if wants_boost:
 			_boost_energy = maxf(0.0, _boost_energy - 24.0 * delta)
 		else:
-			_boost_energy = minf(100.0, _boost_energy + 20.0 * delta)
+			var cd_mult := maxf(0.1, float(_rider.get_meta("cooldown_speed_mult", 1.0))) if _rider != null else 1.0
+			_boost_energy = minf(100.0, _boost_energy + 20.0 * cd_mult * delta)
 
 		var target_fwd_speed := (boost_speed if wants_boost else cruise_speed) * fwd_input
 		var target_strafe_speed := strafe_speed * strafe_input

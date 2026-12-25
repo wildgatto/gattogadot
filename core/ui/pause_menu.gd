@@ -7,6 +7,7 @@ signal resumed()
 signal main_menu_requested()
 signal sidekick_selected(sidekick_id: String)
 signal war_room_map_requested()
+signal scrapyard_hub_requested()
 
 const SettingsMenuScript = preload("res://core/ui/settings_menu.gd")
 const ModManagerUIScript = preload("res://core/ui/mod_manager_ui.gd")
@@ -147,31 +148,35 @@ func _build_ui() -> void:
 	panel.set_anchors_preset(Control.PRESET_CENTER)
 	panel.offset_left = -235.0
 	panel.offset_right = 235.0
-	panel.offset_top = -340.0
-	panel.offset_bottom = 340.0
+	panel.offset_top = -345.0
+	panel.offset_bottom = 345.0
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.06, 0.09, 0.14, 0.96)
 	sb.border_color = Color(0.18, 0.85, 1.0, 0.80)
 	sb.set_border_width_all(2)
 	sb.set_corner_radius_all(8)
-	sb.set_content_margin_all(24)
+	sb.set_content_margin_all(20)
 	panel.add_theme_stylebox_override("panel", sb)
 	root.add_child(panel)
 
 	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 12)
+	vbox.add_theme_constant_override("separation", 8)
 	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
 	panel.add_child(vbox)
 
 	var title := Label.new()
 	title.text = "PAUSED"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 28)
+	title.add_theme_font_size_override("font_size", 26)
 	title.modulate = Color(0.22, 0.90, 1.0)
 	vbox.add_child(title)
 
 	var resume_btn := _make_btn("Resume", close_pause)
 	vbox.add_child(resume_btn)
+
+	var garage_btn := _make_btn("Return to Scrapyard Garage", _on_scrapyard_garage)
+	garage_btn.modulate = Color(1.0, 0.82, 0.30)
+	vbox.add_child(garage_btn)
 
 	var map_btn := _make_btn("War-Room Map [M]", func() -> void:
 		close_pause()
@@ -259,9 +264,19 @@ func _build_ui() -> void:
 func _make_btn(label: String, callback: Callable) -> Button:
 	var btn := Button.new()
 	btn.text = label
-	btn.custom_minimum_size = Vector2(0, 42)
+	btn.custom_minimum_size = Vector2(0, 36)
 	btn.pressed.connect(callback)
 	return btn
+
+
+func _on_scrapyard_garage() -> void:
+	close_pause()
+	scrapyard_hub_requested.emit()
+
+
+func open_sidekick_selector() -> void:
+	if _sidekick_selector != null and _sidekick_selector.has_method("open_panel"):
+		_sidekick_selector.call("open_panel")
 
 
 func _on_pick_sidekick(sidekick_id: String) -> void:

@@ -562,7 +562,8 @@ func _physics_process(delta: float) -> void:
 		if wants_boost:
 			_boost_energy = maxf(0.0, _boost_energy - (28.0 - tier_turbo_boost * 3.0) * delta)
 		else:
-			_boost_energy = minf(100.0, _boost_energy + 18.0 * delta)
+			var cd_mult := maxf(0.1, float(_rider.get_meta("cooldown_speed_mult", 1.0))) if _rider != null else 1.0
+			_boost_energy = minf(100.0, _boost_energy + 18.0 * cd_mult * delta)
 		if _turbo_trail != null:
 			_turbo_trail.emitting = wants_boost
 		if bike_camera != null:

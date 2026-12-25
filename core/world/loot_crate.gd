@@ -44,6 +44,13 @@ func interact(_actor: Node = null) -> String:
 	_spawn_sparks()
 	_play_chime_sfx()
 	if is_inside_tree():
+		var gauntlet := get_tree().get_first_node_in_group("harvester_gauntlet")
+		if gauntlet != null and not name.begins_with("GauntletLegendaryChest") and gauntlet.get("mutators") is Dictionary and bool((gauntlet.get("mutators") as Dictionary).get("all_mimics", false)):
+			var chaos_g := get_tree().get_first_node_in_group("chaos_events")
+			if chaos_g != null and chaos_g.has_method("spawn_mimic_bot"):
+				chaos_g.call("spawn_mimic_bot", global_position, get_parent())
+				opened.emit(self)
+				return "ALL MIMICS! Supply Crate turned into a Mimic-Bot!"
 		var chaos_mgr := get_tree().get_first_node_in_group("chaos_events")
 		if chaos_mgr != null and chaos_mgr.has_method("try_trigger_mimic"):
 			if bool(chaos_mgr.call("try_trigger_mimic", global_position, get_parent())):

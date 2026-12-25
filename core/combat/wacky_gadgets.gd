@@ -25,6 +25,7 @@ const GADGET_COOLDOWNS: Dictionary = {
 
 var active_gadget_idx: int = 0
 var big_head_mode: bool = false
+var big_head_scale_override: float = 0.0
 var chaos_events_enabled: bool = true
 
 var _cooldowns: Dictionary = {
@@ -116,8 +117,13 @@ func throw_active_gadget() -> bool:
 
 
 func _process(delta: float) -> void:
+	var cd_mult := 1.0
+	if get_tree() != null:
+		var p := get_tree().get_first_node_in_group("player")
+		if p != null and p.has_meta("cooldown_speed_mult"):
+			cd_mult = maxf(0.1, float(p.get_meta("cooldown_speed_mult")))
 	for k in _cooldowns.keys():
-		_cooldowns[k] = maxf(0.0, float(_cooldowns[k]) - delta)
+		_cooldowns[k] = maxf(0.0, float(_cooldowns[k]) - delta * cd_mult)
 
 	_big_head_poll_timer += delta
 	if _big_head_poll_timer >= 0.75:
@@ -142,6 +148,9 @@ func _deploy_disco_beacon(host: Node3D, ground_pos: Vector3) -> void:
 	beacon.name = "DiscoHackBeacon"
 	host.add_child(beacon)
 	beacon.global_position = ground_pos
+	var am_disco := get_node_or_null("/root/AudioManager")
+	if am_disco != null and am_disco.has_method("play_vo_wacky_disco_beacon"):
+		am_disco.call("play_vo_wacky_disco_beacon")
 	var hud := get_tree().get_first_node_in_group("combat_hud")
 	if hud != null and hud.has_method("show_toast"):
 		hud.call("show_toast", "DISCO-HACK BEACON DEPLOYED! (2x Crit Vuln)", 2.8)
@@ -198,16 +207,22 @@ func spawn_pinata_truck_now() -> Node3D:
 # 4. Big-Head / Shrink-Ray Fun Mutator
 # ---------------------------------------------------------------------------
 
+func set_big_head_scale_override(scale_val: float) -> void:
+	big_head_scale_override = maxf(0.0, scale_val)
+	_apply_big_head_to_all_enemies()
+
+
 func _apply_big_head_to_all_enemies() -> void:
 	if get_tree() == null:
 		return
+	var target_scale := big_head_scale_override if big_head_scale_override > 0.0 else (2.15 if big_head_mode else 1.0)
 	for n in get_tree().get_nodes_in_group("enemies"):
 		if not (n is Node3D) or not is_instance_valid(n):
 			continue
 		var enemy := n as Node3D
 		if enemy.is_in_group("pinata_trucks"):
 			continue
-		apply_head_scale_mutator(enemy, 2.15 if big_head_mode else 1.0, false)
+		apply_head_scale_mutator(enemy, target_scale, false)
 
 
 static func apply_head_scale_mutator(enemy: Node3D, scale_mult: float, temp_override: bool = false) -> void:

@@ -14,6 +14,22 @@ const VO_CLIPS: Dictionary = {
 	"harvester_taunt": "res://packs/base_campaign/assets/audio/vo/vo_harvester_taunt.wav",
 	"landmark_discovered": "res://packs/base_campaign/assets/audio/vo/vo_landmark_discovered.wav",
 	"state_liberated": "res://packs/base_campaign/assets/audio/vo/vo_state_liberated.wav",
+	"mimic_ambush": "res://packs/base_campaign/assets/audio/vo_wacky/vo_wacky_mimic_ambush.wav",
+	"popup_ad": "res://packs/base_campaign/assets/audio/vo_wacky/vo_wacky_popup_ad.wav",
+	"president_drop": "res://packs/base_campaign/assets/audio/vo_wacky/vo_wacky_president_drop.wav",
+	"weapon_intern": "res://packs/base_campaign/assets/audio/vo_wacky/vo_wacky_weapon_intern.wav",
+	"weapon_butler": "res://packs/base_campaign/assets/audio/vo_wacky/vo_wacky_weapon_butler.wav",
+	"disco_beacon": "res://packs/base_campaign/assets/audio/vo_wacky/vo_wacky_disco_beacon.wav",
+}
+
+const VO_WACKY_DIR: String = "res://packs/base_campaign/assets/audio/vo_wacky/"
+const VO_WACKY_CLIPS: Dictionary = {
+	"mimic_ambush": "res://packs/base_campaign/assets/audio/vo_wacky/vo_wacky_mimic_ambush.wav",
+	"popup_ad": "res://packs/base_campaign/assets/audio/vo_wacky/vo_wacky_popup_ad.wav",
+	"president_drop": "res://packs/base_campaign/assets/audio/vo_wacky/vo_wacky_president_drop.wav",
+	"weapon_intern": "res://packs/base_campaign/assets/audio/vo_wacky/vo_wacky_weapon_intern.wav",
+	"weapon_butler": "res://packs/base_campaign/assets/audio/vo_wacky/vo_wacky_weapon_butler.wav",
+	"disco_beacon": "res://packs/base_campaign/assets/audio/vo_wacky/vo_wacky_disco_beacon.wav",
 }
 
 const MUSIC_MAIN_MENU_PATH: String = "res://packs/base_campaign/assets/audio/music/music_main_menu.ogg"
@@ -162,6 +178,45 @@ func play_vo_landmark_discovered() -> bool:
 
 func play_vo_state_liberated() -> bool:
 	return play_vo_clip("state_liberated")
+
+
+func play_vo_wacky(clip_key: String) -> bool:
+	if not _enabled or _vo_player == null:
+		return false
+	var path := str(VO_WACKY_CLIPS.get(clip_key, ""))
+	if path.is_empty() or not ResourceLoader.exists(path):
+		return false
+	var stream := load(path) as AudioStream
+	if stream == null:
+		return false
+	_vo_player.stop()
+	_vo_player.stream = stream
+	_vo_player.play()
+	return true
+
+
+func play_vo_wacky_mimic_ambush() -> bool:
+	return play_vo_wacky("mimic_ambush")
+
+
+func play_vo_wacky_popup_ad() -> bool:
+	return play_vo_wacky("popup_ad")
+
+
+func play_vo_wacky_president_drop() -> bool:
+	return play_vo_wacky("president_drop")
+
+
+func play_vo_wacky_weapon_intern() -> bool:
+	return play_vo_wacky("weapon_intern")
+
+
+func play_vo_wacky_weapon_butler() -> bool:
+	return play_vo_wacky("weapon_butler")
+
+
+func play_vo_wacky_disco_beacon() -> bool:
+	return play_vo_wacky("disco_beacon")
 
 
 func _play_tone(freq_start: float, freq_end: float, duration: float, volume: float = 0.35, noise_mix: float = 0.08) -> void:

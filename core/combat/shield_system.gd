@@ -356,9 +356,10 @@ func _process(delta: float) -> void:
 			_holo_body.global_position = target_pos
 			_holo_body.global_transform = Transform3D(anchor.global_transform.basis, target_pos)
 	elif not holo_active and current_barrier < max_barrier:
-		_lowered_timer += delta
+		var cd_mult := maxf(0.1, float(_player.get_meta("cooldown_speed_mult", 1.0))) if _player != null else 1.0
+		_lowered_timer += delta * cd_mult
 		if _lowered_timer >= HOLO_RECHARGE_DELAY:
-			current_barrier = minf(max_barrier, current_barrier + HOLO_RECHARGE_RATE * delta)
+			current_barrier = minf(max_barrier, current_barrier + HOLO_RECHARGE_RATE * cd_mult * delta)
 			_update_holo_color()
 
 	if _hud_timer >= 0.12:

@@ -164,6 +164,10 @@ func spawn_popup_ad_now() -> Node3D:
 	if comms != null and comms.has_method("queue_transmission"):
 		comms.call("queue_transmission", "VISOR HIJACK", "%s: Shoot the red [X] for +Scrap & +15%% Fire Rate!" % str(ad_info["corp"]), "", "default", 3.5)
 
+	var am_ad := get_node_or_null("/root/AudioManager")
+	if am_ad != null and am_ad.has_method("play_vo_wacky_popup_ad"):
+		am_ad.call("play_vo_wacky_popup_ad")
+
 	popup_ad_spawned.emit(ad_root)
 	return ad_root
 
@@ -281,6 +285,10 @@ func spawn_mimic_bot(spawn_pos: Vector3, parent_node: Node = null) -> Node3D:
 	var hud := get_tree().get_first_node_in_group("combat_hud")
 	if hud != null and hud.has_method("show_toast"):
 		hud.call("show_toast", "AMBUSH! Vending Kiosk is a MIMIC-BOT!", 3.5)
+
+	var am_mimic := get_node_or_null("/root/AudioManager")
+	if am_mimic != null and am_mimic.has_method("play_vo_wacky_mimic_ambush"):
+		am_mimic.call("play_vo_wacky_mimic_ambush")
 
 	mimic_spawned.emit(bot)
 	return bot

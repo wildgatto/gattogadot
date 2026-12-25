@@ -136,6 +136,12 @@ static func try_speak(tree: SceneTree, chip_id: String, event_key: String, force
 			var hud := tree.get_first_node_in_group("combat_hud")
 			if hud != null and hud.has_method("show_toast"):
 				hud.call("show_toast", "%s — %s" % [speaker, quip], 3.5)
+		var am := tree.root.get_node_or_null("AudioManager") if tree.root != null else null
+		if am != null:
+			if chip_id == "panicked_intern" and am.has_method("play_vo_wacky_weapon_intern"):
+				am.call("play_vo_wacky_weapon_intern")
+			elif chip_id == "polite_butler" and am.has_method("play_vo_wacky_weapon_butler"):
+				am.call("play_vo_wacky_weapon_butler")
 	return quip
 
 

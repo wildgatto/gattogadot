@@ -22,6 +22,8 @@ var _mission_manager: Node = null
 var _bound: bool = false
 var salvaged_parts: Dictionary = {}
 var escalation_best_wave: int = 0
+var gauntlet_best_wave: int = 0
+var gauntlet_high_score: int = 0
 var discovered_hubs: Array[String] = ["nyc_spire"]
 var discovered_landmarks: Array[String] = []
 var completed_mission_hubs: Array[String] = []
@@ -115,6 +117,7 @@ func build_save_dict() -> Dictionary:
 		"campaign": {},
 		"workbench": {"salvaged_parts": salvaged_parts.duplicate(true)},
 		"escalation": {"best_wave": escalation_best_wave},
+		"gauntlet": {"best_wave": gauntlet_best_wave, "high_score": gauntlet_high_score},
 		"world": {"discovered_hubs": discovered_hubs.duplicate(), "discovered_landmarks": discovered_landmarks.duplicate()},
 		"missions": {"completed_hubs": completed_mission_hubs.duplicate(), "completed_side_hubs": completed_side_mission_hubs.duplicate(), "completed_side_mission_ids": completed_side_mission_ids.duplicate(), "unlocked_act_perks": unlocked_act_perks.duplicate(), "credits": mission_credits},
 		"legendaries": {"owned": owned_legendaries.duplicate(), "equipped": equipped_legendary_id},
@@ -232,6 +235,10 @@ func apply_save_dict(data: Dictionary) -> void:
 		escalation_best_wave = maxi(escalation_best_wave, int((esc_v as Dictionary).get("best_wave", 0)))
 		if _escalation_arena != null and _escalation_arena.has_method("from_save_dict"):
 			_escalation_arena.call("from_save_dict", {"best_wave": escalation_best_wave})
+	var gau_v: Variant = data.get("gauntlet", {})
+	if gau_v is Dictionary:
+		gauntlet_best_wave = maxi(gauntlet_best_wave, int((gau_v as Dictionary).get("best_wave", 0)))
+		gauntlet_high_score = maxi(gauntlet_high_score, int((gau_v as Dictionary).get("high_score", 0)))
 	var world_v: Variant = data.get("world", {})
 	if world_v is Dictionary:
 		var dh_v: Variant = (world_v as Dictionary).get("discovered_hubs", [])
@@ -636,6 +643,18 @@ func upgrade_hover_bike_module(module_id: String, credit_cost: int, resource_id:
 	state_resources[resource_id] = get_resource_count(resource_id) - resource_cost
 	hover_bike_upgrades[module_id] = cur_tier + 1
 	return true
+
+
+func record_gauntlet_result(wave: int, score: int) -> bool:
+	var new_record := false
+	if wave > gauntlet_best_wave:
+		gauntlet_best_wave = wave
+		new_record = true
+	if score > gauntlet_high_score:
+		gauntlet_high_score = score
+		new_record = true
+	save_profile()
+	return new_record
 
 
 func _on_sector_travel_requested(_map_id: String, _seed_value: int, _biome_id: String) -> void:

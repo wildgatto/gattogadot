@@ -676,7 +676,8 @@ func _physics_process(delta: float) -> void:
 		if wants_boost:
 			_boost_energy = maxf(0.0, _boost_energy - 26.0 * delta)
 		else:
-			_boost_energy = minf(100.0, _boost_energy + 18.0 * delta)
+			var cd_mult := maxf(0.1, float(_rider.get_meta("cooldown_speed_mult", 1.0))) if _rider != null else 1.0
+			_boost_energy = minf(100.0, _boost_energy + 18.0 * cd_mult * delta)
 		if _camera != null:
 			var target_fov := _base_fov + (9.0 if wants_boost else 0.0)
 			_camera.fov = move_toward(_camera.fov, target_fov, 40.0 * delta)

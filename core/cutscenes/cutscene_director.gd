@@ -589,6 +589,10 @@ func play_president_drop_pod(president_data: Dictionary, landing_pos: Vector3) -
 		_cam.global_position = landing_pos + Vector3(6.8, 3.2, 6.8)
 		_cam.look_at(landing_pos + Vector3(0.0, 2.2, 0.0), Vector3.UP)
 
+	var am_pod := get_node_or_null("/root/AudioManager")
+	if am_pod != null and am_pod.has_method("play_vo_wacky_president_drop"):
+		am_pod.call("play_vo_wacky_president_drop")
+
 	return true
 
 

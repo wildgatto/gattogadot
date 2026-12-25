@@ -577,12 +577,13 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	var cd_mult := maxf(0.1, float(get_meta("cooldown_speed_mult", 1.0)))
 	_spawn_invuln_timer = maxf(0.0, _spawn_invuln_timer - delta)
-	_dash_cd_timer = maxf(0.0, _dash_cd_timer - delta)
-	_grapple_cd_timer = maxf(0.0, _grapple_cd_timer - delta)
-	_ordnance_cd_timer = maxf(0.0, _ordnance_cd_timer - delta)
-	_repkit_cd_timer = maxf(0.0, _repkit_cd_timer - delta)
-	_slide_cd_timer = maxf(0.0, _slide_cd_timer - delta)
+	_dash_cd_timer = maxf(0.0, _dash_cd_timer - delta * cd_mult)
+	_grapple_cd_timer = maxf(0.0, _grapple_cd_timer - delta * cd_mult)
+	_ordnance_cd_timer = maxf(0.0, _ordnance_cd_timer - delta * cd_mult)
+	_repkit_cd_timer = maxf(0.0, _repkit_cd_timer - delta * cd_mult)
+	_slide_cd_timer = maxf(0.0, _slide_cd_timer - delta * cd_mult)
 	_ladder_regrab_timer = maxf(0.0, _ladder_regrab_timer - delta)
 	var crouch_pressed := _is_crouch_input_pressed()
 	var crouch_just_pressed := crouch_pressed and not _was_crouch_pressed
@@ -654,7 +655,8 @@ func _physics_process(delta: float) -> void:
 		if _slide_carry_vel.length_squared() > 0.01 and not _is_sliding:
 			_slide_carry_vel = _slide_carry_vel.move_toward(Vector3.ZERO, 24.0 * delta)
 	else:
-		velocity += get_gravity() * delta
+		var grav_mult := clampf(float(get_meta("gravity_scale_mult", 1.0)), 0.1, 3.0)
+		velocity += get_gravity() * grav_mult * delta
 		# Glide-pack: hold Jump while falling to slow descent
 		var eff_glide_fall := glide_max_fall_speed * maxf(0.45, 1.0 - _get_sidekick_perk_bonus("jump_boost", 0.0))
 		if Input.is_action_pressed("ui_accept") and velocity.y < -eff_glide_fall:

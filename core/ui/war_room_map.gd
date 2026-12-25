@@ -13,6 +13,7 @@ signal fast_travel_target_requested(hub_id: String, landmark_id: String, offset_
 signal map_toggled(is_open: bool)
 signal federal_core_selected()
 signal chaos_tier_selected(tier: int)
+signal scrapyard_hub_requested()
 
 const STATE_GEOGRAPHY_PATH: String = "res://packs/base_campaign/data/state_geography.json"
 const GOVERNORS_PATH: String = "res://packs/base_campaign/data/governors.json"
@@ -578,6 +579,18 @@ func _build_ui() -> void:
 	var header_spacer := Control.new()
 	header_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header_bar.add_child(header_spacer)
+
+	var garage_btn := Button.new()
+	garage_btn.name = "ReturnToGarageButton"
+	garage_btn.text = "Return to Scrapyard Garage"
+	garage_btn.custom_minimum_size = Vector2(205.0, 30.0)
+	garage_btn.add_theme_font_size_override("font_size", 12)
+	garage_btn.add_theme_color_override("font_color", COL_GOLD)
+	garage_btn.pressed.connect(func() -> void:
+		set_open(false)
+		scrapyard_hub_requested.emit()
+	)
+	header_bar.add_child(garage_btn)
 
 	var close_btn := Button.new()
 	close_btn.text = "CLOSE [M / ESC]"

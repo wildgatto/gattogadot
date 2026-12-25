@@ -82,7 +82,7 @@ func _build_menu_ui() -> void:
 
 	var vbox := VBoxContainer.new()
 	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	vbox.add_theme_constant_override("separation", 18)
+	vbox.add_theme_constant_override("separation", 12)
 	vbox.custom_minimum_size = Vector2(360, 0)
 	vbox.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	margin.add_child(vbox)
@@ -111,6 +111,10 @@ func _build_menu_ui() -> void:
 	_continue_btn.disabled = not _has_save_file()
 	vbox.add_child(_continue_btn)
 
+	vbox.add_child(_make_menu_button("Return to Scrapyard Garage", _on_scrapyard_garage))
+
+	vbox.add_child(_make_menu_button("Harvester Gauntlet", _on_harvester_gauntlet))
+
 	vbox.add_child(_make_menu_button("Settings", func() -> void:
 		if _settings:
 			_settings.open_panel()
@@ -129,8 +133,8 @@ func _build_menu_ui() -> void:
 func _make_menu_button(label: String, callback: Callable) -> Button:
 	var btn := Button.new()
 	btn.text = label
-	btn.custom_minimum_size = Vector2(280, 48)
-	btn.add_theme_font_size_override("font_size", 20)
+	btn.custom_minimum_size = Vector2(310, 44)
+	btn.add_theme_font_size_override("font_size", 18)
 	btn.pressed.connect(callback)
 	return btn
 
@@ -232,6 +236,24 @@ func _skip_to_state_selector() -> void:
 func _on_continue() -> void:
 	if SaveManager != null:
 		SaveManager.pending_start_mode = "normal"
+		SaveManager.pending_starting_hub_id = ""
+		if SaveManager.has_method("load_profile"):
+			SaveManager.load_profile()
+	_deploy_to_world()
+
+
+func _on_scrapyard_garage() -> void:
+	if SaveManager != null:
+		SaveManager.pending_start_mode = "scrapyard_hub"
+		SaveManager.pending_starting_hub_id = ""
+		if SaveManager.has_method("load_profile"):
+			SaveManager.load_profile()
+	_deploy_to_world()
+
+
+func _on_harvester_gauntlet() -> void:
+	if SaveManager != null:
+		SaveManager.pending_start_mode = "harvester_gauntlet"
 		SaveManager.pending_starting_hub_id = ""
 		if SaveManager.has_method("load_profile"):
 			SaveManager.load_profile()
