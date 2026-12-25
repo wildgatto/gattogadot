@@ -2,65 +2,21 @@ class_name SidekickAI
 extends CharacterBody3D
 
 ## Selectable Combat Sidekick AI (in group "allies").
-## Follows the player across terrain (teleporting cleanly if >40m away),
-## engages nearby enemies, and never harms the player.
-## Supports 3 distinct archetypes with optional GLB auto-swap from models/sidekicks/:
-## - scrapjaw : Cyber-Hound melee brawler (lunges, draws aggro, applies CORR armor-shred)
-## - patch9   : Hovering Medic Bot (green healing beam below 70% player HP, drops shield cells)
-## - bastionx : Heavy Walker mini-mech (suppressing plasma bursts, temporary cover barrier)
+## Supports 3 core archetypes (Scrapjaw, Patch-9, Bastion-X) and all 45 US President
+## cyber-sidekicks loaded from presidents_sidekicks.json via SidekickCatalog.
+## Auto-swaps .glb models from res://packs/base_campaign/assets/models/sidekicks/presidents/
+## when present, with stylized procedural fallback meshes tinted by accent_color.
 
 signal sidekick_changed(sidekick_id: String)
 signal status_updated(snapshot: Dictionary)
 
-const GLBModelLoader = preload("res://core/world/glb_model_loader.gd")
+const GLBModelLoaderScript = preload("res://core/world/glb_model_loader.gd")
+const SidekickCatalogScript = preload("res://core/companions/sidekick_catalog.gd")
 
 const VALID_IDS: Array[String] = ["scrapjaw", "patch9", "bastionx"]
 const TELEPORT_DISTANCE: float = 40.0
-
-const SIDEKICK_SPECS: Dictionary = {
-	"scrapjaw": {
-		"name": "SCRAPJAW",
-		"role": "CYBER-HOUND",
-		"max_hp": 180.0,
-		"speed": 11.5,
-		"follow_dist": 4.2,
-		"hover_offset": 0.0,
-		"accent": Color(1.0, 0.58, 0.16),
-		"models": [
-			"res://models/sidekicks/sidekick_scrapjaw.glb",
-			"res://models/sidekicks/scrapjaw.glb",
-			"res://packs/base_campaign/assets/models/sidekicks/sidekick_scrapjaw.glb",
-		],
-	},
-	"patch9": {
-		"name": "PATCH-9",
-		"role": "MEDIC BOT",
-		"max_hp": 140.0,
-		"speed": 9.5,
-		"follow_dist": 3.4,
-		"hover_offset": 1.85,
-		"accent": Color(0.22, 1.0, 0.54),
-		"models": [
-			"res://models/sidekicks/sidekick_patch9.glb",
-			"res://models/sidekicks/patch9.glb",
-			"res://packs/base_campaign/assets/models/sidekicks/sidekick_patch9.glb",
-		],
-	},
-	"bastionx": {
-		"name": "BASTION-X",
-		"role": "HEAVY WALKER",
-		"max_hp": 290.0,
-		"speed": 7.0,
-		"follow_dist": 5.2,
-		"hover_offset": 0.0,
-		"accent": Color(0.24, 0.86, 1.0),
-		"models": [
-			"res://models/sidekicks/sidekick_bastionx.glb",
-			"res://models/sidekicks/bastionx.glb",
-			"res://packs/base_campaign/assets/models/sidekicks/sidekick_bastionx.glb",
-		],
-	},
-}
+const STANDARD_PRESIDENT_HEIGHT: float = 1.75
+const HEAVY_PRESIDENT_HEIGHT: float = 2.0
 
 @export var sidekick_id: String = "scrapjaw"
 
@@ -69,6 +25,7 @@ var current_hp: float = 180.0
 var status_text: String = "ONLINE"
 var is_downed: bool = false
 
+var _spec: Dictionary = {}
 var _player: Node3D = null
 var _visual_root: Node3D = null
 var _ground_ray: RayCast3D = null
@@ -84,6 +41,11 @@ var _hud_timer: float = 0.0
 var _bob_time: float = 0.0
 var _active_cover: StaticBody3D = null
 
+# Active perk state (zero-leak: cleared & reapplied cleanly on every swap/exit)
+var _active_perk_buffs: Dictionary = {}
+var _applied_shield_bonus: float = 0.0
+var _applied_bonus_to_hc: Node = null
+
 
 func _ready() -> void:
 	add_to_group("allies")
@@ -92,7 +54,7 @@ func _ready() -> void:
 	collision_mask = 1
 	_ensure_collision()
 	_ensure_ground_ray()
-	if sidekick_id not in VALID_IDS:
+	if not _is_id_allowed(sidekick_id):
 		sidekick_id = "scrapjaw"
 	apply_archetype(sidekick_id)
 
@@ -103,9 +65,9 @@ func _ensure_collision() -> void:
 		col.name = "CollisionShape3D"
 		var cap := CapsuleShape3D.new()
 		cap.radius = 0.42
-		cap.height = 1.25
+		cap.height = 1.45
 		col.shape = cap
-		col.position = Vector3(0.0, 0.65, 0.0)
+		col.position = Vector3(0.0, 0.725, 0.0)
 		add_child(col)
 
 
@@ -120,22 +82,46 @@ func _ensure_ground_ray() -> void:
 		add_child(_ground_ray)
 
 
+func _is_id_allowed(candidate_id: String) -> bool:
+	var clean := candidate_id.to_lower().strip_edges()
+	if not SidekickCatalogScript.has_sidekick(clean):
+		return false
+	if SidekickCatalogScript.is_core(clean):
+		return true
+	var sm := get_node_or_null("/root/SaveManager") if is_inside_tree() else null
+	if sm != null and sm.has_method("is_sidekick_unlocked"):
+		return bool(sm.call("is_sidekick_unlocked", clean))
+	return false
+
+
 func bind_player(player_node: Node3D) -> void:
+	if _player != player_node:
+		_clear_active_perk_buffs()
 	_player = player_node
 	if _player != null and is_inside_tree() and _player.is_inside_tree():
 		var side_offset := _player.global_transform.basis.x * 3.0 + Vector3(0.0, 0.2, 0.0)
 		global_position = _player.global_position + side_offset
 		if _player is CollisionObject3D:
 			add_collision_exception_with(_player as CollisionObject3D)
+	_apply_active_perk_buffs()
 
 
-func apply_archetype(new_id: String) -> void:
+func apply_archetype(new_id: String) -> bool:
 	var clean_id := new_id.to_lower().strip_edges()
-	if not SIDEKICK_SPECS.has(clean_id):
+	if not SidekickCatalogScript.has_sidekick(clean_id):
 		clean_id = "scrapjaw"
+	if not _is_id_allowed(clean_id):
+		push_warning("SidekickAI: '%s' is locked; keeping current sidekick '%s'." % [clean_id, sidekick_id])
+		if _spec.is_empty():
+			clean_id = "scrapjaw"
+		else:
+			return false
+
+	_clear_active_perk_buffs()
+
 	sidekick_id = clean_id
-	var spec: Dictionary = SIDEKICK_SPECS[sidekick_id]
-	max_hp = float(spec["max_hp"])
+	_spec = SidekickCatalogScript.get_sidekick(sidekick_id)
+	max_hp = float(_spec.get("max_hp", 180.0))
 	current_hp = max_hp
 	is_downed = false
 	_reboot_timer = 0.0
@@ -143,33 +129,80 @@ func apply_archetype(new_id: String) -> void:
 	_special_cd = 5.0 if sidekick_id == "patch9" else 7.0
 	_burst_left = 0
 	status_text = "ONLINE"
-	_rebuild_visuals(spec)
+	_rebuild_visuals(_spec)
 	_set_heal_beam_visible(false)
+	_apply_active_perk_buffs()
 	sidekick_changed.emit(sidekick_id)
 	_push_hud()
+	return true
+
+
+func _clear_active_perk_buffs() -> void:
+	if _applied_bonus_to_hc != null and is_instance_valid(_applied_bonus_to_hc) and _applied_shield_bonus != 0.0:
+		var cur_max := float(_applied_bonus_to_hc.get("max_shield"))
+		var cur_val := float(_applied_bonus_to_hc.get("current_shield"))
+		var restored_max := maxf(1.0, cur_max - _applied_shield_bonus)
+		_applied_bonus_to_hc.set("max_shield", restored_max)
+		_applied_bonus_to_hc.set("current_shield", minf(cur_val, restored_max))
+		if _applied_bonus_to_hc.has_signal("shield_changed"):
+			_applied_bonus_to_hc.emit_signal("shield_changed", float(_applied_bonus_to_hc.get("current_shield")), restored_max)
+	_applied_shield_bonus = 0.0
+	_applied_bonus_to_hc = null
+	_active_perk_buffs.clear()
+
+
+func _apply_active_perk_buffs() -> void:
+	_clear_active_perk_buffs()
+	var eff_v: Variant = _spec.get("perk_effect", {})
+	if eff_v is Dictionary:
+		var eff := eff_v as Dictionary
+		var stat := str(eff.get("stat", "")).strip_edges()
+		var val := float(eff.get("value", 0.0))
+		if not stat.is_empty():
+			_active_perk_buffs[stat] = val
+		# Apply max_shield_add cleanly with tracked inverse for zero-leak removal
+		if stat == "max_shield_add" and val != 0.0 and _player != null and is_instance_valid(_player):
+			var hc := _player.get_node_or_null("HealthComponent")
+			if hc != null and hc.get("max_shield") != null:
+				var new_max := float(hc.get("max_shield")) + val
+				hc.set("max_shield", new_max)
+				hc.set("current_shield", minf(new_max, float(hc.get("current_shield")) + val))
+				_applied_shield_bonus = val
+				_applied_bonus_to_hc = hc
+				if hc.has_signal("shield_changed"):
+					hc.emit_signal("shield_changed", float(hc.get("current_shield")), new_max)
+
+
+func get_active_perk_bonuses() -> Dictionary:
+	return _active_perk_buffs.duplicate()
+
+
+func get_perk_bonus(stat_key: String, default_val: float = 0.0) -> float:
+	if _active_perk_buffs.has(stat_key):
+		return float(_active_perk_buffs[stat_key])
+	return default_val
 
 
 func get_display_name() -> String:
-	var spec: Dictionary = SIDEKICK_SPECS.get(sidekick_id, SIDEKICK_SPECS["scrapjaw"])
-	return str(spec["name"])
+	return SidekickCatalogScript.get_display_label(_spec)
 
 
 func get_role_label() -> String:
-	var spec: Dictionary = SIDEKICK_SPECS.get(sidekick_id, SIDEKICK_SPECS["scrapjaw"])
-	return str(spec["role"])
+	return str(_spec.get("role_display", str(_spec.get("role", "VANGUARD")).to_upper()))
 
 
 func get_status_snapshot() -> Dictionary:
-	var spec: Dictionary = SIDEKICK_SPECS.get(sidekick_id, SIDEKICK_SPECS["scrapjaw"])
+	var accent: Color = _spec.get("accent", Color(0.24, 0.86, 1.0)) as Color
 	return {
 		"id": sidekick_id,
-		"name": str(spec["name"]),
-		"role": str(spec["role"]),
+		"name": get_display_name(),
+		"role": get_role_label(),
+		"perk_name": str(_spec.get("perk_name", "")),
 		"hp": current_hp,
 		"max_hp": max_hp,
 		"status": status_text,
 		"downed": is_downed,
-		"accent": spec["accent"] as Color,
+		"accent": accent,
 	}
 
 
@@ -185,17 +218,62 @@ func receive_damage(amount: float, _element: int = 0) -> void:
 	_push_hud()
 
 
-func _try_load_custom_glb(paths: Array) -> Node3D:
-	for p in paths:
-		var path := str(p)
-		var gpath := ProjectSettings.globalize_path(path)
-		if ResourceLoader.exists(path) or FileAccess.file_exists(gpath) or FileAccess.file_exists(path):
-			var model := GLBModelLoader.load_glb(path)
-			if model != null:
-				var h := 0.95 if sidekick_id == "scrapjaw" else (0.9 if sidekick_id == "patch9" else 1.7)
-				GLBModelLoader.auto_scale_and_ground(model, h)
-				return model
-	return null
+func _try_load_custom_glb(spec: Dictionary) -> Node3D:
+	var path := SidekickCatalogScript.resolve_glb_path(str(spec.get("id", sidekick_id)))
+	if path.is_empty():
+		return null
+	var model := GLBModelLoaderScript.load_glb(path)
+	if model == null:
+		return null
+	var target_h := float(spec.get("target_height", STANDARD_PRESIDENT_HEIGHT))
+	if bool(spec.get("is_president", false)):
+		target_h = clampf(target_h, 1.55, 2.25)
+	_normalize_scale_ground_and_orient(model, target_h)
+	return model
+
+
+func _normalize_scale_ground_and_orient(model: Node3D, target_height: float) -> void:
+	# Compute merged AABB in model local space
+	var bounds := AABB()
+	var found := false
+	var stack: Array[Node] = [model]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		if cur is MeshInstance3D:
+			var mi := cur as MeshInstance3D
+			if mi.mesh != null:
+				var aabb := mi.mesh.get_aabb()
+				var xf := Transform3D.IDENTITY
+				var p: Node = mi
+				while p != null and p != model:
+					if p is Node3D:
+						xf = (p as Node3D).transform * xf
+					p = p.get_parent()
+				for corner in [
+					aabb.position,
+					aabb.position + Vector3(aabb.size.x, 0.0, 0.0),
+					aabb.position + Vector3(0.0, aabb.size.y, 0.0),
+					aabb.position + Vector3(0.0, 0.0, aabb.size.z),
+					aabb.position + Vector3(aabb.size.x, aabb.size.y, 0.0),
+					aabb.position + Vector3(aabb.size.x, 0.0, aabb.size.z),
+					aabb.position + Vector3(0.0, aabb.size.y, aabb.size.z),
+					aabb.position + aabb.size,
+				]:
+					var wc: Vector3 = xf * corner
+					if not found:
+						bounds = AABB(wc, Vector3.ZERO)
+						found = true
+					else:
+						bounds = bounds.expand(wc)
+		for ch in cur.get_children():
+			stack.append(ch)
+	if found and bounds.size.y > 0.001:
+		var s := target_height / maxf(bounds.size.y, 0.01)
+		model.scale = Vector3.ONE * s
+		var center_xz := Vector2(bounds.position.x + bounds.size.x * 0.5, bounds.position.z + bounds.size.z * 0.5)
+		model.position = Vector3(-center_xz.x * s, -bounds.position.y * s, -center_xz.y * s)
+	# Orient forward toward -Z (standard GLB exports face +Z)
+	model.rotation.y = PI
 
 
 func _rebuild_visuals(spec: Dictionary) -> void:
@@ -205,39 +283,45 @@ func _rebuild_visuals(spec: Dictionary) -> void:
 	_visual_root.name = "VisualRoot"
 	add_child(_visual_root)
 
-	var custom := _try_load_custom_glb(spec.get("models", []) as Array)
+	var custom := _try_load_custom_glb(spec)
 	if custom != null:
 		custom.name = "SidekickGLB"
 		_visual_root.add_child(custom)
 		_build_nameplate(spec)
 		return
 
-	var accent: Color = spec["accent"] as Color
+	var accent: Color = spec.get("accent", Color(0.24, 0.86, 1.0)) as Color
 	var hull_mat := StandardMaterial3D.new()
 	hull_mat.albedo_color = Color(0.16, 0.19, 0.24) if sidekick_id != "patch9" else Color(0.86, 0.92, 0.96)
 	hull_mat.metallic = 0.68
 	hull_mat.roughness = 0.34
+
+	var trim_mat := StandardMaterial3D.new()
+	trim_mat.albedo_color = accent.darkened(0.32)
+	trim_mat.metallic = 0.72
+	trim_mat.roughness = 0.28
 
 	var glow_mat := StandardMaterial3D.new()
 	glow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	glow_mat.albedo_color = accent
 	glow_mat.emission_enabled = true
 	glow_mat.emission = accent
-	glow_mat.emission_energy_multiplier = 2.8
+	glow_mat.emission_energy_multiplier = 2.6
 
 	match sidekick_id:
 		"scrapjaw":
 			_build_scrapjaw_mesh(hull_mat, glow_mat)
 		"patch9":
 			_build_patch9_mesh(hull_mat, glow_mat)
-		_:
+		"bastionx":
 			_build_bastionx_mesh(hull_mat, glow_mat)
+		_:
+			_build_president_fallback_mesh(spec, hull_mat, trim_mat, glow_mat)
 
 	_build_nameplate(spec)
 
 
 func _build_scrapjaw_mesh(hull_mat: StandardMaterial3D, glow_mat: StandardMaterial3D) -> void:
-	# Sleek armored cyber-hound body
 	var torso := MeshInstance3D.new()
 	var tm := BoxMesh.new()
 	tm.size = Vector3(0.46, 0.38, 0.98)
@@ -315,7 +399,6 @@ func _build_patch9_mesh(hull_mat: StandardMaterial3D, glow_mat: StandardMaterial
 
 
 func _build_bastionx_mesh(hull_mat: StandardMaterial3D, glow_mat: StandardMaterial3D) -> void:
-	# Bulky mini-mech walker
 	var torso := MeshInstance3D.new()
 	var tm := BoxMesh.new()
 	tm.size = Vector3(0.95, 0.88, 0.82)
@@ -353,15 +436,170 @@ func _build_bastionx_mesh(hull_mat: StandardMaterial3D, glow_mat: StandardMateri
 		_visual_root.add_child(cannon)
 
 
+func _build_president_fallback_mesh(spec: Dictionary, hull_mat: StandardMaterial3D, trim_mat: StandardMaterial3D, glow_mat: StandardMaterial3D) -> void:
+	var target_h := float(spec.get("target_height", STANDARD_PRESIDENT_HEIGHT))
+	var s := target_h / STANDARD_PRESIDENT_HEIGHT
+	var body := Node3D.new()
+	body.name = "ProceduralPresidentRig"
+	body.scale = Vector3.ONE * s
+	_visual_root.add_child(body)
+
+	# Legs
+	for sx in [-0.18, 0.18]:
+		var leg := MeshInstance3D.new()
+		var lm := BoxMesh.new()
+		lm.size = Vector3(0.18, 0.74, 0.22)
+		lm.material = hull_mat
+		leg.mesh = lm
+		leg.position = Vector3(sx, 0.37, 0.0)
+		body.add_child(leg)
+
+	# Armored torso + glowing chest emblem
+	var is_heavy := str(spec.get("role", "")) == "Vanguard" or target_h >= 1.95
+	var torso_w := 0.68 if is_heavy else 0.56
+	var torso := MeshInstance3D.new()
+	var tm := BoxMesh.new()
+	tm.size = Vector3(torso_w, 0.66, 0.34)
+	tm.material = trim_mat
+	torso.mesh = tm
+	torso.position = Vector3(0.0, 1.07, 0.0)
+	body.add_child(torso)
+
+	var core := MeshInstance3D.new()
+	var cm := BoxMesh.new()
+	cm.size = Vector3(0.18, 0.18, 0.06)
+	cm.material = glow_mat
+	core.mesh = cm
+	core.position = Vector3(0.0, 1.12, -0.19)
+	body.add_child(core)
+
+	# Shoulder pauldrons
+	for sx in [-1.0, 1.0]:
+		var pauldron := MeshInstance3D.new()
+		var pm := BoxMesh.new()
+		pm.size = Vector3(0.22, 0.18, 0.30)
+		pm.material = glow_mat if str(spec.get("era", "")) == "Progressive & Deco" else hull_mat
+		pauldron.mesh = pm
+		pauldron.position = Vector3(sx * (torso_w * 0.5 + 0.10), 1.32, 0.0)
+		body.add_child(pauldron)
+
+		var arm := MeshInstance3D.new()
+		var am := BoxMesh.new()
+		am.size = Vector3(0.14, 0.56, 0.16)
+		am.material = hull_mat
+		arm.mesh = am
+		arm.position = Vector3(sx * (torso_w * 0.5 + 0.12), 0.98, -0.06)
+		body.add_child(arm)
+
+	# Head + cyber visor
+	var head := MeshInstance3D.new()
+	var hm := BoxMesh.new()
+	hm.size = Vector3(0.30, 0.30, 0.30)
+	hm.material = hull_mat
+	head.mesh = hm
+	head.position = Vector3(0.0, 1.56, 0.0)
+	body.add_child(head)
+
+	var visor := MeshInstance3D.new()
+	var vm := BoxMesh.new()
+	vm.size = Vector3(0.26, 0.08, 0.06)
+	vm.material = glow_mat
+	visor.mesh = vm
+	visor.position = Vector3(0.0, 1.58, -0.16)
+	body.add_child(visor)
+
+	# Iconic hat/crest silhouette cue
+	var era := str(spec.get("era", ""))
+	if str(spec.get("id", "")) == "pres_16_lincoln":
+		var brim := MeshInstance3D.new()
+		var bm := CylinderMesh.new()
+		bm.top_radius = 0.24
+		bm.bottom_radius = 0.24
+		bm.height = 0.03
+		bm.material = hull_mat
+		brim.mesh = bm
+		brim.position = Vector3(0.0, 1.72, 0.0)
+		body.add_child(brim)
+		var top := MeshInstance3D.new()
+		var topm := CylinderMesh.new()
+		topm.top_radius = 0.15
+		topm.bottom_radius = 0.14
+		topm.height = 0.26
+		topm.material = hull_mat
+		top.mesh = topm
+		top.position = Vector3(0.0, 1.85, 0.0)
+		body.add_child(top)
+	elif era == "Founding":
+		var crest := MeshInstance3D.new()
+		var crm := BoxMesh.new()
+		crm.size = Vector3(0.42, 0.10, 0.22)
+		crm.material = trim_mat
+		crest.mesh = crm
+		crest.position = Vector3(0.0, 1.74, 0.0)
+		body.add_child(crest)
+	elif era == "Atomic & Space":
+		var fin := MeshInstance3D.new()
+		var fm := BoxMesh.new()
+		fm.size = Vector3(0.06, 0.18, 0.28)
+		fm.material = glow_mat
+		fin.mesh = fm
+		fin.position = Vector3(0.0, 1.76, 0.04)
+		body.add_child(fin)
+	elif era == "Modern":
+		var halo := MeshInstance3D.new()
+		var hrm := TorusMesh.new()
+		hrm.inner_radius = 0.18
+		hrm.outer_radius = 0.22
+		hrm.material = glow_mat
+		halo.mesh = hrm
+		halo.position = Vector3(0.0, 1.78, 0.0)
+		body.add_child(halo)
+
+	# Weapon prop on right arm
+	var wtype := str(spec.get("weapon_type", "pulse_rifle"))
+	var wprop := MeshInstance3D.new()
+	match wtype:
+		"melee_cleave":
+			var blade := BoxMesh.new()
+			blade.size = Vector3(0.06, 0.72, 0.12)
+			blade.material = glow_mat
+			wprop.mesh = blade
+			wprop.position = Vector3(torso_w * 0.5 + 0.16, 1.05, -0.34)
+			wprop.rotation_degrees = Vector3(48.0, 0.0, 0.0)
+		"shield_bash":
+			var shd := BoxMesh.new()
+			shd.size = Vector3(0.46, 0.64, 0.08)
+			shd.material = glow_mat
+			wprop.mesh = shd
+			wprop.position = Vector3(-(torso_w * 0.5 + 0.16), 1.05, -0.26)
+		"mortar_lob":
+			var tube := CylinderMesh.new()
+			tube.top_radius = 0.10
+			tube.bottom_radius = 0.12
+			tube.height = 0.65
+			tube.material = glow_mat
+			wprop.mesh = tube
+			wprop.position = Vector3(torso_w * 0.5 + 0.14, 1.44, -0.18)
+			wprop.rotation_degrees = Vector3(55.0, 0.0, 0.0)
+		_:
+			var barrel := BoxMesh.new()
+			barrel.size = Vector3(0.10, 0.14, 0.58)
+			barrel.material = glow_mat
+			wprop.mesh = barrel
+			wprop.position = Vector3(torso_w * 0.5 + 0.14, 1.04, -0.36)
+	body.add_child(wprop)
+
+
 func _build_nameplate(spec: Dictionary) -> void:
 	var lbl := Label3D.new()
-	lbl.text = str(spec["name"])
-	lbl.position = Vector3(0.0, 2.05 if sidekick_id == "bastionx" else 1.25, 0.0)
+	lbl.text = SidekickCatalogScript.get_display_label(spec)
+	var th := float(spec.get("target_height", 1.25))
+	lbl.position = Vector3(0.0, th + 0.36, 0.0)
 	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	lbl.font_size = 22
 	lbl.pixel_size = 0.0065
 	lbl.outline_size = 5
-	lbl.modulate = spec["accent"] as Color
+	lbl.modulate = spec.get("accent", Color(0.24, 0.86, 1.0)) as Color
 	_visual_root.add_child(lbl)
 
 
@@ -372,6 +610,7 @@ func _physics_process(delta: float) -> void:
 		_player = get_tree().get_first_node_in_group("player") as Node3D
 		if _player == null:
 			return
+		_apply_active_perk_buffs()
 	if not _player.is_inside_tree():
 		return
 
@@ -395,14 +634,15 @@ func _physics_process(delta: float) -> void:
 			is_downed = false
 			current_hp = max_hp
 			status_text = "ONLINE"
-		_follow_player(delta)
+		_follow_player(delta, float(_spec.get("hover_offset", 0.0)))
 		if _hud_timer >= 0.2:
 			_hud_timer = 0.0
 			_push_hud()
 		return
 
-	# Slow passive nanite regen out of danger
+	# Slow passive nanite regen on sidekick + player passive perks
 	current_hp = minf(max_hp, current_hp + 2.5 * delta)
+	_tick_player_passive_perks(delta)
 
 	match sidekick_id:
 		"scrapjaw":
@@ -411,10 +651,36 @@ func _physics_process(delta: float) -> void:
 			_tick_patch9(delta)
 		"bastionx":
 			_tick_bastionx(delta)
+		_:
+			_tick_president_ai(delta)
 
 	if _hud_timer >= 0.2:
 		_hud_timer = 0.0
 		_push_hud()
+
+
+func _tick_player_passive_perks(delta: float) -> void:
+	if _player == null or not is_instance_valid(_player):
+		return
+	var hc := _player.get_node_or_null("HealthComponent")
+	if hc == null:
+		return
+	var hp_regen := get_perk_bonus("hp_regen_rate", 0.0)
+	if hp_regen > 0.0 and hc.has_method("heal"):
+		var cur_h := float(hc.get("current_health"))
+		var max_h := float(hc.get("max_health"))
+		if cur_h > 0.0 and cur_h < max_h:
+			hc.call("heal", hp_regen * delta)
+	var shd_mult := get_perk_bonus("shield_regen_mult", 0.0)
+	if shd_mult > 0.0 and hc.get("current_shield") != null and hc.get("max_shield") != null:
+		var base_rate := float(hc.get("shield_regen_rate")) if hc.get("shield_regen_rate") != null else 18.0
+		var cur_s := float(hc.get("current_shield"))
+		var max_s := float(hc.get("max_shield"))
+		if cur_s < max_s:
+			var new_s := minf(max_s, cur_s + base_rate * shd_mult * delta)
+			hc.set("current_shield", new_s)
+			if hc.has_signal("shield_changed"):
+				hc.emit_signal("shield_changed", new_s, max_s)
 
 
 func _find_nearest_enemy(max_range: float) -> Node3D:
@@ -426,7 +692,6 @@ func _find_nearest_enemy(max_range: float) -> Node3D:
 		var enemy := n as Node3D
 		if not enemy.is_inside_tree():
 			continue
-		# Never target player, allies, or subverted units
 		if enemy == _player or enemy.is_in_group("player") or enemy.is_in_group("allies") or enemy.is_in_group("subverted_allies"):
 			continue
 		if enemy.get("faction") != null and str(enemy.get("faction")) == "ALLY":
@@ -440,12 +705,30 @@ func _find_nearest_enemy(max_range: float) -> Node3D:
 	return best
 
 
+func _find_enemies_in_radius(origin: Vector3, radius: float, exclude_node: Node3D = null) -> Array[Node3D]:
+	var hits: Array[Node3D] = []
+	for n in get_tree().get_nodes_in_group("enemies"):
+		if not (n is Node3D) or not is_instance_valid(n):
+			continue
+		var enemy := n as Node3D
+		if enemy == exclude_node or enemy == _player or not enemy.is_inside_tree():
+			continue
+		if enemy.is_in_group("player") or enemy.is_in_group("allies") or enemy.is_in_group("subverted_allies"):
+			continue
+		if enemy.get("faction") != null and str(enemy.get("faction")) == "ALLY":
+			continue
+		if enemy.get("_dead") != null and bool(enemy.get("_dead")):
+			continue
+		if enemy.global_position.distance_to(origin) <= radius:
+			hits.append(enemy)
+	return hits
+
+
 func _follow_player(delta: float, hover_offset: float = 0.0) -> void:
 	if _player == null or not is_instance_valid(_player) or not _player.is_inside_tree():
 		return
-	var spec: Dictionary = SIDEKICK_SPECS[sidekick_id]
-	var move_speed := float(spec["speed"])
-	var desired_dist := float(spec["follow_dist"])
+	var move_speed := float(_spec.get("speed", 9.4))
+	var desired_dist := float(_spec.get("follow_dist", 4.3))
 	var offset_dir := (_player.global_transform.basis.x * 0.8 + _player.global_transform.basis.z * 0.6).normalized()
 	var target_pos := _player.global_position + offset_dir * desired_dist
 	var diff := target_pos - global_position
@@ -510,7 +793,6 @@ func _tick_scrapjaw(delta: float) -> void:
 			_attack_cd = 1.1
 			status_text = "SHREDDING [CORR]"
 			_damage_enemy(_target_enemy, 22.0, DamageTypes.Element.CORROSIVE)
-			# Draw enemy aggro onto Scrapjaw
 			if _target_enemy.get("_target") != null:
 				_target_enemy.set("_target", self)
 
@@ -521,12 +803,10 @@ func _tick_patch9(delta: float) -> void:
 		_visual_root.rotate_y(delta * 1.4)
 
 	var hc := _player.get_node_or_null("HealthComponent")
-	var player_hp_ratio := 1.0
 	if hc != null and hc.get("current_health") != null and hc.get("max_health") != null:
 		var cur_hp := float(hc.get("current_health"))
 		var max_p_hp := maxf(float(hc.get("max_health")), 1.0)
-		player_hp_ratio = cur_hp / max_p_hp
-		if player_hp_ratio < 0.70 and cur_hp > 0.0:
+		if (cur_hp / max_p_hp) < 0.70 and cur_hp > 0.0:
 			status_text = "HEALING"
 			if hc.has_method("heal"):
 				hc.call("heal", 9.0 * delta)
@@ -539,7 +819,6 @@ func _tick_patch9(delta: float) -> void:
 		status_text = "ESCORTING"
 		_set_heal_beam_visible(false)
 
-	# Periodically drop a shield recharge cell near player
 	if _special_cd <= 0.0:
 		_special_cd = 14.0
 		_drop_shield_cell()
@@ -554,7 +833,7 @@ func _tick_bastionx(delta: float) -> void:
 		if _burst_timer <= 0.0 and _target_enemy != null and is_instance_valid(_target_enemy):
 			_burst_left -= 1
 			_burst_timer = 0.16
-			_fire_plasma_bolt(_target_enemy, 16.0)
+			_fire_plasma_bolt(_target_enemy, 16.0, Color(0.24, 0.92, 1.0), DamageTypes.Element.SHOCK)
 	if _target_enemy == null:
 		status_text = "FOLLOWING"
 		_follow_player(delta)
@@ -576,11 +855,130 @@ func _tick_bastionx(delta: float) -> void:
 		_burst_timer = 0.0
 		status_text = "SUPPRESSING"
 
-	# Occasionally deploy temporary ground cover barrier
 	if _special_cd <= 0.0 and (_active_cover == null or not is_instance_valid(_active_cover)):
 		_special_cd = 18.0
 		_deploy_cover_barrier()
 		status_text = "COVER DEPLOYED"
+
+
+func _tick_president_ai(delta: float) -> void:
+	_set_heal_beam_visible(false)
+	var role := str(_spec.get("role", "Vanguard"))
+	var wtype := str(_spec.get("weapon_type", "pulse_rifle"))
+	var accent: Color = _spec.get("accent", Color(0.24, 0.86, 1.0)) as Color
+	var dmg_mult := 1.0 + get_perk_bonus("sidekick_damage_mult", 0.0)
+
+	# Support role periodically drops shield cells
+	if role == "Support" and _special_cd <= 0.0:
+		_special_cd = 16.0
+		_drop_shield_cell()
+		status_text = "SUPPORT DROP"
+
+	# Vanguard role periodically deploys cover barrier in combat
+	var engage_range := 30.0 if role == "Artillery" else (26.0 if role in ["Tactician", "Stealth"] else 24.0)
+	_target_enemy = _find_nearest_enemy(engage_range)
+	if role == "Vanguard" and _target_enemy != null and _special_cd <= 0.0 and (_active_cover == null or not is_instance_valid(_active_cover)):
+		_special_cd = 20.0
+		_deploy_cover_barrier()
+
+	if _target_enemy == null:
+		status_text = "ESCORTING"
+		_follow_player(delta)
+		return
+
+	var to_enemy := _target_enemy.global_position - global_position
+	var horiz := Vector3(to_enemy.x, 0.0, to_enemy.z)
+	var dist := horiz.length()
+	var dir := horiz.normalized() if dist > 0.01 else Vector3.FORWARD
+
+	# Positioning based on weapon_type & role
+	var is_melee := wtype in ["melee_cleave", "shield_bash"]
+	if is_melee and dist > 2.6:
+		var chase_spd := float(_spec.get("speed", 9.4)) * (1.42 if dist < 13.0 else 1.1)
+		velocity.x = move_toward(velocity.x, dir.x * chase_spd, 34.0 * delta)
+		velocity.z = move_toward(velocity.z, dir.z * chase_spd, 34.0 * delta)
+		_face_direction(dir, delta)
+		_apply_vertical_grounding(delta, 0.0)
+		move_and_slide()
+		status_text = "CHARGING"
+		return
+	elif not is_melee and dist > 18.0:
+		_follow_player(delta)
+	else:
+		velocity.x = move_toward(velocity.x, 0.0, 22.0 * delta)
+		velocity.z = move_toward(velocity.z, 0.0, 22.0 * delta)
+		_face_direction(dir, delta)
+		_apply_vertical_grounding(delta, 0.0)
+		move_and_slide()
+
+	if _attack_cd > 0.0:
+		return
+
+	match wtype:
+		"melee_cleave":
+			_attack_cd = 1.25
+			status_text = "CLEAVING"
+			var cleave_targets := _find_enemies_in_radius(global_position + dir * 1.4, 3.6)
+			if cleave_targets.is_empty():
+				cleave_targets.append(_target_enemy)
+			for et in cleave_targets:
+				_damage_enemy(et, 24.0 * dmg_mult, DamageTypes.Element.CORROSIVE)
+				_apply_knockback(et, 7.0)
+				if et.get("_target") != null:
+					et.set("_target", self)
+		"shield_bash":
+			_attack_cd = 1.65
+			status_text = "SHIELD BASH"
+			_damage_enemy(_target_enemy, 20.0 * dmg_mult, DamageTypes.Element.KINETIC)
+			_apply_knockback(_target_enemy, 12.0)
+			if _target_enemy.get("_stun_timer") != null:
+				_target_enemy.set("_stun_timer", maxf(float(_target_enemy.get("_stun_timer")), 1.1))
+			if _target_enemy.get("_target") != null:
+				_target_enemy.set("_target", self)
+		"arc_beam":
+			_attack_cd = 1.55
+			status_text = "ARC BEAM"
+			_fire_plasma_bolt(_target_enemy, 19.0 * dmg_mult, accent, DamageTypes.Element.SHOCK)
+			var chain_targets := _find_enemies_in_radius(_target_enemy.global_position, 8.5, _target_enemy)
+			var max_chains := 2 if get_perk_bonus("chain_lightning_chance", 0.0) > 0.0 else 1
+			for i in range(mini(max_chains, chain_targets.size())):
+				_fire_arc_between(_target_enemy.global_position, chain_targets[i], 11.0 * dmg_mult, accent)
+		"sonic_cone":
+			_attack_cd = 2.0
+			status_text = "SONIC PULSE"
+			var cone_hits := _find_enemies_in_radius(global_position + dir * 4.5, 6.2)
+			if cone_hits.is_empty():
+				cone_hits.append(_target_enemy)
+			for et in cone_hits:
+				_damage_enemy(et, 16.0 * dmg_mult, DamageTypes.Element.KINETIC)
+				_apply_knockback(et, 9.0)
+				if et.get("_stun_timer") != null:
+					et.set("_stun_timer", maxf(float(et.get("_stun_timer")), 1.35))
+			_spawn_sonic_ring(accent)
+		"mortar_lob":
+			_attack_cd = 2.4
+			status_text = "MORTAR VOLLEY"
+			_spawn_mortar_blast(_target_enemy.global_position, 28.0 * dmg_mult, accent)
+		"rail_pistol":
+			_attack_cd = 1.35
+			status_text = "RAIL SHOT"
+			_fire_plasma_bolt(_target_enemy, 27.0 * dmg_mult, accent, DamageTypes.Element.RADIATION)
+		_: # pulse_rifle
+			_attack_cd = 1.15
+			status_text = "ENGAGING"
+			_fire_plasma_bolt(_target_enemy, 16.0 * dmg_mult, accent, DamageTypes.Element.KINETIC)
+
+
+func _apply_knockback(enemy: Node3D, base_force: float) -> void:
+	if enemy == null or not is_instance_valid(enemy) or not (enemy is CharacterBody3D):
+		return
+	var mult := 1.0 + get_perk_bonus("knockback_mult", 0.0)
+	var push := (enemy.global_position - global_position)
+	push.y = 0.0
+	if push.length_squared() < 0.001:
+		return
+	var cb := enemy as CharacterBody3D
+	cb.velocity += push.normalized() * base_force * mult
 
 
 func _damage_enemy(enemy: Node3D, amount: float, element: DamageTypes.Element) -> void:
@@ -594,27 +992,41 @@ func _damage_enemy(enemy: Node3D, amount: float, element: DamageTypes.Element) -
 			hc.call("apply_damage", amount, element, self)
 
 
-func _fire_plasma_bolt(target_node: Node3D, dmg: float) -> void:
+func _fire_plasma_bolt(target_node: Node3D, dmg: float, bolt_color: Color, element: DamageTypes.Element) -> void:
 	if not is_inside_tree() or not target_node.is_inside_tree() or get_tree().current_scene == null:
 		return
 	if target_node == _player or target_node.is_in_group("player"):
 		return
 	var origin := global_position + Vector3(0.0, 1.38, 0.0)
 	var dest := target_node.global_position + Vector3(0.0, 0.9, 0.0)
+	_spawn_beam_vfx(origin, dest, bolt_color, 0.045, 0.14)
+	_damage_enemy(target_node, dmg, element)
+
+
+func _fire_arc_between(from_pos: Vector3, target_node: Node3D, dmg: float, arc_color: Color) -> void:
+	if target_node == null or not is_instance_valid(target_node):
+		return
+	_spawn_beam_vfx(from_pos + Vector3(0.0, 0.9, 0.0), target_node.global_position + Vector3(0.0, 0.9, 0.0), arc_color, 0.03, 0.16)
+	_damage_enemy(target_node, dmg, DamageTypes.Element.SHOCK)
+
+
+func _spawn_beam_vfx(origin: Vector3, dest: Vector3, col: Color, radius: float, duration: float) -> void:
+	if get_tree() == null or get_tree().current_scene == null:
+		return
 	var host := get_tree().current_scene
 	var diff := dest - origin
 	var beam := MeshInstance3D.new()
 	var cyl := CylinderMesh.new()
-	cyl.top_radius = 0.045
-	cyl.bottom_radius = 0.045
-	cyl.height = clampf(diff.length(), 0.4, 36.0)
+	cyl.top_radius = radius
+	cyl.bottom_radius = radius
+	cyl.height = clampf(diff.length(), 0.3, 40.0)
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(0.24, 0.92, 1.0, 0.9)
+	mat.albedo_color = Color(col.r, col.g, col.b, 0.92)
 	mat.emission_enabled = true
-	mat.emission = Color(0.24, 0.92, 1.0)
-	mat.emission_energy_multiplier = 3.8
+	mat.emission = col
+	mat.emission_energy_multiplier = 3.5
 	cyl.material = mat
 	beam.mesh = cyl
 	host.add_child(beam)
@@ -623,9 +1035,62 @@ func _fire_plasma_bolt(target_node: Node3D, dmg: float) -> void:
 		beam.look_at(dest, Vector3.UP)
 		beam.rotate_object_local(Vector3.RIGHT, PI * 0.5)
 	var tw := beam.create_tween()
-	tw.tween_property(mat, "albedo_color:a", 0.0, 0.12)
+	tw.tween_property(mat, "albedo_color:a", 0.0, duration)
 	tw.tween_callback(beam.queue_free)
-	_damage_enemy(target_node, dmg, DamageTypes.Element.SHOCK)
+
+
+func _spawn_sonic_ring(col: Color) -> void:
+	if get_tree() == null or get_tree().current_scene == null:
+		return
+	var host := get_tree().current_scene
+	var ring := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.6
+	tm.outer_radius = 0.85
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(col.r, col.g, col.b, 0.85)
+	mat.emission_enabled = true
+	mat.emission = col
+	mat.emission_energy_multiplier = 3.0
+	tm.material = mat
+	ring.mesh = tm
+	host.add_child(ring)
+	ring.global_position = global_position + Vector3(0.0, 1.0, 0.0)
+	var tw := ring.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(ring, "scale", Vector3(6.5, 1.0, 6.5), 0.28)
+	tw.tween_property(mat, "albedo_color:a", 0.0, 0.28)
+	tw.chain().tween_callback(ring.queue_free)
+
+
+func _spawn_mortar_blast(target_pos: Vector3, dmg: float, col: Color) -> void:
+	if get_tree() == null or get_tree().current_scene == null:
+		return
+	var host := get_tree().current_scene
+	var blast := MeshInstance3D.new()
+	var sp := SphereMesh.new()
+	sp.radius = 0.5
+	sp.height = 1.0
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(col.r, col.g, col.b, 0.85)
+	mat.emission_enabled = true
+	mat.emission = col
+	mat.emission_energy_multiplier = 4.0
+	sp.material = mat
+	blast.mesh = sp
+	host.add_child(blast)
+	blast.global_position = target_pos + Vector3(0.0, 0.5, 0.0)
+	var tw := blast.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(blast, "scale", Vector3(8.5, 8.5, 8.5), 0.30)
+	tw.tween_property(mat, "albedo_color:a", 0.0, 0.30)
+	tw.chain().tween_callback(blast.queue_free)
+	for et in _find_enemies_in_radius(target_pos, 5.5):
+		_damage_enemy(et, dmg, DamageTypes.Element.INCENDIARY)
 
 
 func _ensure_heal_beam() -> void:
@@ -775,5 +1240,6 @@ func _push_hud() -> void:
 
 
 func _exit_tree() -> void:
+	_clear_active_perk_buffs()
 	if _heal_beam != null and is_instance_valid(_heal_beam) and _heal_beam.get_parent() != self:
 		_heal_beam.queue_free()

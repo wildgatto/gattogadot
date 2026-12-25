@@ -251,7 +251,7 @@ func _try_fire() -> void:
 		SignalBus.ai_log_message.emit("[OVERRIDE] Magazine dry. Press R to reload.")
 		_fire_cd_timer = 0.2
 		return
-	_fire_cd_timer = 1.0 / maxf(weapon.fire_rate, 0.5)
+	_fire_cd_timer = 1.0 / maxf(weapon.fire_rate * (1.0 + _get_sidekick_perk_bonus("fire_rate_mult", 0.0)), 0.5)
 	_ammo_in_mag[_active_slot] -= 1
 	if _weapon_vm:
 		_weapon_vm.fire()
@@ -287,7 +287,7 @@ func _fire_hitscan(weapon: ProceduralWeaponData) -> void:
 	if hit.is_empty():
 		return
 	var hit_pos: Vector3 = hit.get("position")
-	var is_crit := _shot_rng.randf() < weapon.crit_chance
+	var is_crit := _shot_rng.randf() < clampf(weapon.crit_chance + _get_sidekick_perk_bonus("crit_chance_add", 0.0), 0.0, 0.95)
 	_apply_hitscan_damage(hit.get("collider") as Node, weapon, is_crit, hit_pos)
 
 
@@ -301,16 +301,44 @@ func _get_skill_bonus(stat_key: String, default_val: float) -> float:
 	return default_val
 
 
+func _get_sidekick_perk_bonus(stat_key: String, default_val: float = 0.0) -> float:
+	if get_tree() == null:
+		return default_val
+	var sk := get_tree().get_first_node_in_group("sidekick")
+	if sk != null and sk.has_method("get_perk_bonus"):
+		return float(sk.call("get_perk_bonus", stat_key, default_val))
+	return default_val
+
+
 func _apply_hitscan_damage(target: Node, weapon: ProceduralWeaponData, is_crit: bool, hit_pos: Vector3) -> void:
-	var dmg_mult := _get_skill_bonus("damage_mult", 1.0)
+	var dmg_mult := _get_skill_bonus("damage_mult", 1.0) * (1.0 + _get_sidekick_perk_bonus("damage_mult", 0.0))
 	if _shield_system != null and _shield_system.has_method("process_outgoing_shot_multiplier"):
 		dmg_mult *= float(_shield_system.call("process_outgoing_shot_multiplier"))
-	var crit_mult := CRIT_MULTIPLIER + _get_skill_bonus("crit_mult_add", 0.0)
+	var crit_mult := CRIT_MULTIPLIER + _get_skill_bonus("crit_mult_add", 0.0) + _get_sidekick_perk_bonus("crit_mult_add", 0.0)
 	var amount := weapon.damage * dmg_mult * (crit_mult if is_crit else 1.0)
 	var node := target
 	while node != null:
 		if node.has_method("receive_hit"):
+			var hc_target: Variant = node.get("health")
+			if hc_target is Node:
+				if float((hc_target as Node).get("current_armor")) > 0.0:
+					amount *= (1.0 + _get_sidekick_perk_bonus("armor_shred", 0.0))
+				if float((hc_target as Node).get("current_shield")) > 0.0:
+					amount *= (1.0 + _get_sidekick_perk_bonus("shield_shred", 0.0))
 			node.call("receive_hit", amount, weapon.element, is_crit, hit_pos)
+			# Sidekick combat proc perks (non-stacking, computed live from active sidekick)
+			var kb_mult := _get_sidekick_perk_bonus("knockback_mult", 0.0)
+			if kb_mult > 0.0 and node is CharacterBody3D and node != self:
+				var push := ((node as Node3D).global_position - global_position)
+				push.y = 0.0
+				if push.length_squared() > 0.001:
+					(node as CharacterBody3D).velocity += push.normalized() * 6.5 * kb_mult
+			var stagger_chance := _get_sidekick_perk_bonus("sonic_stagger_chance", 0.0)
+			if stagger_chance > 0.0 and node.get("_stun_timer") != null and _shot_rng.randf() < stagger_chance:
+				node.set("_stun_timer", maxf(float(node.get("_stun_timer")), 1.2))
+			var chain_chance := _get_sidekick_perk_bonus("chain_lightning_chance", 0.0)
+			if chain_chance > 0.0 and node is Node3D and _shot_rng.randf() < chain_chance:
+				_trigger_sidekick_chain_shock(node as Node3D, amount * 0.45)
 			var hud_node := get_tree().get_first_node_in_group("combat_hud")
 			if hud_node != null:
 				if hud_node.has_method("show_hitmarker"):
@@ -324,13 +352,31 @@ func _apply_hitscan_damage(target: Node, weapon: ProceduralWeaponData, is_crit: 
 		node = node.get_parent()
 
 
+func _trigger_sidekick_chain_shock(origin_enemy: Node3D, arc_damage: float) -> void:
+	if origin_enemy == null or not is_instance_valid(origin_enemy) or get_tree() == null:
+		return
+	var origin_pos := origin_enemy.global_position
+	var chained := 0
+	for n in get_tree().get_nodes_in_group("enemies"):
+		if chained >= 2 or not (n is Node3D) or not is_instance_valid(n):
+			continue
+		var other := n as Node3D
+		if other == origin_enemy or other == self or other.is_in_group("allies"):
+			continue
+		if other.get("_dead") != null and bool(other.get("_dead")):
+			continue
+		if other.global_position.distance_to(origin_pos) <= 9.0 and other.has_method("receive_hit"):
+			other.call("receive_hit", arc_damage, DamageTypes.Element.SHOCK, false, other.global_position + Vector3(0.0, 0.8, 0.0))
+			chained += 1
+
+
 func _start_reload() -> void:
 	var weapon := _current_weapon()
 	if weapon == null or _is_reloading():
 		return
 	if _ammo_in_mag[_active_slot] >= weapon.magazine_size:
 		return
-	_reload_timer = maxf(weapon.reload_time * _get_skill_bonus("reload_mult", 1.0), 0.1)
+	_reload_timer = maxf(weapon.reload_time * _get_skill_bonus("reload_mult", 1.0) * maxf(0.4, 1.0 + _get_sidekick_perk_bonus("reload_mult", 0.0)), 0.1)
 	if _weapon_vm:
 		_weapon_vm.set_reloading(true)
 	SignalBus.ai_log_message.emit("[OVERRIDE] Reloading %s ..." % weapon.display_name)
@@ -560,8 +606,9 @@ func _physics_process(delta: float) -> void:
 	else:
 		velocity += get_gravity() * delta
 		# Glide-pack: hold Jump while falling to slow descent
-		if Input.is_action_pressed("ui_accept") and velocity.y < -glide_max_fall_speed:
-			velocity.y = move_toward(velocity.y, -glide_max_fall_speed, 22.0 * delta)
+		var eff_glide_fall := glide_max_fall_speed * maxf(0.45, 1.0 - _get_sidekick_perk_bonus("jump_boost", 0.0))
+		if Input.is_action_pressed("ui_accept") and velocity.y < -eff_glide_fall:
+			velocity.y = move_toward(velocity.y, -eff_glide_fall, 22.0 * delta)
 
 	var launched_slide := false
 	if (
@@ -585,7 +632,7 @@ func _physics_process(delta: float) -> void:
 			_slide_carry_vel = _slide_dir * carry_speed
 			_end_slide(true)
 			jumped_out_of_slide = true
-		velocity.y = jump_velocity
+		velocity.y = jump_velocity * (1.0 + _get_sidekick_perk_bonus("jump_boost", 0.0))
 		_jumps_left -= 1
 
 	# Ledge-Mantle: airborne or pressing Jump facing a climbable obstacle/roof/rock up to ~2.0m above feet
@@ -603,7 +650,7 @@ func _physics_process(delta: float) -> void:
 	if not launched_slide and Input.is_action_just_pressed("dash") and _dash_cd_timer <= 0.0:
 		_dash_dir = direction if direction != Vector3.ZERO else -transform.basis.z
 		_dash_timer = dash_duration
-		_dash_cd_timer = dash_cooldown
+		_dash_cd_timer = dash_cooldown * maxf(0.4, 1.0 - _get_sidekick_perk_bonus("dash_cdr", 0.0))
 		_slide_carry_vel = Vector3.ZERO
 		SignalBus.ai_log_message.emit("[OVERRIDE] Vector dash engaged. Warranty voided.")
 
@@ -623,7 +670,7 @@ func _physics_process(delta: float) -> void:
 		velocity.x = target_vx
 		velocity.z = target_vz
 	else:
-		var move_mult := _get_skill_bonus("move_speed_mult", 1.0)
+		var move_mult := _get_skill_bonus("move_speed_mult", 1.0) * (1.0 + _get_sidekick_perk_bonus("move_speed_mult", 0.0))
 		var current_speed := (sprint_speed if Input.is_action_pressed("sprint") else walk_speed) * move_mult
 		if direction:
 			velocity.x = direction.x * current_speed
@@ -1008,9 +1055,9 @@ func reset_spawn_invulnerability(duration: float = 3.0) -> void:
 func receive_damage(amount: float, element: WeaponData.Element = WeaponData.Element.KINETIC) -> void:
 	if _spawn_invuln_timer > 0.0:
 		return
-	var final_amount := amount
+	var final_amount := amount * maxf(0.3, 1.0 - clampf(_get_sidekick_perk_bonus("damage_reduction", 0.0), 0.0, 0.5))
 	if _shield_system != null and _shield_system.has_method("process_incoming_damage"):
-		final_amount = float(_shield_system.call("process_incoming_damage", amount, int(element)))
+		final_amount = float(_shield_system.call("process_incoming_damage", final_amount, int(element)))
 	if final_amount <= 0.0:
 		return
 	if health_component:

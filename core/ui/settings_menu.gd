@@ -16,6 +16,7 @@ var music_vol: float = 0.70
 var sfx_vol: float = 0.85
 var voice_vol: float = 0.90
 var mouse_sensitivity: float = 0.0025
+var unlock_all_sidekicks_sandbox: bool = false
 
 var _root: Control = null
 var _preset_btn: OptionButton = null
@@ -27,6 +28,7 @@ var _sfx_slider: HSlider = null
 var _voice_slider: HSlider = null
 var _sens_slider: HSlider = null
 var _sens_val_lbl: Label = null
+var _sandbox_sidekicks_cb: CheckBox = null
 
 
 func _ready() -> void:
@@ -182,6 +184,19 @@ func _build_ui() -> void:
 	sens_row.add_child(sens_box)
 	body.add_child(sens_row)
 
+	# Sandbox unlock toggle
+	var sandbox_row := _make_row("Unlock All Sidekicks (Sandbox)")
+	_sandbox_sidekicks_cb = CheckBox.new()
+	_sandbox_sidekicks_cb.button_pressed = unlock_all_sidekicks_sandbox
+	_sandbox_sidekicks_cb.text = "Enabled" if unlock_all_sidekicks_sandbox else "Off"
+	_sandbox_sidekicks_cb.toggled.connect(func(pressed: bool) -> void:
+		unlock_all_sidekicks_sandbox = pressed
+		_sandbox_sidekicks_cb.text = "Enabled" if pressed else "Off"
+		apply_sandbox_settings()
+	)
+	sandbox_row.add_child(_sandbox_sidekicks_cb)
+	body.add_child(sandbox_row)
+
 	# Keybind reference
 	var sep := HSeparator.new()
 	body.add_child(sep)
@@ -258,6 +273,9 @@ func _sync_widgets() -> void:
 		_sens_slider.value = mouse_sensitivity
 	if _sens_val_lbl:
 		_sens_val_lbl.text = "%.4f" % mouse_sensitivity
+	if _sandbox_sidekicks_cb:
+		_sandbox_sidekicks_cb.button_pressed = unlock_all_sidekicks_sandbox
+		_sandbox_sidekicks_cb.text = "Enabled" if unlock_all_sidekicks_sandbox else "Off"
 
 
 func apply_all() -> void:
@@ -265,6 +283,13 @@ func apply_all() -> void:
 	apply_display_mode()
 	apply_audio_settings()
 	apply_mouse_sensitivity()
+	apply_sandbox_settings()
+
+
+func apply_sandbox_settings() -> void:
+	var sm := get_node_or_null("/root/SaveManager")
+	if sm != null and sm.has_method("set_sandbox_unlock_all_enabled"):
+		sm.call("set_sandbox_unlock_all_enabled", unlock_all_sidekicks_sandbox)
 
 
 func apply_graphics_preset() -> void:
@@ -336,6 +361,7 @@ func save_settings() -> void:
 	cfg.set_value("audio", "sfx", sfx_vol)
 	cfg.set_value("audio", "voice", voice_vol)
 	cfg.set_value("controls", "mouse_sensitivity", mouse_sensitivity)
+	cfg.set_value("sandbox", "unlock_all_sidekicks", unlock_all_sidekicks_sandbox)
 	cfg.save(SETTINGS_PATH)
 
 
@@ -351,3 +377,5 @@ func load_settings() -> void:
 	sfx_vol = float(cfg.get_value("audio", "sfx", 0.85))
 	voice_vol = float(cfg.get_value("audio", "voice", 0.90))
 	mouse_sensitivity = float(cfg.get_value("controls", "mouse_sensitivity", 0.0025))
+	unlock_all_sidekicks_sandbox = bool(cfg.get_value("sandbox", "unlock_all_sidekicks", false))
+	apply_sandbox_settings()

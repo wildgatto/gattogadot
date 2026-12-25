@@ -9,6 +9,9 @@ const SAVE_PATH: String = "user://saves/profile.json"
 const SAVE_VERSION: int = 1
 
 const WeaponDataScript = preload("res://core/combat/weapon_data.gd")
+const SidekickCatalogScript = preload("res://core/companions/sidekick_catalog.gd")
+
+signal sidekick_unlocked(sidekick_data: Dictionary)
 
 var _player: Node = null
 var _skill_tree: Node = null
@@ -44,11 +47,15 @@ var max_chaos_tier_unlocked: int = 0
 var pending_start_mode: String = "normal" # "normal" | "tutorial" | "state_select"
 var pending_starting_hub_id: String = ""
 var selected_sidekick: String = "scrapjaw"
+var unlocked_sidekicks: Array[String] = ["scrapjaw", "patch9", "bastionx"]
+var defended_landmark_ids: Array[String] = []
+var unlock_all_sidekicks_sandbox: bool = false
 var equipped_shield_core: String = ""
 var owned_shield_cores: Array[String] = []
 
 
 func _ready() -> void:
+	_load_sandbox_flag_from_settings()
 	if SignalBus != null:
 		if SignalBus.has_signal("sector_travel_requested") and not SignalBus.sector_travel_requested.is_connected(_on_sector_travel_requested):
 			SignalBus.sector_travel_requested.connect(_on_sector_travel_requested)
@@ -91,7 +98,11 @@ func build_save_dict() -> Dictionary:
 		"scrap_parts": scrap_parts,
 		"crafted_mods": crafted_weapon_mods.duplicate(true),
 		"hover_bike_upgrades": hover_bike_upgrades.duplicate(true),
-		"sidekick": {"selected": selected_sidekick},
+		"sidekick": {
+			"selected": selected_sidekick,
+			"unlocked": unlocked_sidekicks.duplicate(),
+			"defended_landmark_ids": defended_landmark_ids.duplicate(),
+		},
 		"shield_cores": {"equipped": equipped_shield_core, "owned": owned_shield_cores.duplicate()},
 		"endgame": {
 			"federal_core_unlocked": federal_core_unlocked,
@@ -204,6 +215,13 @@ func apply_save_dict(data: Dictionary) -> void:
 				var ssid := str(csh)
 				if not ssid.is_empty() and not completed_side_mission_hubs.has(ssid):
 					completed_side_mission_hubs.append(ssid)
+		var csmid_v: Variant = md.get("completed_side_mission_ids", [])
+		if csmid_v is Array:
+			completed_side_mission_ids.clear()
+			for csmid in (csmid_v as Array):
+				var smid := str(csmid)
+				if not smid.is_empty() and not completed_side_mission_ids.has(smid):
+					completed_side_mission_ids.append(smid)
 		var ap_v: Variant = md.get("unlocked_act_perks", [])
 		if ap_v is Array:
 			unlocked_act_perks.clear()
@@ -213,7 +231,13 @@ func apply_save_dict(data: Dictionary) -> void:
 					unlocked_act_perks.append(pid)
 		mission_credits = maxi(0, int(md.get("credits", mission_credits)))
 		if _mission_manager != null and _mission_manager.has_method("from_save_dict"):
-			_mission_manager.call("from_save_dict", {"completed_hubs": completed_mission_hubs, "completed_side_hubs": completed_side_mission_hubs, "unlocked_act_perks": unlocked_act_perks, "credits": mission_credits})
+			_mission_manager.call("from_save_dict", {
+				"completed_hubs": completed_mission_hubs,
+				"completed_side_hubs": completed_side_mission_hubs,
+				"completed_side_mission_ids": completed_side_mission_ids,
+				"unlocked_act_perks": unlocked_act_perks,
+				"credits": mission_credits,
+			})
 	var leg_v: Variant = data.get("legendaries", {})
 	if leg_v is Dictionary:
 		var ld: Dictionary = leg_v
@@ -238,10 +262,27 @@ func apply_save_dict(data: Dictionary) -> void:
 		for uk in ["turbo_boost", "jump_thrusters", "ramming_shield", "plasma_turret"]:
 			hover_bike_upgrades[uk] = clampi(int((hb_v as Dictionary).get(uk, 0)), 0, 5)
 	var sk_v: Variant = data.get("sidekick", {})
+	unlocked_sidekicks = ["scrapjaw", "patch9", "bastionx"]
+	defended_landmark_ids.clear()
 	if sk_v is Dictionary:
-		var sid := str((sk_v as Dictionary).get("selected", "scrapjaw"))
-		if sid in ["scrapjaw", "patch9", "bastionx"]:
+		var skd := sk_v as Dictionary
+		var unl_v: Variant = skd.get("unlocked", data.get("unlocked_sidekicks", []))
+		if unl_v is Array:
+			for entry in (unl_v as Array):
+				var uid := str(entry).to_lower().strip_edges()
+				if not uid.is_empty() and SidekickCatalogScript.has_sidekick(uid) and not unlocked_sidekicks.has(uid):
+					unlocked_sidekicks.append(uid)
+		var def_v: Variant = skd.get("defended_landmark_ids", data.get("defended_landmark_ids", []))
+		if def_v is Array:
+			for entry in (def_v as Array):
+				var lid := str(entry).strip_edges()
+				if not lid.is_empty() and not defended_landmark_ids.has(lid):
+					defended_landmark_ids.append(lid)
+		var sid := str(skd.get("selected", "scrapjaw")).to_lower().strip_edges()
+		if SidekickCatalogScript.has_sidekick(sid) and is_sidekick_unlocked(sid):
 			selected_sidekick = sid
+		else:
+			selected_sidekick = "scrapjaw"
 	var sc_v: Variant = data.get("shield_cores", {})
 	if sc_v is Dictionary:
 		equipped_shield_core = str((sc_v as Dictionary).get("equipped", ""))
@@ -367,12 +408,91 @@ func set_hover_bike_tier(module_id: String, tier: int) -> void:
 		hover_bike_upgrades[module_id] = clampi(tier, 0, 5)
 
 
+func _load_sandbox_flag_from_settings() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load("user://settings.cfg") == OK:
+		unlock_all_sidekicks_sandbox = bool(cfg.get_value("sandbox", "unlock_all_sidekicks", false))
+
+
+func is_sandbox_unlock_all_enabled() -> bool:
+	return unlock_all_sidekicks_sandbox
+
+
+func set_sandbox_unlock_all_enabled(enabled: bool) -> void:
+	unlock_all_sidekicks_sandbox = enabled
+
+
+func is_sidekick_unlocked(sidekick_id: String) -> bool:
+	var clean := sidekick_id.to_lower().strip_edges()
+	if not SidekickCatalogScript.has_sidekick(clean):
+		return false
+	if SidekickCatalogScript.is_core(clean):
+		return true
+	if unlock_all_sidekicks_sandbox:
+		return true
+	return unlocked_sidekicks.has(clean)
+
+
+func unlock_sidekick(sidekick_id: String) -> bool:
+	var clean := sidekick_id.to_lower().strip_edges()
+	if not SidekickCatalogScript.has_sidekick(clean):
+		return false
+	if unlocked_sidekicks.has(clean):
+		return false
+	unlocked_sidekicks.append(clean)
+	return true
+
+
+func get_unlocked_president_count() -> int:
+	var count := 0
+	for uid in unlocked_sidekicks:
+		if SidekickCatalogScript.is_president(uid):
+			count += 1
+	return count
+
+
+func unlock_president_for_landmark(landmark_id: String, state_id: String) -> Dictionary:
+	var clean_lm := landmark_id.strip_edges()
+	if clean_lm.is_empty():
+		return {}
+	if defended_landmark_ids.has(clean_lm):
+		return {}
+	defended_landmark_ids.append(clean_lm)
+	var candidate := SidekickCatalogScript.find_next_president_for_state(state_id, unlocked_sidekicks)
+	if candidate.is_empty():
+		# All 45 Presidents unlocked — grant bonus reward cache
+		var bonus_scrap := 150
+		var bonus_xp := 500
+		var bonus_credits := 500
+		add_scrap_parts(bonus_scrap)
+		add_credits(bonus_credits)
+		add_xp(bonus_xp)
+		save_profile()
+		return {
+			"bonus_cache": true,
+			"landmark_id": clean_lm,
+			"state_id": state_id.to_upper(),
+			"scrap": bonus_scrap,
+			"xp": bonus_xp,
+			"credits": bonus_credits,
+		}
+	var pid := str(candidate.get("id", ""))
+	if not pid.is_empty() and not unlocked_sidekicks.has(pid):
+		unlocked_sidekicks.append(pid)
+	save_profile()
+	sidekick_unlocked.emit(candidate)
+	return candidate
+
+
 func set_selected_sidekick(sidekick_id: String) -> void:
-	if sidekick_id in ["scrapjaw", "patch9", "bastionx"]:
-		selected_sidekick = sidekick_id
+	var clean := sidekick_id.to_lower().strip_edges()
+	if SidekickCatalogScript.has_sidekick(clean) and is_sidekick_unlocked(clean):
+		selected_sidekick = clean
 
 
 func get_selected_sidekick() -> String:
+	if not SidekickCatalogScript.has_sidekick(selected_sidekick) or not is_sidekick_unlocked(selected_sidekick):
+		return "scrapjaw"
 	return selected_sidekick
 
 

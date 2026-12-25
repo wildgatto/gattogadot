@@ -9,10 +9,14 @@ signal sidekick_selected(sidekick_id: String)
 
 const SettingsMenuScript = preload("res://core/ui/settings_menu.gd")
 const ModManagerUIScript = preload("res://core/ui/mod_manager_ui.gd")
+const SidekickSelectorUIScript = preload("res://core/ui/sidekick_selector_ui.gd")
+const SidekickCatalogScript = preload("res://core/companions/sidekick_catalog.gd")
 const MAIN_MENU_SCENE_PATH: String = "res://core/ui/main_menu.tscn"
 
 var _settings: CanvasLayer = null
 var _mod_ui: CanvasLayer = null
+var _sidekick_selector: CanvasLayer = null
+var _roster_btn: Button = null
 var _status_lbl: Label = null
 var _music_btn: Button = null
 var _sidekick_btns: Dictionary = {}
@@ -27,12 +31,23 @@ func _ready() -> void:
 	_mod_ui = ModManagerUIScript.new()
 	_mod_ui.name = "ModManagerUI"
 	add_child(_mod_ui)
+	_sidekick_selector = SidekickSelectorUIScript.new()
+	_sidekick_selector.name = "SidekickSelectorUI"
+	_sidekick_selector.connect("sidekick_selected", func(sid: String) -> void:
+		_refresh_sidekick_buttons()
+		sidekick_selected.emit(sid)
+	)
+	add_child(_sidekick_selector)
 	_build_ui()
 	visible = false
 
 
 func is_settings_open() -> bool:
-	return (_settings != null and _settings.visible) or (_mod_ui != null and _mod_ui.visible)
+	return (
+		(_settings != null and _settings.visible)
+		or (_mod_ui != null and _mod_ui.visible)
+		or (_sidekick_selector != null and _sidekick_selector.visible)
+	)
 
 
 func open_pause() -> void:
@@ -68,8 +83,8 @@ func _build_ui() -> void:
 	panel.set_anchors_preset(Control.PRESET_CENTER)
 	panel.offset_left = -225.0
 	panel.offset_right = 225.0
-	panel.offset_top = -255.0
-	panel.offset_bottom = 255.0
+	panel.offset_top = -280.0
+	panel.offset_bottom = 280.0
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.06, 0.09, 0.14, 0.96)
 	sb.border_color = Color(0.18, 0.85, 1.0, 0.80)
@@ -137,6 +152,12 @@ func _build_ui() -> void:
 		sk_row.add_child(sbtn)
 		_sidekick_btns[sid] = sbtn
 	vbox.add_child(sk_row)
+
+	_roster_btn = _make_btn("Browse All Sidekicks (0 / 45)", func() -> void:
+		if _sidekick_selector != null and _sidekick_selector.has_method("open_panel"):
+			_sidekick_selector.call("open_panel")
+	)
+	vbox.add_child(_roster_btn)
 	_refresh_sidekick_buttons()
 
 	var menu_btn := _make_btn("Return to Main Menu", _on_main_menu)
@@ -161,6 +182,8 @@ func _on_pick_sidekick(sidekick_id: String) -> void:
 	var sm := get_node_or_null("/root/SaveManager")
 	if sm != null and sm.has_method("set_selected_sidekick"):
 		sm.call("set_selected_sidekick", sidekick_id)
+		if sm.has_method("save_profile"):
+			sm.call("save_profile")
 	_refresh_sidekick_buttons()
 	sidekick_selected.emit(sidekick_id)
 	var scene := get_tree().current_scene
@@ -173,13 +196,20 @@ func _on_pick_sidekick(sidekick_id: String) -> void:
 func _refresh_sidekick_buttons() -> void:
 	var sm := get_node_or_null("/root/SaveManager")
 	var active := "scrapjaw"
-	if sm != null and sm.has_method("get_selected_sidekick"):
-		active = str(sm.call("get_selected_sidekick"))
+	var unlocked_pres := 0
+	if sm != null:
+		if sm.has_method("get_selected_sidekick"):
+			active = str(sm.call("get_selected_sidekick"))
+		if sm.has_method("get_unlocked_president_count"):
+			unlocked_pres = int(sm.call("get_unlocked_president_count"))
 	for sid in _sidekick_btns.keys():
 		var btn := _sidekick_btns[sid] as Button
 		if btn != null:
 			var is_cur := str(sid) == active
 			btn.modulate = Color(0.28, 1.0, 0.72) if is_cur else Color(0.75, 0.80, 0.88)
+	if _roster_btn != null:
+		var total_pres := SidekickCatalogScript.get_president_count()
+		_roster_btn.text = "Browse All Sidekicks (%d / %d Presidents)" % [unlocked_pres, total_pres]
 
 
 func _on_toggle_music() -> void:

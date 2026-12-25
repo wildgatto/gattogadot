@@ -320,17 +320,23 @@ func _spawn_active_sidekick() -> void:
 
 
 func set_active_sidekick(sidekick_id: String) -> void:
+	var clean_id := sidekick_id.to_lower().strip_edges()
+	if SaveManager != null and SaveManager.has_method("is_sidekick_unlocked"):
+		if not bool(SaveManager.call("is_sidekick_unlocked", clean_id)):
+			clean_id = str(SaveManager.call("get_selected_sidekick")) if SaveManager.has_method("get_selected_sidekick") else "scrapjaw"
 	if SaveManager != null and SaveManager.has_method("set_selected_sidekick"):
-		SaveManager.call("set_selected_sidekick", sidekick_id)
+		SaveManager.call("set_selected_sidekick", clean_id)
+		if SaveManager.has_method("save_profile"):
+			SaveManager.call("save_profile")
 	if active_sidekick != null and is_instance_valid(active_sidekick):
 		if active_sidekick.has_method("apply_archetype"):
-			active_sidekick.call("apply_archetype", sidekick_id)
+			active_sidekick.call("apply_archetype", clean_id)
 			return
 		active_sidekick.queue_free()
 		active_sidekick = null
 	var sk := SidekickAIScript.new() as Node3D
 	sk.name = "ActiveSidekick"
-	sk.set("sidekick_id", sidekick_id)
+	sk.set("sidekick_id", clean_id)
 	add_child(sk)
 	if sk.has_method("bind_player") and player != null:
 		sk.call("bind_player", player)

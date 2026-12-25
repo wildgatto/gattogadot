@@ -53,6 +53,7 @@ signal act_liberated(act_id: String, perk_id: String, perk_name: String)
 signal side_mission_state_changed(hub_id: String, state: String, hud_text: String)
 signal side_mission_completed(hub_id: String, side_mission_id: String, xp: int, credits: int)
 signal state_full_clear(hub_id: String, bonus_credits: int)
+signal sidekick_unlocked(sidekick_data: Dictionary)
 
 var governors_by_hub: Dictionary = {}
 var missions_by_hub: Dictionary = {}
@@ -599,6 +600,7 @@ func complete_side_mission_by_id(mission_id: String, skill_tree: Node = null, lo
 		side_ready_to_turn_in = false
 	side_mission_completed.emit(hub_id, mission_id, xp, creds)
 	side_mission_state_changed.emit(hub_id, "completed", "LANDMARK SAVED (%d/%d) ★" % [int(prog.get("saved", 0)), int(prog.get("total", 0))])
+	_handle_landmark_defense_unlock(sm, mission_id, was_already_done)
 	if is_inside_tree():
 		for prop in get_tree().get_nodes_in_group("scheme_props"):
 			if prop is Node3D and str(prop.get_meta("mission_id", "")) == mission_id:
@@ -607,6 +609,36 @@ func complete_side_mission_by_id(mission_id: String, skill_tree: Node = null, lo
 		if save_mgr != null and save_mgr.has_method("save_profile"):
 			save_mgr.call("save_profile")
 	return true
+
+
+func _handle_landmark_defense_unlock(sm: Dictionary, fallback_id: String, was_already_done: bool) -> void:
+	if was_already_done or not is_inside_tree():
+		return
+	var save_mgr := get_node_or_null("/root/SaveManager")
+	if save_mgr == null or not save_mgr.has_method("unlock_president_for_landmark"):
+		return
+	var landmark_id := str(sm.get("landmark_id", fallback_id)).strip_edges()
+	var state_code := str(sm.get("state_code", "")).strip_edges().to_upper()
+	if landmark_id.is_empty():
+		landmark_id = fallback_id
+	var result: Dictionary = save_mgr.call("unlock_president_for_landmark", landmark_id, state_code)
+	if result.is_empty():
+		return
+	var hud := get_tree().get_first_node_in_group("combat_hud")
+	if bool(result.get("bonus_cache", false)):
+		var msg := "LANDMARK DEFENDED! All 45 Presidents unlocked — Bonus Cache: +%d Scrap, +%d XP, +%d Credits" % [
+			int(result.get("scrap", 150)),
+			int(result.get("xp", 500)),
+			int(result.get("credits", 500)),
+		]
+		if hud != null and hud.has_method("show_toast"):
+			hud.call("show_toast", msg, 5.5)
+		return
+	sidekick_unlocked.emit(result)
+	if hud != null and hud.has_method("show_sidekick_unlock_banner"):
+		hud.call("show_sidekick_unlock_banner", result)
+	elif hud != null and hud.has_method("show_toast"):
+		hud.call("show_toast", "UNLOCKED %s %s — %s" % [str(result.get("number_label", "")), str(result.get("name", "")), str(result.get("perk_name", ""))], 6.0)
 
 
 func complete_side_mission(hub_id: String, skill_tree: Node = null, loot_parent: Node3D = null, drop_pos: Vector3 = Vector3.ZERO) -> bool:
@@ -639,6 +671,7 @@ func complete_side_mission(hub_id: String, skill_tree: Node = null, loot_parent:
 	side_ready_to_turn_in = false
 	side_mission_completed.emit(hub_id, smid, xp, creds)
 	side_mission_state_changed.emit(hub_id, "completed", "LANDMARK SIDE MISSION COMPLETE ★")
+	_handle_landmark_defense_unlock(sm, hub_id, false)
 	if is_inside_tree():
 		for prop in get_tree().get_nodes_in_group("scheme_props"):
 			if prop is Node3D and str(prop.get_meta("hub_id", "")) == hub_id:

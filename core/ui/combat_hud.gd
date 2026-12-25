@@ -7,6 +7,8 @@ extends CanvasLayer
 ## - Bottom-Right 4-slot elemental loadout strip ([1]-[4]) + ammo/reserve
 ## - Top-Right mission objective tracker + OMNI stock ticker
 
+const SidekickCatalogScript = preload("res://core/companions/sidekick_catalog.gd")
+
 const ELEMENT_COLORS: Dictionary = {
 	"KINETIC": Color(0.92, 0.92, 0.96),
 	"INCENDIARY": Color(1.0, 0.45, 0.12),
@@ -81,6 +83,16 @@ var _sidekick_name_label: Label = null
 var _sidekick_status_label: Label = null
 var _sidekick_hp_bar: ProgressBar = null
 var _shield_sys_label: Label = null
+var _unlock_banner: PanelContainer = null
+var _unlock_portrait: TextureRect = null
+var _unlock_badge: Label = null
+var _unlock_title: Label = null
+var _unlock_sub: Label = null
+var _unlock_perk: Label = null
+var _unlock_equip_btn: Button = null
+var _unlock_banner_timer: float = 0.0
+var _unlock_banner_id: String = ""
+var _unlock_banner_hovered: bool = false
 
 @onready var _boss_backdrop: PanelContainer = get_node_or_null("%BossBackdrop") as PanelContainer
 @onready var _boss_name_label: Label = get_node_or_null("%BossNameLabel") as Label
@@ -106,6 +118,7 @@ func _ready() -> void:
 	_apply_hud_styles()
 	_build_milestone10_overlays()
 	_build_heat_indicator()
+	_build_sidekick_unlock_banner()
 	var sb := get_node_or_null("/root/SignalBus")
 	if sb != null and sb.has_signal("ai_log_message") and not sb.ai_log_message.is_connected(show_log):
 		sb.ai_log_message.connect(show_log)
@@ -179,6 +192,23 @@ func _process(delta: float) -> void:
 			var fade_in := clampf((_stage_banner_duration - _stage_banner_timer) / 0.22, 0.0, 1.0)
 			var fade_out := clampf(_stage_banner_timer / 0.45, 0.0, 1.0)
 			_stage_banner_panel.modulate = Color(1.0, 1.0, 1.0, minf(fade_in, fade_out))
+	if _unlock_banner_timer > 0.0 and not _unlock_banner_hovered:
+		_unlock_banner_timer = maxf(_unlock_banner_timer - delta, 0.0)
+		if _unlock_banner != null:
+			_unlock_banner.visible = _unlock_banner_timer > 0.0
+			var alpha := clampf(_unlock_banner_timer / 0.8, 0.0, 1.0)
+			_unlock_banner.modulate = Color(1.0, 1.0, 1.0, alpha)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _unlock_banner == null or not _unlock_banner.visible or _unlock_banner_id.is_empty():
+		return
+	if event is InputEventKey:
+		var ke := event as InputEventKey
+		if ke.pressed and not ke.echo and (ke.keycode == KEY_Y or ke.physical_keycode == KEY_Y):
+			_equip_unlocked_sidekick()
+			if get_viewport() != null:
+				get_viewport().set_input_as_handled()
 
 
 func _build_milestone10_overlays() -> void:
@@ -527,6 +557,152 @@ func _build_heat_indicator() -> void:
 	hb.add_child(_heat_bonus_label)
 	_heat_panel.add_child(hb)
 	add_child(_heat_panel)
+
+
+func _build_sidekick_unlock_banner() -> void:
+	_unlock_banner = PanelContainer.new()
+	_unlock_banner.name = "SidekickUnlockBanner"
+	_unlock_banner.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_unlock_banner.offset_left = -430.0
+	_unlock_banner.offset_right = -18.0
+	_unlock_banner.offset_top = 186.0
+	_unlock_banner.offset_bottom = 304.0
+	var sb := _make_panel_style(Color(1.0, 0.82, 0.26, 0.96))
+	sb.bg_color = Color(0.04, 0.07, 0.13, 0.94)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(6)
+	sb.set_content_margin_all(10)
+	_unlock_banner.add_theme_stylebox_override("panel", sb)
+	_unlock_banner.visible = false
+	_unlock_banner.mouse_entered.connect(func() -> void: _unlock_banner_hovered = true)
+	_unlock_banner.mouse_exited.connect(func() -> void: _unlock_banner_hovered = false)
+	add_child(_unlock_banner)
+
+	var hbox := HBoxContainer.new()
+	hbox.add_theme_constant_override("separation", 10)
+	_unlock_banner.add_child(hbox)
+
+	var art_box := PanelContainer.new()
+	art_box.custom_minimum_size = Vector2(74, 92)
+	var asb := StyleBoxFlat.new()
+	asb.bg_color = Color(0.08, 0.12, 0.20, 1.0)
+	asb.set_corner_radius_all(4)
+	art_box.add_theme_stylebox_override("panel", asb)
+	hbox.add_child(art_box)
+
+	_unlock_portrait = TextureRect.new()
+	_unlock_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_unlock_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_unlock_portrait.set_anchors_preset(Control.PRESET_FULL_RECT)
+	art_box.add_child(_unlock_portrait)
+
+	_unlock_badge = Label.new()
+	_unlock_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_unlock_badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_unlock_badge.add_theme_font_size_override("font_size", 18)
+	_unlock_badge.set_anchors_preset(Control.PRESET_FULL_RECT)
+	art_box.add_child(_unlock_badge)
+
+	var vbox := VBoxContainer.new()
+	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vbox.add_theme_constant_override("separation", 3)
+	hbox.add_child(vbox)
+
+	var hdr := Label.new()
+	hdr.text = "SIDEKICK UNLOCKED"
+	hdr.add_theme_font_size_override("font_size", 11)
+	hdr.modulate = Color(1.0, 0.84, 0.28)
+	vbox.add_child(hdr)
+
+	_unlock_title = Label.new()
+	_unlock_title.add_theme_font_size_override("font_size", 15)
+	_unlock_title.modulate = Color.WHITE
+	vbox.add_child(_unlock_title)
+
+	_unlock_sub = Label.new()
+	_unlock_sub.add_theme_font_size_override("font_size", 11)
+	_unlock_sub.modulate = Color(0.72, 0.90, 1.0)
+	vbox.add_child(_unlock_sub)
+
+	_unlock_perk = Label.new()
+	_unlock_perk.add_theme_font_size_override("font_size", 11)
+	_unlock_perk.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_unlock_perk.modulate = Color(0.86, 0.94, 0.98)
+	vbox.add_child(_unlock_perk)
+
+	var btn_row := HBoxContainer.new()
+	btn_row.add_theme_constant_override("separation", 6)
+	vbox.add_child(btn_row)
+
+	_unlock_equip_btn = Button.new()
+	_unlock_equip_btn.text = "Equip Now [Y]"
+	_unlock_equip_btn.custom_minimum_size = Vector2(124, 24)
+	_unlock_equip_btn.pressed.connect(_equip_unlocked_sidekick)
+	btn_row.add_child(_unlock_equip_btn)
+
+	var dismiss_btn := Button.new()
+	dismiss_btn.text = "Dismiss"
+	dismiss_btn.custom_minimum_size = Vector2(72, 24)
+	dismiss_btn.pressed.connect(func() -> void:
+		_unlock_banner_timer = 0.0
+		_unlock_banner_hovered = false
+		_unlock_banner.visible = false
+	)
+	btn_row.add_child(dismiss_btn)
+
+
+func show_sidekick_unlock_banner(data: Dictionary, duration: float = 9.0) -> void:
+	if _unlock_banner == null or data.is_empty():
+		return
+	var sid := str(data.get("id", ""))
+	if sid.is_empty():
+		return
+	_unlock_banner_id = sid
+	_unlock_banner_hovered = false
+	var accent: Color = Color.from_string(str(data.get("accent_color", "#FFD166")), Color(1.0, 0.82, 0.26))
+	var sb := _make_panel_style(accent)
+	sb.bg_color = Color(0.04, 0.07, 0.13, 0.95)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(6)
+	sb.set_content_margin_all(10)
+	_unlock_banner.add_theme_stylebox_override("panel", sb)
+
+	var num_lbl := str(data.get("number_label", ""))
+	var sname := str(data.get("name", sid))
+	if _unlock_title != null:
+		_unlock_title.text = "%s %s" % [num_lbl, sname]
+		_unlock_title.modulate = accent
+	if _unlock_sub != null:
+		_unlock_sub.text = "%s  •  %s  •  %s" % [str(data.get("role", "Vanguard")), str(data.get("era", "")), str(data.get("home_state", ""))]
+	if _unlock_perk != null:
+		_unlock_perk.text = "%s: %s" % [str(data.get("perk_name", "")), str(data.get("perk_description", ""))]
+
+	var tex := SidekickCatalogScript.load_portrait_texture(sid)
+	if _unlock_portrait != null:
+		_unlock_portrait.texture = tex
+		_unlock_portrait.visible = tex != null
+	if _unlock_badge != null:
+		_unlock_badge.text = num_lbl
+		_unlock_badge.modulate = accent
+		_unlock_badge.visible = tex == null
+
+	_unlock_banner_timer = maxf(duration, 2.0)
+	_unlock_banner.modulate = Color.WHITE
+	_unlock_banner.visible = true
+
+
+func _equip_unlocked_sidekick() -> void:
+	if _unlock_banner_id.is_empty():
+		return
+	var sid := _unlock_banner_id
+	var scene := get_tree().current_scene
+	if scene != null and scene.has_method("set_active_sidekick"):
+		scene.call("set_active_sidekick", sid)
+	_unlock_banner_timer = 0.0
+	_unlock_banner_hovered = false
+	if _unlock_banner != null:
+		_unlock_banner.visible = false
+	show_toast("Equipped %s!" % sid.replace("_", " ").to_upper(), 3.0)
 
 
 func update_heat(level: int, loot_bonus_pct: int) -> void:
