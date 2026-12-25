@@ -669,6 +669,13 @@ func _hijack_and_mount(actor: CharacterBody3D) -> void:
 
 	if first_hijack and archetype != Archetype.CIVILIAN:
 		_report_corporate_heat(24.0 if archetype == Archetype.HAULER else 18.0)
+		var sm := get_node_or_null("/root/SaveManager")
+		if sm != null and sm.has_method("add_vehicle_voucher"):
+			sm.call("add_vehicle_voucher", 1)
+		if get_tree() != null:
+			var hud := get_tree().get_first_node_in_group("combat_hud")
+			if hud != null and hud.has_method("show_toast"):
+				hud.call("show_toast", "+1 VEHICLE VOUCHER — Salvage at Scrapyard Chop-Shop!", 3.8)
 
 	if first_hijack:
 		hijacked.emit(self, actor)

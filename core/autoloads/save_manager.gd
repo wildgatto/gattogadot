@@ -45,6 +45,9 @@ var owned_legendaries: Array[String] = []
 var equipped_legendary_id: String = ""
 var state_resources: Dictionary = {"alloy": 25, "flux": 20, "cryo_core": 10, "plasma_cell": 15}
 var scrap_parts: int = 30
+var vehicle_vouchers: int = 0
+var market_state: Dictionary = {}
+var completed_heists: Array[String] = []
 var crafted_weapon_mods: Dictionary = {}
 var hover_bike_upgrades: Dictionary = {
 	"turbo_boost": 0,
@@ -309,6 +312,9 @@ func build_save_dict() -> Dictionary:
 		"legendaries": {"owned": owned_legendaries.duplicate(), "equipped": equipped_legendary_id},
 		"resources": state_resources.duplicate(true),
 		"scrap_parts": scrap_parts,
+		"vehicle_vouchers": vehicle_vouchers,
+		"market_state": market_state.duplicate(true),
+		"completed_heists": completed_heists.duplicate(),
 		"crafted_mods": crafted_weapon_mods.duplicate(true),
 		"hover_bike_upgrades": hover_bike_upgrades.duplicate(true),
 		"sidekick": {
@@ -758,6 +764,17 @@ func apply_save_dict(data: Dictionary) -> void:
 		for rk in (res_v as Dictionary):
 			state_resources[str(rk)] = maxi(0, int((res_v as Dictionary)[rk]))
 	scrap_parts = maxi(0, int(data.get("scrap_parts", scrap_parts)))
+	vehicle_vouchers = maxi(0, int(data.get("vehicle_vouchers", vehicle_vouchers)))
+	var mkt_v: Variant = data.get("market_state", {})
+	if mkt_v is Dictionary:
+		market_state = (mkt_v as Dictionary).duplicate(true)
+	var ch_list_v: Variant = data.get("completed_heists", [])
+	if ch_list_v is Array:
+		completed_heists.clear()
+		for entry in (ch_list_v as Array):
+			var hid := str(entry).strip_edges()
+			if not hid.is_empty() and not completed_heists.has(hid):
+				completed_heists.append(hid)
 	var cm_v: Variant = data.get("crafted_mods", {})
 	if cm_v is Dictionary:
 		crafted_weapon_mods = (cm_v as Dictionary).duplicate(true)
@@ -1139,6 +1156,32 @@ func spend_scrap_parts(amount: int) -> bool:
 		return false
 	scrap_parts -= amount
 	return true
+
+
+func add_vehicle_voucher(amount: int = 1) -> void:
+	if amount > 0:
+		vehicle_vouchers += amount
+
+
+func spend_vehicle_voucher(amount: int = 1) -> bool:
+	if amount <= 0 or vehicle_vouchers < amount:
+		return false
+	vehicle_vouchers -= amount
+	return true
+
+
+func set_market_state(state: Dictionary) -> void:
+	market_state = state.duplicate(true)
+
+
+func get_market_state() -> Dictionary:
+	return market_state.duplicate(true)
+
+
+func mark_heist_completed(heist_id: String) -> void:
+	var clean := heist_id.strip_edges()
+	if not clean.is_empty() and not completed_heists.has(clean):
+		completed_heists.append(clean)
 
 
 func add_credits(amount: int) -> void:

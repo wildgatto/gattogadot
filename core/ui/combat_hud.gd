@@ -78,6 +78,11 @@ var _boss_vitals_label: Label = null
 var _heat_panel: PanelContainer = null
 var _heat_stars_label: Label = null
 var _heat_bonus_label: Label = null
+var _heat_state_label: Label = null
+var _heat_evade_bar: ProgressBar = null
+var _pursuit_state: String = "clear"
+var _pursuit_evade_progress: float = 0.0
+var _pursuit_pulse_time: float = 0.0
 var _sidekick_panel: PanelContainer = null
 var _sidekick_name_label: Label = null
 var _sidekick_status_label: Label = null
@@ -208,6 +213,7 @@ func _process(delta: float) -> void:
 			var flash_border := Color(0.45, 1.0, 1.0, 1.0)
 			_camera_mode_pill.add_theme_stylebox_override("normal", _make_panel_style(base_border.lerp(flash_border, t)))
 			_camera_mode_pill.modulate = Color.WHITE.lerp(Color(0.55, 1.0, 1.0), t * 0.85)
+	_tick_heat_pursuit_pulse(delta)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -561,12 +567,14 @@ func _build_heat_indicator() -> void:
 	_heat_panel = PanelContainer.new()
 	_heat_panel.name = "CorporateHeatPanel"
 	_heat_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_heat_panel.offset_left = -250.0
+	_heat_panel.offset_left = -270.0
 	_heat_panel.offset_right = -18.0
 	_heat_panel.offset_top = 128.0
-	_heat_panel.offset_bottom = 176.0
+	_heat_panel.offset_bottom = 204.0
 	_heat_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(1.0, 0.36, 0.14, 0.85)))
 	_heat_panel.visible = false
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 3)
 	var hb := HBoxContainer.new()
 	hb.alignment = BoxContainer.ALIGNMENT_CENTER
 	hb.add_theme_constant_override("separation", 8)
@@ -577,10 +585,29 @@ func _build_heat_indicator() -> void:
 	hb.add_child(_heat_stars_label)
 	_heat_bonus_label = Label.new()
 	_heat_bonus_label.text = "+0% LOOT"
-	_heat_bonus_label.add_theme_font_size_override("font_size", 12)
+	_heat_bonus_label.add_theme_font_size_override("font_size", 11)
 	_heat_bonus_label.modulate = Color(1.0, 0.88, 0.32)
 	hb.add_child(_heat_bonus_label)
-	_heat_panel.add_child(hb)
+	vb.add_child(hb)
+
+	_heat_state_label = Label.new()
+	_heat_state_label.text = ""
+	_heat_state_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_heat_state_label.add_theme_font_size_override("font_size", 11)
+	_heat_state_label.visible = false
+	vb.add_child(_heat_state_label)
+
+	_heat_evade_bar = ProgressBar.new()
+	_heat_evade_bar.custom_minimum_size = Vector2(0, 8)
+	_heat_evade_bar.max_value = 100.0
+	_heat_evade_bar.value = 0.0
+	_heat_evade_bar.show_percentage = false
+	_heat_evade_bar.visible = false
+	_heat_evade_bar.add_theme_stylebox_override("background", _make_bar_style(Color(0.10, 0.08, 0.02, 0.9)))
+	_heat_evade_bar.add_theme_stylebox_override("fill", _make_bar_style(Color(1.0, 0.84, 0.22, 0.98)))
+	vb.add_child(_heat_evade_bar)
+
+	_heat_panel.add_child(vb)
 	add_child(_heat_panel)
 
 
@@ -741,6 +768,71 @@ func update_heat(level: int, loot_bonus_pct: int) -> void:
 	_heat_stars_label.text = "HEAT " + filled
 	_heat_stars_label.modulate = Color(1.0, 0.22, 0.18) if clamped >= 5 else Color(1.0, 0.62, 0.18)
 	_heat_bonus_label.text = "+%d%% LOOT" % loot_bonus_pct
+	if clamped <= 0:
+		_pursuit_state = "clear"
+		_pursuit_evade_progress = 0.0
+		if _heat_state_label != null:
+			_heat_state_label.visible = false
+		if _heat_evade_bar != null:
+			_heat_evade_bar.visible = false
+
+
+func update_pursuit(state: String, evade_progress: float, heat_level: int) -> void:
+	_pursuit_state = state.to_lower().strip_edges()
+	_pursuit_evade_progress = clampf(evade_progress, 0.0, 1.0)
+	if _heat_panel == null:
+		return
+	if heat_level <= 0 or _pursuit_state == "clear":
+		_heat_panel.visible = heat_level > 0
+		if _heat_state_label != null:
+			_heat_state_label.visible = false
+		if _heat_evade_bar != null:
+			_heat_evade_bar.visible = false
+		return
+	_heat_panel.visible = true
+	if _pursuit_state == "spotted":
+		if _heat_state_label != null:
+			_heat_state_label.text = "COMPLIANCE ALERT — PURSUED"
+			_heat_state_label.modulate = Color(1.0, 0.28, 0.22)
+			_heat_state_label.visible = true
+		if _heat_evade_bar != null:
+			_heat_evade_bar.visible = false
+	elif _pursuit_state == "evading":
+		if _heat_state_label != null:
+			_heat_state_label.text = "EVADING  %d%%" % int(round(_pursuit_evade_progress * 100.0))
+			_heat_state_label.modulate = Color(1.0, 0.86, 0.24)
+			_heat_state_label.visible = true
+		if _heat_evade_bar != null:
+			_heat_evade_bar.visible = true
+			_heat_evade_bar.value = _pursuit_evade_progress * 100.0
+
+
+func show_evasion_toast(xp_bonus: int, credit_bonus: int) -> void:
+	show_stage_banner(
+		"COMPLIANCE EVADED",
+		"EVASION BONUS: +%d XP  |  +%d CR" % [xp_bonus, credit_bonus],
+		3.0
+	)
+	show_toast("COMPLIANCE EVADED — +%d XP  |  +%d CR" % [xp_bonus, credit_bonus], 4.5)
+
+
+func _tick_heat_pursuit_pulse(delta: float) -> void:
+	if _heat_panel == null or not _heat_panel.visible:
+		return
+	if _pursuit_state == "spotted":
+		_pursuit_pulse_time += delta
+		var wave := 0.5 + 0.5 * sin(_pursuit_pulse_time * 10.0)
+		var col := Color(1.0, 0.20, 0.20).lerp(Color(0.18, 0.90, 1.0), wave)
+		_heat_panel.add_theme_stylebox_override("panel", _make_panel_style(col))
+		if _heat_stars_label != null:
+			_heat_stars_label.modulate = col
+	elif _pursuit_state == "evading":
+		_pursuit_pulse_time += delta
+		var wave := 0.5 + 0.5 * sin(_pursuit_pulse_time * 6.0)
+		var gold := Color(0.95, 0.72, 0.14).lerp(Color(1.0, 0.96, 0.55), wave)
+		_heat_panel.add_theme_stylebox_override("panel", _make_panel_style(gold))
+		if _heat_stars_label != null:
+			_heat_stars_label.modulate = gold
 
 
 func update_sidekick_hud(snapshot: Dictionary) -> void:

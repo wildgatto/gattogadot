@@ -15,6 +15,8 @@ signal workbench_requested()
 signal skill_tree_requested()
 signal cosmetics_requested()
 signal sidekick_selector_requested()
+signal market_terminal_requested()
+signal heist_board_requested()
 
 const HOVER_BIKE_SCENE: PackedScene = preload("res://core/vehicles/hover_bike.tscn")
 const FRONTIER_ROVER_SCRIPT: Script = preload("res://core/vehicles/frontier_rover.gd")
@@ -93,6 +95,8 @@ var _hud_dps: Label = null
 var _hud_peak_crit: Label = null
 var _hud_combo: Label = null
 var _terminal_popup_layer: CanvasLayer = null
+var _chop_shop_layer: CanvasLayer = null
+var _chop_shop_status_lbl: Label = null
 var _is_high_quality: bool = true
 
 # Shared stylized materials
@@ -126,6 +130,7 @@ func _ready() -> void:
 	_build_hero_props()
 	_build_range_hud()
 	_build_terminal_popup()
+	_build_chop_shop_popup()
 
 	refresh_trophy_hall()
 	_refresh_dps_readout()
@@ -142,6 +147,9 @@ func cleanup() -> void:
 	if _terminal_popup_layer != null and is_instance_valid(_terminal_popup_layer):
 		_terminal_popup_layer.queue_free()
 	_terminal_popup_layer = null
+	if _chop_shop_layer != null and is_instance_valid(_chop_shop_layer):
+		_chop_shop_layer.queue_free()
+	_chop_shop_layer = null
 	_parked_vehicles.clear()
 	_lounge_presidents.clear()
 	_dummies.clear()
@@ -150,12 +158,16 @@ func cleanup() -> void:
 
 
 func is_popup_open() -> bool:
-	return _terminal_popup_layer != null and is_instance_valid(_terminal_popup_layer) and _terminal_popup_layer.visible
+	var term_open := _terminal_popup_layer != null and is_instance_valid(_terminal_popup_layer) and _terminal_popup_layer.visible
+	var chop_open := _chop_shop_layer != null and is_instance_valid(_chop_shop_layer) and _chop_shop_layer.visible
+	return term_open or chop_open
 
 
 func close_popups() -> void:
 	if _terminal_popup_layer != null and is_instance_valid(_terminal_popup_layer):
 		_terminal_popup_layer.visible = false
+	if _chop_shop_layer != null and is_instance_valid(_chop_shop_layer):
+		_chop_shop_layer.visible = false
 
 
 func _process(delta: float) -> void:
@@ -833,6 +845,11 @@ func _build_vehicle_bay() -> void:
 	reset_term.position = Vector3(-13.2, 0.0, 11.2)
 	add_child(reset_term)
 
+	var chop_term := HubInteractTerminal.new()
+	chop_term.setup("CHOP-SHOP &\nRESPRAY", "[E] Salvage Vouchers / Transponder Respray", Color(1.0, 0.72, 0.16), _open_chop_shop_popup)
+	chop_term.position = Vector3(-13.2, 0.0, 4.2)
+	add_child(chop_term)
+
 
 func _build_turntable_pad(node_name: String, pos: Vector3, radius: float, accent: Color) -> Node3D:
 	var root := Node3D.new()
@@ -1193,6 +1210,20 @@ func _build_workbench_and_terminals() -> void:
 	map_term.position = Vector3(6.2, 0.0, 18.2)
 	add_child(map_term)
 
+	var heist_term := HubInteractTerminal.new()
+	heist_term.setup("HEIST\nPLANNING BOARD", "[E] Plan Regional Megacorp Vault Heist", Color(1.0, 0.64, 0.16), func() -> void:
+		heist_board_requested.emit()
+	)
+	heist_term.position = Vector3(-5.8, 0.0, 18.2)
+	add_child(heist_term)
+
+	var market_term := HubInteractTerminal.new()
+	market_term.setup("MEGACORP\nMARKET", "[E] Trade & Short-Sell OMNI/VKTR/NLFG/SCRP", Color(0.28, 1.0, 0.56), func() -> void:
+		market_terminal_requested.emit()
+	)
+	market_term.position = Vector3(11.8, 0.0, 18.2)
+	add_child(market_term)
+
 
 func _build_terminal_popup() -> void:
 	_terminal_popup_layer = CanvasLayer.new()
@@ -1283,6 +1314,136 @@ func _open_terminal_popup() -> void:
 func _close_terminal_popup_to_play() -> void:
 	close_popups()
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _build_chop_shop_popup() -> void:
+	_chop_shop_layer = CanvasLayer.new()
+	_chop_shop_layer.name = "HubChopShopPopup"
+	_chop_shop_layer.layer = 34
+	_chop_shop_layer.visible = false
+	add_child(_chop_shop_layer)
+
+	var root := Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_chop_shop_layer.add_child(root)
+
+	var dim := ColorRect.new()
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.color = Color(0.01, 0.02, 0.04, 0.58)
+	dim.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and (ev as InputEventMouseButton).pressed:
+			_close_terminal_popup_to_play()
+	)
+	root.add_child(dim)
+
+	var panel := PanelContainer.new()
+	panel.set_anchors_preset(Control.PRESET_CENTER)
+	panel.offset_left = -240.0
+	panel.offset_right = 240.0
+	panel.offset_top = -175.0
+	panel.offset_bottom = 175.0
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.05, 0.08, 0.13, 0.97)
+	sb.border_color = Color(1.0, 0.72, 0.16, 0.92)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(8)
+	sb.set_content_margin_all(20)
+	panel.add_theme_stylebox_override("panel", sb)
+	root.add_child(panel)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 10)
+	panel.add_child(vb)
+
+	var title := Label.new()
+	title.text = "CHOP-SHOP & TRANSPONDER RESPRAY"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 18)
+	title.modulate = Color(1.0, 0.78, 0.22)
+	vb.add_child(title)
+
+	_chop_shop_status_lbl = Label.new()
+	_chop_shop_status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_chop_shop_status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_chop_shop_status_lbl.add_theme_font_size_override("font_size", 13)
+	vb.add_child(_chop_shop_status_lbl)
+
+	var salvage_btn := Button.new()
+	salvage_btn.text = "Salvage Vehicle Voucher (+450 CR, +25 Scrap, +10 Alloy)"
+	salvage_btn.custom_minimum_size = Vector2(0, 44)
+	salvage_btn.pressed.connect(_on_chop_shop_salvage)
+	vb.add_child(salvage_btn)
+
+	var respray_btn := Button.new()
+	respray_btn.text = "Transponder Respray — Wipe Heat (150 CR)"
+	respray_btn.custom_minimum_size = Vector2(0, 44)
+	respray_btn.pressed.connect(_on_chop_shop_respray)
+	vb.add_child(respray_btn)
+
+	var close_btn := Button.new()
+	close_btn.text = "Close"
+	close_btn.custom_minimum_size = Vector2(0, 36)
+	close_btn.pressed.connect(_close_terminal_popup_to_play)
+	vb.add_child(close_btn)
+
+
+func _open_chop_shop_popup() -> void:
+	if _chop_shop_layer == null:
+		return
+	_refresh_chop_shop_status()
+	_chop_shop_layer.visible = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func _refresh_chop_shop_status() -> void:
+	if _chop_shop_status_lbl == null:
+		return
+	var sm := get_node_or_null("/root/SaveManager")
+	var vouchers := int(sm.get("vehicle_vouchers")) if (sm != null and sm.get("vehicle_vouchers") != null) else 0
+	var cr := int(sm.get("mission_credits")) if sm != null else 0
+	var scrap := int(sm.get("scrap_parts")) if sm != null else 0
+	var heat_lvl := 0
+	if get_tree() != null:
+		var hm := get_tree().get_first_node_in_group("corporate_heat_manager")
+		if hm != null and hm.has_method("get_heat_level"):
+			heat_lvl = int(hm.call("get_heat_level"))
+	_chop_shop_status_lbl.text = "VOUCHERS: %d   |   CREDITS: %d CR   |   SCRAP: %d   |   HEAT: %d★" % [vouchers, cr, scrap, heat_lvl]
+
+
+func _on_chop_shop_salvage() -> void:
+	var sm := get_node_or_null("/root/SaveManager")
+	var hud := get_tree().get_first_node_in_group("combat_hud") if get_tree() != null else null
+	if sm == null or not sm.has_method("spend_vehicle_voucher") or not bool(sm.call("spend_vehicle_voucher", 1)):
+		if hud != null and hud.has_method("show_toast"):
+			hud.call("show_toast", "No captured vehicle vouchers! Hijack Megacorp cruisers or convoys to earn vouchers.", 3.5)
+		return
+	if sm.has_method("add_credits"):
+		sm.call("add_credits", 450)
+	if sm.has_method("add_scrap_parts"):
+		sm.call("add_scrap_parts", 25)
+	if sm.has_method("add_resource"):
+		sm.call("add_resource", "alloy", 10)
+	if sm.has_method("save_profile"):
+		sm.call("save_profile")
+	if hud != null and hud.has_method("show_toast"):
+		hud.call("show_toast", "CHOP-SHOP SALVAGE: +450 CR, +25 Scrap, +10 Alloy!", 3.5)
+	_refresh_chop_shop_status()
+
+
+func _on_chop_shop_respray() -> void:
+	var sm := get_node_or_null("/root/SaveManager")
+	var hud := get_tree().get_first_node_in_group("combat_hud") if get_tree() != null else null
+	if sm == null or int(sm.get("mission_credits")) < 150:
+		if hud != null and hud.has_method("show_toast"):
+			hud.call("show_toast", "Need 150 CR for Transponder Respray!", 3.0)
+		return
+	var hm := get_tree().get_first_node_in_group("corporate_heat_manager") if get_tree() != null else null
+	sm.set("mission_credits", int(sm.get("mission_credits")) - 150)
+	if hm != null and hm.has_method("clear_heat_instant"):
+		hm.call("clear_heat_instant", "TRANSPONDER RESPRAY")
+	if sm.has_method("save_profile"):
+		sm.call("save_profile")
+	_refresh_chop_shop_status()
 
 
 # ---------------------------------------------------------------------------

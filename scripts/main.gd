@@ -33,6 +33,11 @@ const ConvoyHaulerScript = preload("res://core/narrative/convoy_hauler.gd")
 const EnemyBaseScript = preload("res://core/enemies/enemy_base.gd")
 const TutorialHarvesterShowcaseScript = preload("res://core/enemies/tutorial_harvester_showcase.gd")
 const CorporateHeatManagerScript = preload("res://core/world/corporate_heat_manager.gd")
+const MegacorpMarketScript = preload("res://core/economy/megacorp_market.gd")
+const MarketTerminalUISceneScript = preload("res://core/ui/market_terminal_ui.gd")
+const HeistManagerScript = preload("res://core/missions/heist_manager.gd")
+const HeistPlanningUIScript = preload("res://core/ui/heist_planning_ui.gd")
+const SafehouseManagerScript = preload("res://core/world/safehouse_manager.gd")
 const HoverBikeRaceScript = preload("res://core/world/hover_bike_race.gd")
 const BountyBoardScript = preload("res://core/world/bounty_board.gd")
 const ReconDroneScript = preload("res://core/player/recon_drone.gd")
@@ -72,6 +77,11 @@ var pause_menu: CanvasLayer = null
 var tutorial_hud: CanvasLayer = null
 var comms_banner: CanvasLayer = null
 var corporate_heat_manager: Node = null
+var megacorp_market: MegacorpMarket = null
+var market_terminal_ui: CanvasLayer = null
+var heist_manager: Node = null
+var heist_planning_ui: CanvasLayer = null
+var safehouse_manager: Node = null
 var recon_drone: Node3D = null
 var photo_mode: CanvasLayer = null
 var vehicle_selector_ui: CanvasLayer = null
@@ -149,6 +159,10 @@ func _ready() -> void:
 		world_map_ui.connect("fast_travel_target_requested", _on_fast_travel_target_requested)
 	if world_map_ui.has_signal("scrapyard_hub_requested"):
 		world_map_ui.connect("scrapyard_hub_requested", enter_scrapyard_hub)
+	if world_map_ui.has_signal("market_requested"):
+		world_map_ui.connect("market_requested", open_market_terminal)
+	if world_map_ui.has_signal("heist_board_requested"):
+		world_map_ui.connect("heist_board_requested", open_heist_planning_board)
 	if world_map_ui.has_signal("map_toggled"):
 		world_map_ui.connect("map_toggled", _on_world_map_toggled)
 
@@ -221,6 +235,37 @@ func _ready() -> void:
 	corporate_heat_manager = CorporateHeatManagerScript.new()
 	corporate_heat_manager.name = "CorporateHeatManager"
 	add_child(corporate_heat_manager)
+
+	megacorp_market = MegacorpMarketScript.new() as MegacorpMarket
+	megacorp_market.name = "MegacorpMarket"
+	add_child(megacorp_market)
+	if SaveManager != null and SaveManager.has_method("get_market_state"):
+		megacorp_market.from_save_dict(SaveManager.get_market_state())
+	_omni_stock_price = megacorp_market.get_price("OMNI")
+
+	market_terminal_ui = MarketTerminalUISceneScript.new() as CanvasLayer
+	market_terminal_ui.name = "MarketTerminalUI"
+	add_child(market_terminal_ui)
+	market_terminal_ui.call("bind_market", megacorp_market)
+
+	heist_manager = HeistManagerScript.new() as Node
+	heist_manager.name = "HeistManager"
+	add_child(heist_manager)
+	heist_manager.call("bind_dependencies", corporate_heat_manager, megacorp_market)
+	heist_manager.connect("heist_travel_requested", _on_heist_travel_requested)
+
+	heist_planning_ui = HeistPlanningUIScript.new() as CanvasLayer
+	heist_planning_ui.name = "HeistPlanningUI"
+	add_child(heist_planning_ui)
+	heist_planning_ui.connect("launch_heist_requested", _on_launch_heist_requested)
+
+	safehouse_manager = SafehouseManagerScript.new() as Node
+	safehouse_manager.name = "SafehouseManager"
+	add_child(safehouse_manager)
+	safehouse_manager.call("bind_heat_manager", corporate_heat_manager)
+	safehouse_manager.connect("market_requested", open_market_terminal)
+	safehouse_manager.connect("heist_board_requested", open_heist_planning_board)
+	safehouse_manager.connect("sidekick_selector_requested", open_hub_sidekick_selector)
 
 	recon_drone = ReconDroneScript.new() as Node3D
 	recon_drone.name = "ReconDrone"
@@ -296,7 +341,10 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	_omni_stock_price = maxf(0.42, _omni_stock_price - delta * 1.15)
+	if megacorp_market != null and is_instance_valid(megacorp_market):
+		_omni_stock_price = megacorp_market.get_price("OMNI")
+	else:
+		_omni_stock_price = maxf(0.42, _omni_stock_price - delta * 1.15)
 	if _stock_billboard != null and _stock_billboard.has_method("update_price"):
 		_stock_billboard.call("update_price", _omni_stock_price)
 	_minimap_timer += delta
@@ -403,7 +451,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			if get_viewport():
 				get_viewport().set_input_as_handled()
 			get_tree().change_scene_to_file("res://core/ui/main_menu.tscn")
-		elif (_active_hub_node != null and is_instance_valid(_active_hub_node) and _active_hub_node.has_method("is_popup_open") and bool(_active_hub_node.call("is_popup_open"))) or _is_world_map_open() or (workbench_ui != null and workbench_ui.visible) or (skill_tree_ui != null and skill_tree_ui.visible) or (mod_manager_ui != null and mod_manager_ui.visible):
+		elif (market_terminal_ui != null and market_terminal_ui.visible) or (heist_planning_ui != null and heist_planning_ui.visible) or (safehouse_manager != null and safehouse_manager.is_menu_open()) or (_active_hub_node != null and is_instance_valid(_active_hub_node) and _active_hub_node.has_method("is_popup_open") and bool(_active_hub_node.call("is_popup_open"))) or _is_world_map_open() or (workbench_ui != null and workbench_ui.visible) or (skill_tree_ui != null and skill_tree_ui.visible) or (mod_manager_ui != null and mod_manager_ui.visible):
 			_close_overlay_set()
 			_release_tutorial_aggro_pause()
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -561,6 +609,9 @@ func is_overlay_open() -> bool:
 		or (workbench_ui != null and workbench_ui.visible)
 		or (skill_tree_ui != null and skill_tree_ui.visible)
 		or (mod_manager_ui != null and mod_manager_ui.visible)
+		or (market_terminal_ui != null and market_terminal_ui.visible)
+		or (heist_planning_ui != null and heist_planning_ui.visible)
+		or (safehouse_manager != null and bool(safehouse_manager.call("is_menu_open")))
 		or (air_support_manager != null and is_instance_valid(air_support_manager) and air_support_manager.has_method("is_selector_open") and bool(air_support_manager.call("is_selector_open")))
 	)
 
@@ -644,6 +695,12 @@ func _close_overlay_set() -> void:
 		skill_tree_ui.visible = false
 	if mod_manager_ui != null:
 		mod_manager_ui.visible = false
+	if market_terminal_ui != null:
+		market_terminal_ui.visible = false
+	if heist_planning_ui != null:
+		heist_planning_ui.visible = false
+	if safehouse_manager != null and safehouse_manager.has_method("close_menu"):
+		safehouse_manager.call("close_menu")
 	if npc_interaction_bar != null and npc_interaction_bar.has_method("close_bar"):
 		npc_interaction_bar.call("close_bar")
 
@@ -784,6 +841,14 @@ func enter_scrapyard_hub(trigger_autosave: bool = true) -> void:
 		hub.connect("cosmetics_requested", open_hub_cosmetics)
 	if hub.has_signal("sidekick_selector_requested"):
 		hub.connect("sidekick_selector_requested", open_hub_sidekick_selector)
+	if hub.has_signal("market_terminal_requested"):
+		hub.connect("market_terminal_requested", open_market_terminal)
+	if hub.has_signal("heist_board_requested"):
+		hub.connect("heist_board_requested", open_heist_planning_board)
+	if corporate_heat_manager != null and corporate_heat_manager.has_method("set_active_state"):
+		corporate_heat_manager.call("set_active_state", "scrapyard_hub", "NY")
+	if safehouse_manager != null:
+		safehouse_manager.call("clear_safehouse")
 
 	var sp: Vector3 = hub.get("spawn_point") if hub.get("spawn_point") is Vector3 else Vector3(0.0, 1.2, 11.5)
 	_warp_player_and_sidekick_safely(sp)
@@ -884,6 +949,27 @@ func open_hub_sidekick_selector() -> void:
 	_close_overlay_set()
 	if pause_menu != null and pause_menu.has_method("open_sidekick_selector"):
 		pause_menu.call("open_sidekick_selector")
+
+
+func open_market_terminal() -> void:
+	_close_overlay_set()
+	if market_terminal_ui != null:
+		market_terminal_ui.call("open_terminal")
+
+
+func open_heist_planning_board() -> void:
+	_close_overlay_set()
+	if heist_planning_ui != null:
+		heist_planning_ui.call("open_board")
+
+
+func _on_launch_heist_requested(heist_id: String, approach: String, crew_ids: Array) -> void:
+	if heist_manager != null:
+		heist_manager.call("start_heist", heist_id, approach, crew_ids, _active_hub_id)
+
+
+func _on_heist_travel_requested(hub_id: String) -> void:
+	_perform_fast_travel(hub_id, Vector2.ZERO, false)
 
 
 func _play_campaign_intro_cutscene() -> void:
@@ -1059,6 +1145,13 @@ func _perform_fast_travel(hub_id: String, landmark_offset_xz: Vector2, trigger_a
 		_trigger_autosave()
 	if comms_banner != null and comms_banner.has_method("play_corp_pa"):
 		comms_banner.call("play_corp_pa", str(hub.get("megacorp", "OmniSynergy")), hub_id)
+	if corporate_heat_manager != null and corporate_heat_manager.has_method("set_active_state"):
+		corporate_heat_manager.call("set_active_state", hub_id, state_code)
+	if safehouse_manager != null:
+		var is_lib := SaveManager != null and SaveManager.completed_mission_hubs.has(hub_id)
+		safehouse_manager.call("spawn_for_hub", gen, hub_id, Vector3(-7.2, spawn_pos.y - 1.5, -3.8), is_lib)
+	if heist_manager != null:
+		heist_manager.call("notify_hub_loaded", hub_id)
 	SignalBus.sector_loaded.emit(str(hub.get("name", hub_id)), hub_id, 7001, biome_id)
 	SignalBus.ai_log_message.emit("[OVERRIDE] Fast traveled to %s (%s)." % [str(hub.get("name", hub_id)), USWorldMap.get_biome_label(biome_id)])
 
@@ -1548,6 +1641,13 @@ func _load_neon_megacity_plaza() -> void:
 	}
 	_spawn_governor_for_hub(plaza, "nyc_spire", Vector3(2.8, 0.0, -3.6))
 	_reposition_megastructure_for_state("nyc_spire", 0.0)
+	if corporate_heat_manager != null and corporate_heat_manager.has_method("set_active_state"):
+		corporate_heat_manager.call("set_active_state", "nyc_spire", "NY")
+	if safehouse_manager != null:
+		var ny_lib := SaveManager != null and SaveManager.completed_mission_hubs.has("nyc_spire")
+		safehouse_manager.call("spawn_for_hub", plaza, "nyc_spire", Vector3(-6.8, 0.0, -3.2), ny_lib)
+	if heist_manager != null:
+		heist_manager.call("notify_hub_loaded", "nyc_spire")
 	var gov_glb := _active_governor.loaded_glb_path if (_active_governor != null and is_instance_valid(_active_governor)) else "none"
 	print("[TUTORIAL] Governor GLB: %s" % gov_glb)
 	print("[TUTORIAL] Live Evil AI Showcase active: Tier %d" % _showcase_tier)

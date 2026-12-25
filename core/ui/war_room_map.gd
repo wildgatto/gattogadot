@@ -14,6 +14,8 @@ signal map_toggled(is_open: bool)
 signal federal_core_selected()
 signal chaos_tier_selected(tier: int)
 signal scrapyard_hub_requested()
+signal market_requested()
+signal heist_board_requested()
 
 const STATE_GEOGRAPHY_PATH: String = "res://packs/base_campaign/data/state_geography.json"
 const GOVERNORS_PATH: String = "res://packs/base_campaign/data/governors.json"
@@ -587,6 +589,30 @@ func _build_ui() -> void:
 	var header_spacer := Control.new()
 	header_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header_bar.add_child(header_spacer)
+
+	var market_btn := Button.new()
+	market_btn.name = "MarketTerminalButton"
+	market_btn.text = "MARKET"
+	market_btn.custom_minimum_size = Vector2(88.0, 30.0)
+	market_btn.add_theme_font_size_override("font_size", 12)
+	market_btn.add_theme_color_override("font_color", Color(0.28, 1.0, 0.56))
+	market_btn.pressed.connect(func() -> void:
+		set_open(false)
+		market_requested.emit()
+	)
+	header_bar.add_child(market_btn)
+
+	var heist_btn := Button.new()
+	heist_btn.name = "HeistBoardButton"
+	heist_btn.text = "HEISTS"
+	heist_btn.custom_minimum_size = Vector2(82.0, 30.0)
+	heist_btn.add_theme_font_size_override("font_size", 12)
+	heist_btn.add_theme_color_override("font_color", COL_GOLD)
+	heist_btn.pressed.connect(func() -> void:
+		set_open(false)
+		heist_board_requested.emit()
+	)
+	header_bar.add_child(heist_btn)
 
 	var garage_btn := Button.new()
 	garage_btn.name = "ReturnToGarageButton"
