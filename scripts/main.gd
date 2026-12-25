@@ -780,7 +780,7 @@ func enter_harvester_gauntlet() -> void:
 	if SaveManager != null:
 		SaveManager.current_hub_id = _active_hub_id
 	_active_region_banner = "HARVESTER GAUNTLET // ENDLESS ARENA"
-	_apply_sunset_atmosphere()
+	_apply_gauntlet_atmosphere()
 
 	var anchor := get_node_or_null("MegastructureAnchor") as Node3D
 	if anchor != null:
@@ -1689,6 +1689,57 @@ func _apply_sunset_atmosphere() -> void:
 		sun.shadow_blur = 1.5
 		sun.shadow_bias = 0.025
 		sun.directional_shadow_max_distance = 220.0 if is_high else 95.0
+
+
+func _apply_gauntlet_atmosphere() -> void:
+	var is_high := CombatJuice.is_high_quality()
+	if world_env != null and world_env.environment != null:
+		var env := world_env.environment
+		env.background_mode = Environment.BG_SKY
+		env.background_energy_multiplier = 0.65
+		env.tonemap_mode = Environment.TONE_MAPPER_AGX
+		env.tonemap_exposure = 0.96
+		env.sdfgi_enabled = false
+		env.ssao_enabled = is_high
+		env.ssao_radius = 1.4
+		env.ssao_intensity = 2.0
+		env.glow_enabled = is_high
+		env.glow_intensity = 0.78
+		env.glow_bloom = 0.16
+		env.glow_hdr_threshold = 1.02
+		env.fog_enabled = true
+		env.fog_light_color = Color(0.11, 0.08, 0.16)
+		env.fog_density = 0.0085
+		env.fog_aerial_perspective = 0.38
+		env.fog_sun_scatter = 0.10
+		env.fog_sky_affect = 0.0
+		env.volumetric_fog_enabled = is_high
+		env.volumetric_fog_density = 0.0065
+		env.volumetric_fog_anisotropy = 0.62
+		env.volumetric_fog_albedo = Color(0.24, 0.12, 0.22)
+		env.volumetric_fog_sky_affect = 0.0
+
+		var sky := Sky.new()
+		var pmat := ProceduralSkyMaterial.new()
+		pmat.sky_top_color = Color(0.02, 0.03, 0.08)
+		pmat.sky_horizon_color = Color(0.24, 0.06, 0.12)
+		pmat.ground_horizon_color = Color(0.10, 0.04, 0.08)
+		pmat.ground_bottom_color = Color(0.02, 0.02, 0.04)
+		pmat.sky_curve = 0.18
+		pmat.sun_angle_max = 0.0
+		sky.sky_material = pmat
+		env.sky = sky
+
+	if sun != null:
+		sun.rotation_degrees = Vector3(-52.0, -32.0, 0.0)
+		sun.light_color = Color(0.42, 0.56, 0.86)
+		sun.light_energy = 0.42 if is_high else 0.62
+		sun.shadow_enabled = true
+		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+		sun.directional_shadow_blend_splits = true
+		sun.shadow_blur = 1.6
+		sun.shadow_bias = 0.025
+		sun.directional_shadow_max_distance = 120.0 if is_high else 75.0
 
 
 func _apply_shader_recursive(node: Node, shader_mat: ShaderMaterial) -> void:

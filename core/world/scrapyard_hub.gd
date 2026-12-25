@@ -2,11 +2,11 @@ class_name ScrapyardHub
 extends Node3D
 
 ## Playable Home Base Hub: "The Scrapyard Garage"
-## Compact walkable 3D garage & courtyard featuring 4 interactive zones:
-##   1. Vehicle Bay (Hover Bike, Frontier Rover, VTOL Skimmer on illuminated pads)
-##   2. Cyber-President Trophy Hall (50-state liberation wall + up to 6 patrolling presidents)
-##   3. Workbench & Cosmetics Terminal (Weapon Workbench, Skill Tree, Cosmetics)
-##   4. Live DPS Firing Range (3 armored dummies + live 5s DPS scoreboard + Reset)
+## Industrial rebel hangar featuring 4 stylized ink-outlined interactive zones:
+##   1. Vehicle Bay (Hover Bike, Frontier Rover, VTOL Skimmer + Convoy Hauler showcase on beveled rotating turntables)
+##   2. Cyber-President Trophy Hall (recessed backlit 50-state alcove + up to 6 patrolling presidents)
+##   3. Workbench & Cosmetics Terminal (detailed desk, tool rack, monitors, work-lamp, welding sparks)
+##   4. Live DPS Firing Range (lane dividers, 15m/30m/50m markers, ballistic baffles, silhouettes, 3 dummies)
 ## Uses Forward Plus styling with Laptop Low scaling via CombatJuice.is_high_quality().
 
 signal gauntlet_requested()
@@ -21,11 +21,14 @@ const FRONTIER_ROVER_SCRIPT: Script = preload("res://core/vehicles/frontier_rove
 const VTOL_SKIMMER_SCRIPT: Script = preload("res://core/vehicles/vtol_skimmer.gd")
 const SidekickCatalogScript = preload("res://core/companions/sidekick_catalog.gd")
 const GLBModelLoaderScript = preload("res://core/world/glb_model_loader.gd")
+const StylizedMaterialLibScript = preload("res://core/visuals/stylized_material_lib.gd")
 
 const FLOOR_HALF_W: float = 30.0
 const FLOOR_HALF_D: float = 28.0
 const DPS_WINDOW_SEC: float = 5.0
 const MAX_LOUNGE_PRESIDENTS: int = 6
+
+const SHIPPING_CONTAINER_REL: String = "props_and_units/prop_shipping_container.glb"
 
 const VEHICLE_PAD_SPECS: Array[Dictionary] = [
 	{"id": "hover_bike", "label": "HOVER BIKE", "sub": "Fast Recon Speeder  |  [E] Test-Drive", "pos": Vector3(-18.5, 0.0, -7.5), "yaw_deg": 90.0, "color": Color(0.18, 0.92, 1.0)},
@@ -64,6 +67,9 @@ var _lounge_presidents: Array[HubPresidentNPC] = []
 var _state_plaques: Dictionary = {}
 var _trophy_header_label: Label3D = null
 var _dummies: Array[HubTargetDummy] = []
+var _turntable_decks: Array[Node3D] = []
+var _holo_rings: Array[MeshInstance3D] = []
+var _anim_time: float = 0.0
 
 # Live DPS telemetry
 var _hit_history: Array[Dictionary] = []
@@ -82,12 +88,27 @@ var _hud_combo: Label = null
 var _terminal_popup_layer: CanvasLayer = null
 var _is_high_quality: bool = true
 
+# Shared stylized materials
+var _mat_concrete_floor: StandardMaterial3D = null
+var _mat_concrete_dark: StandardMaterial3D = null
+var _mat_wall_corrugated: StandardMaterial3D = null
+var _mat_steel: StandardMaterial3D = null
+var _mat_steel_outlined: StandardMaterial3D = null
+var _mat_gunmetal: StandardMaterial3D = null
+var _mat_hazard: StandardMaterial3D = null
+var _mat_emissive_amber: StandardMaterial3D = null
+var _mat_emissive_cyan: StandardMaterial3D = null
+var _mat_emissive_green: StandardMaterial3D = null
+var _mat_emissive_red: StandardMaterial3D = null
+var _mat_emissive_warm_bulb: StandardMaterial3D = null
+
 
 func _ready() -> void:
 	name = "ScrapyardGarage"
 	add_to_group("scrapyard_hub")
 	_is_high_quality = CombatJuice.is_high_quality()
 
+	_init_materials()
 	_build_garage_shell()
 	_build_lighting()
 	_build_vehicle_bay()
@@ -115,6 +136,8 @@ func cleanup() -> void:
 	_parked_vehicles.clear()
 	_lounge_presidents.clear()
 	_dummies.clear()
+	_turntable_decks.clear()
+	_holo_rings.clear()
 
 
 func is_popup_open() -> bool:
@@ -127,6 +150,16 @@ func close_popups() -> void:
 
 
 func _process(delta: float) -> void:
+	_anim_time += delta
+	for i in range(_turntable_decks.size()):
+		var deck := _turntable_decks[i]
+		if deck != null and is_instance_valid(deck):
+			var speed := 0.24 if (i % 2 == 0) else -0.20
+			deck.rotate_y(delta * speed)
+	for j in range(_holo_rings.size()):
+		var ring := _holo_rings[j]
+		if ring != null and is_instance_valid(ring):
+			ring.position.y = 0.26 + sin(_anim_time * 2.2 + float(j) * 1.1) * 0.05
 	_prune_dps_history()
 	for p in _lounge_presidents:
 		if p != null and is_instance_valid(p):
@@ -135,69 +168,115 @@ func _process(delta: float) -> void:
 
 
 # ---------------------------------------------------------------------------
-# Garage Shell & Courtyard Architecture
+# Stylized Material Palette
+# ---------------------------------------------------------------------------
+
+func _init_materials() -> void:
+	_mat_concrete_floor = StylizedMaterialLibScript.make_concrete_material(
+		Color(0.24, 0.26, 0.30), Vector3(12.0, 11.0, 1.0), true, false
+	)
+	_mat_concrete_floor.roughness = 0.72
+	_mat_concrete_floor.metallic = 0.16
+
+	_mat_concrete_dark = StylizedMaterialLibScript.make_concrete_material(
+		Color(0.14, 0.16, 0.20), Vector3(6.0, 3.0, 1.0), false, true, 0.014
+	)
+
+	_mat_wall_corrugated = StylizedMaterialLibScript.make_corrugated_metal_material(
+		Color(0.16, 0.18, 0.24), Vector3(10.0, 2.2, 1.0), 0.56, 0.46, true, 0.018
+	)
+
+	_mat_steel = StylizedMaterialLibScript.make_gunmetal_material(
+		Color(0.11, 0.13, 0.17), Vector3(3.0, 1.0, 1.0), 0.80, 0.34, false, false
+	)
+
+	_mat_steel_outlined = StylizedMaterialLibScript.make_gunmetal_material(
+		Color(0.11, 0.13, 0.17), Vector3(2.0, 2.0, 1.0), 0.80, 0.32, false, true, 0.016
+	)
+
+	_mat_gunmetal = StylizedMaterialLibScript.make_gunmetal_material(
+		Color(0.14, 0.17, 0.22), Vector3(2.0, 2.0, 1.0), 0.72, 0.36, true, true, 0.016
+	)
+
+	_mat_hazard = StylizedMaterialLibScript.make_hazard_material(
+		Color(0.96, 0.68, 0.12), Color(0.08, 0.09, 0.11), Vector3(6.0, 1.0, 1.0), true, 0.014
+	)
+
+	_mat_emissive_amber = StylizedMaterialLibScript.make_emissive_material(Color(1.0, 0.66, 0.14), 2.1)
+	_mat_emissive_cyan = StylizedMaterialLibScript.make_emissive_material(Color(0.16, 0.90, 1.0), 2.3)
+	_mat_emissive_green = StylizedMaterialLibScript.make_emissive_material(Color(0.28, 1.0, 0.62), 2.0)
+	_mat_emissive_red = StylizedMaterialLibScript.make_emissive_material(Color(1.0, 0.24, 0.26), 2.2)
+	_mat_emissive_warm_bulb = StylizedMaterialLibScript.make_emissive_material(Color(1.0, 0.84, 0.56), 3.0)
+
+
+# ---------------------------------------------------------------------------
+# Garage Shell & Industrial Hangar Architecture
 # ---------------------------------------------------------------------------
 
 func _build_garage_shell() -> void:
-	var concrete_mat := StandardMaterial3D.new()
-	concrete_mat.albedo_color = Color(0.18, 0.20, 0.23)
-	concrete_mat.roughness = 0.80
-	concrete_mat.metallic = 0.14
+	# Weathered concrete bay floor with expansion joints & oil/scuff detail
+	_add_solid_box("GarageFloor", Vector3(FLOOR_HALF_W * 2.0, 1.0, FLOOR_HALF_D * 2.0), Vector3(0.0, -0.5, 0.0), _mat_concrete_floor)
 
-	var wall_mat := StandardMaterial3D.new()
-	wall_mat.albedo_color = Color(0.13, 0.15, 0.19)
-	wall_mat.roughness = 0.72
-	wall_mat.metallic = 0.28
+	# Painted bay floor lane markings & safety borders
+	_build_floor_markings()
 
-	var steel_mat := StandardMaterial3D.new()
-	steel_mat.albedo_color = Color(0.09, 0.11, 0.14)
-	steel_mat.metallic = 0.82
-	steel_mat.roughness = 0.34
-
-	var stripe_amber := StandardMaterial3D.new()
-	stripe_amber.albedo_color = Color(1.0, 0.68, 0.16)
-	stripe_amber.emission_enabled = true
-	stripe_amber.emission = Color(1.0, 0.64, 0.12)
-	stripe_amber.emission_energy_multiplier = 1.6 if _is_high_quality else 0.9
-
-	var stripe_cyan := StandardMaterial3D.new()
-	stripe_cyan.albedo_color = Color(0.16, 0.88, 1.0)
-	stripe_cyan.emission_enabled = true
-	stripe_cyan.emission = Color(0.16, 0.88, 1.0)
-	stripe_cyan.emission_energy_multiplier = 1.8 if _is_high_quality else 0.9
-
-	# Solid courtyard + garage floor
-	_add_solid_box("GarageFloor", Vector3(FLOOR_HALF_W * 2.0, 1.0, FLOOR_HALF_D * 2.0), Vector3(0.0, -0.5, 0.0), concrete_mat)
-
-	# Perimeter walls (open sky courtyard feel with industrial corrugated parapet)
+	# Ribbed/corrugated perimeter hangar walls (preserving exact original collisions)
 	var wall_h := 5.8
-	_add_solid_box("NorthWall", Vector3(FLOOR_HALF_W * 2.0, 8.6, 1.2), Vector3(0.0, 4.3, -FLOOR_HALF_D), wall_mat)
-	_add_solid_box("SouthWall", Vector3(FLOOR_HALF_W * 2.0, wall_h, 1.2), Vector3(0.0, wall_h * 0.5, FLOOR_HALF_D), wall_mat)
-	_add_solid_box("WestWall", Vector3(1.2, 8.0, FLOOR_HALF_D * 2.0), Vector3(-FLOOR_HALF_W, 4.0, 0.0), wall_mat)
-	_add_solid_box("EastWall", Vector3(1.2, 8.0, FLOOR_HALF_D * 2.0), Vector3(FLOOR_HALF_W, 4.0, 0.0), wall_mat)
+	_add_solid_box("NorthWall", Vector3(FLOOR_HALF_W * 2.0, 8.6, 1.2), Vector3(0.0, 4.3, -FLOOR_HALF_D), _mat_wall_corrugated)
+	_add_solid_box("SouthWall", Vector3(FLOOR_HALF_W * 2.0, wall_h, 1.2), Vector3(0.0, wall_h * 0.5, FLOOR_HALF_D), _mat_wall_corrugated)
+	_add_solid_box("WestWall", Vector3(1.2, 8.0, FLOOR_HALF_D * 2.0), Vector3(-FLOOR_HALF_W, 4.0, 0.0), _mat_wall_corrugated)
+	_add_solid_box("EastWall", Vector3(1.2, 8.0, FLOOR_HALF_D * 2.0), Vector3(FLOOR_HALF_W, 4.0, 0.0), _mat_wall_corrugated)
 
-	# Structural steel roof trusses spanning garage wings (keeps central courtyard bright and open)
-	for z_pos in [-24.0, -14.0, -4.0, 6.0]:
-		_add_visual_box("WestCanopyBeam_%d" % int(z_pos), Vector3(19.0, 0.55, 0.65), Vector3(-20.0, 7.6, z_pos), steel_mat)
-		_add_visual_box("EastCanopyBeam_%d" % int(z_pos), Vector3(20.0, 0.55, 0.65), Vector3(19.5, 7.6, z_pos), steel_mat)
+	# Hazard base skirting & wainscot steel rails around interior perimeter
+	_add_visual_box("HazardSkirtN", Vector3(FLOOR_HALF_W * 1.96, 0.58, 0.16), Vector3(0.0, 0.29, -FLOOR_HALF_D + 0.68), _mat_hazard)
+	_add_visual_box("HazardSkirtS", Vector3(FLOOR_HALF_W * 1.96, 0.58, 0.16), Vector3(0.0, 0.29, FLOOR_HALF_D - 0.68), _mat_hazard)
+	_add_visual_box("HazardSkirtW", Vector3(0.16, 0.58, FLOOR_HALF_D * 1.96), Vector3(-FLOOR_HALF_W + 0.68, 0.29, 0.0), _mat_hazard)
+	_add_visual_box("HazardSkirtE", Vector3(0.16, 0.58, FLOOR_HALF_D * 1.96), Vector3(FLOOR_HALF_W - 0.68, 0.29, 0.0), _mat_hazard)
 
-	# North Trophy Hall roof overhang + neon fascia bar
-	_add_visual_box("TrophyCanopy", Vector3(30.0, 0.5, 11.0), Vector3(0.0, 8.1, -22.5), steel_mat)
-	_add_visual_box("TrophyNeonTrim", Vector3(29.0, 0.16, 0.2), Vector3(0.0, 7.75, -17.0), stripe_cyan)
+	# Vertical steel structural pilasters along all 4 walls
+	for wx in [-24.0, -12.0, 0.0, 12.0, 24.0]:
+		_add_visual_box("PilasterN_%d" % int(wx), Vector3(0.75, 8.8, 0.85), Vector3(wx, 4.4, -FLOOR_HALF_D + 0.8), _mat_steel_outlined)
+		_add_visual_box("PilasterS_%d" % int(wx), Vector3(0.75, 6.1, 0.85), Vector3(wx, 3.05, FLOOR_HALF_D - 0.8), _mat_steel_outlined)
+	for wz in [-24.0, -14.0, -4.0, 6.0, 16.0]:
+		_add_visual_box("PilasterW_%d" % int(wz), Vector3(0.85, 8.4, 0.75), Vector3(-FLOOR_HALF_W + 0.8, 4.2, wz), _mat_steel_outlined)
+		_add_visual_box("PilasterE_%d" % int(wz), Vector3(0.85, 8.4, 0.75), Vector3(FLOOR_HALF_W - 0.8, 4.2, wz), _mat_steel_outlined)
 
-	# Floor guidance stripes separating zones
-	_add_visual_box("LaneWest", Vector3(0.25, 0.03, 30.0), Vector3(-11.0, 0.02, -2.0), stripe_amber)
-	_add_visual_box("LaneEast", Vector3(0.25, 0.03, 30.0), Vector3(7.0, 0.02, -2.0), stripe_cyan)
-	_add_visual_box("LaneNorth", Vector3(20.0, 0.03, 0.25), Vector3(-2.0, 0.02, -11.5), stripe_cyan)
+	# Overhead steel I-beam roof trusses spanning garage wings with cross-bracing
+	for z_pos in [-24.0, -14.0, -4.0, 6.0, 16.0]:
+		_build_i_beam_truss("WestTruss_%d" % int(z_pos), Vector3(-20.0, 7.6, z_pos), 19.2)
+		_build_i_beam_truss("EastTruss_%d" % int(z_pos), Vector3(19.5, 7.6, z_pos), 20.0)
+	# Longitudinal purlin rails linking trusses together
+	for px in [-27.0, -15.5, 14.0, 27.0]:
+		_add_visual_box("Purlin_%d" % int(px), Vector3(0.32, 0.36, 44.0), Vector3(px, 8.15, -4.0), _mat_steel)
 
-	# Overhead garage sign
+	# Upper metal catwalk / railing framing West, North, and East walls
+	_build_catwalk_run("WestCatwalk", Vector3(-FLOOR_HALF_W + 2.1, 4.75, 0.0), Vector3(2.4, 0.16, 48.0), "east")
+	_build_catwalk_run("EastCatwalk", Vector3(FLOOR_HALF_W - 2.1, 4.75, 4.0), Vector3(2.4, 0.16, 40.0), "west")
+	_build_catwalk_run("NorthCatwalkW", Vector3(-20.5, 4.75, -FLOOR_HALF_D + 2.1), Vector3(14.0, 0.16, 2.4), "south")
+	_build_catwalk_run("NorthCatwalkE", Vector3(20.5, 4.75, -FLOOR_HALF_D + 2.1), Vector3(14.0, 0.16, 2.4), "south")
+
+	# Massive shuttered hangar bay doors with subtle warm exterior rim light
+	_build_hangar_door("SouthHangarDoor", Vector3(0.0, 0.0, FLOOR_HALF_D - 0.92), 16.0, 5.2, 0.0)
+	_build_hangar_door("WestHangarDoor", Vector3(-FLOOR_HALF_W + 0.92, 0.0, 0.0), 14.0, 4.8, 90.0)
+
+	# Distant skyline towers using urban_facade.gdshader outside the open bay courtyard
+	_build_background_skyline()
+
+	# North Trophy Hall roof overhang + lit fascia trim
+	_add_visual_box("TrophyCanopy", Vector3(30.0, 0.52, 11.2), Vector3(0.0, 8.1, -22.5), _mat_steel_outlined)
+	_add_visual_box("TrophyCanopyLip", Vector3(30.4, 0.28, 0.45), Vector3(0.0, 7.82, -16.8), _mat_gunmetal)
+	_add_visual_box("TrophyNeonTrim", Vector3(29.2, 0.14, 0.22), Vector3(0.0, 7.66, -16.95), _mat_emissive_cyan)
+
+	# Overhead garage sign with lit steel frame backing
+	_add_visual_box("MainSignBacking", Vector3(13.8, 1.85, 0.35), Vector3(0.0, 7.1, -27.05), _mat_steel_outlined)
+	_add_visual_box("MainSignTrimTop", Vector3(14.1, 0.14, 0.42), Vector3(0.0, 8.05, -27.02), _mat_emissive_amber)
 	var sign_lbl := Label3D.new()
 	sign_lbl.text = "THE SCRAPYARD GARAGE"
 	sign_lbl.font_size = 64
 	sign_lbl.pixel_size = 0.012
 	sign_lbl.outline_size = 10
 	sign_lbl.modulate = Color(1.0, 0.80, 0.24)
-	sign_lbl.position = Vector3(0.0, 7.1, -26.8)
+	sign_lbl.position = Vector3(0.0, 7.1, -26.78)
 	add_child(sign_lbl)
 
 	# Zone arches / signposts for fast visual orientation
@@ -206,81 +285,352 @@ func _build_garage_shell() -> void:
 	_add_zone_sign("LIVE DPS RANGE\nTest Loadout & Combos", Vector3(17.5, 5.2, -12.0), Color(1.0, 0.48, 0.20))
 	_add_zone_sign("WORKBENCH & DEPLOY", Vector3(-8.5, 4.0, 14.5), Color(0.32, 1.0, 0.64))
 
-	# Compact corner shipping containers / scrapyard props for silhouette depth
-	var crate_orange := StandardMaterial3D.new()
-	crate_orange.albedo_color = Color(0.72, 0.30, 0.12)
-	crate_orange.roughness = 0.62
-	crate_orange.metallic = 0.25
-	var crate_teal := StandardMaterial3D.new()
-	crate_teal.albedo_color = Color(0.12, 0.36, 0.44)
-	crate_teal.roughness = 0.60
-	crate_teal.metallic = 0.28
-	_add_solid_box("ScrapContainerSW", Vector3(6.0, 2.8, 2.6), Vector3(-25.5, 1.4, 18.0), crate_orange)
-	_add_solid_box("ScrapContainerSE", Vector3(5.6, 2.8, 2.6), Vector3(24.5, 1.4, 18.5), crate_teal)
-	_add_solid_box("ToolStackNW", Vector3(2.8, 2.2, 2.2), Vector3(-26.8, 1.1, -22.5), crate_teal)
+	# Corner shipping containers & scrapyard props (AssetResolver GLB with stylized fallback)
+	_add_container_prop("ScrapContainerSW", Vector3(-25.5, 1.4, 18.0), Vector3(6.0, 2.8, 2.6), Color(0.72, 0.30, 0.12), 0.0)
+	_add_container_prop("ScrapContainerSE", Vector3(24.5, 1.4, 18.5), Vector3(5.6, 2.8, 2.6), Color(0.12, 0.38, 0.46), 180.0)
+	_add_container_prop("ToolStackNW", Vector3(-26.8, 1.1, -22.5), Vector3(2.8, 2.2, 2.2), Color(0.16, 0.38, 0.44), 90.0)
+
+	# Stacked oil drums near workbench & south bay for industrial silhouette breakup
+	var drum_mat := StylizedMaterialLibScript.make_corrugated_metal_material(
+		Color(0.62, 0.22, 0.14), Vector3(2.0, 1.0, 1.0), 0.45, 0.55, true, 0.015
+	)
+	for dpos in [
+		Vector3(-13.0, 0.55, 15.8),
+		Vector3(-12.2, 0.55, 16.4),
+		Vector3(-12.6, 1.65, 16.1),
+		Vector3(26.2, 0.55, 12.2),
+		Vector3(26.8, 0.55, 13.0),
+	]:
+		var drum := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.36
+		cm.bottom_radius = 0.36
+		cm.height = 1.1
+		cm.radial_segments = 12
+		cm.material = drum_mat
+		drum.mesh = cm
+		drum.position = dpos
+		add_child(drum)
 
 
-func _build_lighting() -> void:
-	var light_specs := [
-		{"pos": Vector3(-16.0, 6.8, 0.0), "color": Color(0.35, 0.88, 1.0), "energy": 3.0, "range": 22.0},
-		{"pos": Vector3(0.0, 6.8, -20.0), "color": Color(1.0, 0.82, 0.48), "energy": 3.2, "range": 24.0},
-		{"pos": Vector3(16.5, 6.8, -6.0), "color": Color(1.0, 0.66, 0.36), "energy": 2.8, "range": 24.0},
-		{"pos": Vector3(-4.0, 6.2, 12.0), "color": Color(0.45, 0.96, 0.82), "energy": 2.4, "range": 20.0},
+func _build_floor_markings() -> void:
+	var lane_yellow := StylizedMaterialLibScript.make_emissive_material(Color(1.0, 0.68, 0.16), 1.35)
+	var lane_cyan := StylizedMaterialLibScript.make_emissive_material(Color(0.16, 0.88, 1.0), 1.45)
+
+	# Main guidance lanes separating zones
+	_add_visual_box("LaneWest", Vector3(0.28, 0.025, 30.0), Vector3(-11.0, 0.018, -2.0), lane_yellow)
+	_add_visual_box("LaneWestHazard", Vector3(0.75, 0.015, 30.0), Vector3(-11.6, 0.012, -2.0), _mat_hazard)
+	_add_visual_box("LaneEast", Vector3(0.28, 0.025, 30.0), Vector3(7.0, 0.018, -2.0), lane_cyan)
+	_add_visual_box("LaneEastHazard", Vector3(0.75, 0.015, 30.0), Vector3(7.6, 0.012, -2.0), _mat_hazard)
+	_add_visual_box("LaneNorth", Vector3(20.0, 0.025, 0.28), Vector3(-2.0, 0.018, -11.5), lane_cyan)
+
+	# Central spawn apron circle
+	var apron := MeshInstance3D.new()
+	apron.name = "SpawnApron"
+	var ap_m := CylinderMesh.new()
+	ap_m.top_radius = 3.2
+	ap_m.bottom_radius = 3.35
+	ap_m.height = 0.03
+	ap_m.radial_segments = 24
+	ap_m.material = _mat_gunmetal
+	apron.mesh = ap_m
+	apron.position = Vector3(0.0, 0.015, 11.5)
+	add_child(apron)
+
+	var apron_ring := MeshInstance3D.new()
+	var ar_t := TorusMesh.new()
+	ar_t.inner_radius = 3.05
+	ar_t.outer_radius = 3.22
+	ar_t.material = lane_cyan
+	apron_ring.mesh = ar_t
+	apron_ring.position = Vector3(0.0, 0.032, 11.5)
+	add_child(apron_ring)
+
+	# Dashed runway stripes leading from spawn to Hangar Door & Trophy Hall
+	for dz in [2.0, -2.0, -6.0, -10.0]:
+		_add_visual_box("CenterDash_%d" % int(dz), Vector3(0.45, 0.02, 1.8), Vector3(-2.0, 0.016, dz), lane_yellow)
+
+
+func _build_i_beam_truss(node_name: String, center: Vector3, span_x: float) -> void:
+	var root := Node3D.new()
+	root.name = node_name
+	root.position = center
+	add_child(root)
+
+	# Bottom flange, web, top flange
+	_add_child_box(root, Vector3(span_x, 0.14, 0.72), Vector3(0.0, -0.34, 0.0), _mat_steel_outlined)
+	_add_child_box(root, Vector3(span_x, 0.62, 0.20), Vector3(0.0, 0.0, 0.0), _mat_steel)
+	_add_child_box(root, Vector3(span_x, 0.14, 0.72), Vector3(0.0, 0.36, 0.0), _mat_steel_outlined)
+
+	# Diagonal lattice bracing struts inside truss bay
+	var segs := 6
+	var step := span_x / float(segs)
+	for i in range(segs):
+		var sx := -span_x * 0.5 + step * (float(i) + 0.5)
+		var brace := _add_child_box(root, Vector3(step * 1.15, 0.12, 0.16), Vector3(sx, 0.72, 0.0), _mat_steel)
+		brace.rotation_degrees.z = 26.0 if (i % 2 == 0) else -26.0
+	_add_child_box(root, Vector3(span_x, 0.18, 0.52), Vector3(0.0, 1.08, 0.0), _mat_steel_outlined)
+
+
+func _build_catwalk_run(node_name: String, pos: Vector3, deck_size: Vector3, rail_side: String) -> void:
+	var root := Node3D.new()
+	root.name = node_name
+	root.position = pos
+	add_child(root)
+
+	_add_child_box(root, deck_size, Vector3.ZERO, _mat_gunmetal)
+
+	var is_ew := (rail_side == "east" or rail_side == "west")
+	var edge_off := Vector3.ZERO
+	if rail_side == "east":
+		edge_off = Vector3(deck_size.x * 0.46, 0.0, 0.0)
+	elif rail_side == "west":
+		edge_off = Vector3(-deck_size.x * 0.46, 0.0, 0.0)
+	elif rail_side == "south":
+		edge_off = Vector3(0.0, 0.0, deck_size.z * 0.46)
+
+	var rail_len := deck_size.z if is_ew else deck_size.x
+	var top_sz := Vector3(0.09, 0.09, rail_len) if is_ew else Vector3(rail_len, 0.09, 0.09)
+	_add_child_box(root, top_sz, edge_off + Vector3(0.0, 1.08, 0.0), _mat_steel_outlined)
+	_add_child_box(root, top_sz, edge_off + Vector3(0.0, 0.56, 0.0), _mat_steel)
+
+	# Glowing subtle edge trim along catwalk toe-board
+	var trim_sz := Vector3(0.08, 0.14, rail_len) if is_ew else Vector3(rail_len, 0.14, 0.08)
+	_add_child_box(root, trim_sz, edge_off + Vector3(0.0, -0.02, 0.0), _mat_hazard)
+
+	var post_count := int(maxf(3.0, rail_len / 5.0))
+	for i in range(post_count + 1):
+		var t := (float(i) / float(post_count)) - 0.5
+		var p_off := edge_off + (Vector3(0.0, 0.55, t * (rail_len - 0.4)) if is_ew else Vector3(t * (rail_len - 0.4), 0.55, 0.0))
+		_add_child_box(root, Vector3(0.10, 1.15, 0.10), p_off, _mat_steel_outlined)
+		if i % 2 == 0:
+			var knee := _add_child_box(root, Vector3(0.22, 1.9, 0.22), p_off + Vector3(0.0, -1.25, 0.0) - edge_off * 0.55, _mat_steel)
+			if rail_side == "east":
+				knee.rotation_degrees.z = -38.0
+			elif rail_side == "west":
+				knee.rotation_degrees.z = 38.0
+			elif rail_side == "south":
+				knee.rotation_degrees.x = 38.0
+
+
+func _build_hangar_door(node_name: String, base_pos: Vector3, width: float, height: float, yaw_deg: float) -> void:
+	var root := Node3D.new()
+	root.name = node_name
+	root.position = base_pos
+	root.rotation_degrees.y = yaw_deg
+	add_child(root)
+
+	# Heavy steel frame jambs & lintel
+	_add_child_box(root, Vector3(0.75, height + 0.5, 0.9), Vector3(-width * 0.5, (height + 0.5) * 0.5, 0.0), _mat_steel_outlined)
+	_add_child_box(root, Vector3(0.75, height + 0.5, 0.9), Vector3(width * 0.5, (height + 0.5) * 0.5, 0.0), _mat_steel_outlined)
+	_add_child_box(root, Vector3(width + 1.5, 0.85, 1.05), Vector3(0.0, height + 0.2, 0.0), _mat_hazard)
+
+	# Horizontal ribbed shutter slats
+	var slat_count := 8
+	var slat_h := (height - 0.15) / float(slat_count)
+	for i in range(slat_count):
+		var sy := 0.22 + (float(i) + 0.5) * slat_h
+		var mat_use := _mat_gunmetal if (i % 2 == 0) else _mat_wall_corrugated
+		_add_child_box(root, Vector3(width - 0.4, slat_h * 0.90, 0.36), Vector3(0.0, sy, 0.08), mat_use)
+
+	# Subtle warm exterior rim light seeping under the shuttered bay door
+	var rim_mat := StylizedMaterialLibScript.make_emissive_material(Color(1.0, 0.62, 0.24), 2.8 if _is_high_quality else 1.4)
+	_add_child_box(root, Vector3(width - 0.6, 0.12, 0.26), Vector3(0.0, 0.08, -0.05), rim_mat)
+	# Overhead beacon bars flanking lintel
+	_add_child_box(root, Vector3(1.2, 0.22, 0.32), Vector3(-width * 0.36, height + 0.72, -0.25), _mat_emissive_amber)
+	_add_child_box(root, Vector3(1.2, 0.22, 0.32), Vector3(width * 0.36, height + 0.72, -0.25), _mat_emissive_amber)
+
+	# Hazard safety bollards protecting door jambs
+	for bx in [-width * 0.5 - 0.65, width * 0.5 + 0.65]:
+		var bollard := MeshInstance3D.new()
+		var cyl := CylinderMesh.new()
+		cyl.top_radius = 0.22
+		cyl.bottom_radius = 0.26
+		cyl.height = 1.15
+		cyl.radial_segments = 10
+		cyl.material = _mat_hazard
+		bollard.mesh = cyl
+		bollard.position = Vector3(bx, 0.575, -0.95)
+		root.add_child(bollard)
+
+
+func _build_background_skyline() -> void:
+	var tower_specs := [
+		{"pos": Vector3(-52.0, 22.0, -48.0), "sz": Vector3(16.0, 44.0, 14.0), "neon": Color(0.16, 0.90, 1.0)},
+		{"pos": Vector3(-18.0, 28.0, -56.0), "sz": Vector3(18.0, 56.0, 16.0), "neon": Color(1.0, 0.62, 0.16)},
+		{"pos": Vector3(24.0, 26.0, -54.0), "sz": Vector3(16.0, 52.0, 14.0), "neon": Color(0.24, 0.92, 0.72)},
+		{"pos": Vector3(54.0, 20.0, -42.0), "sz": Vector3(14.0, 40.0, 16.0), "neon": Color(1.0, 0.32, 0.28)},
+		{"pos": Vector3(-56.0, 18.0, 22.0), "sz": Vector3(14.0, 36.0, 18.0), "neon": Color(1.0, 0.66, 0.18)},
+		{"pos": Vector3(56.0, 19.0, 24.0), "sz": Vector3(15.0, 38.0, 16.0), "neon": Color(0.16, 0.88, 1.0)},
 	]
-	var max_lights := light_specs.size() if _is_high_quality else 2
-	for i in range(max_lights):
-		var spec: Dictionary = light_specs[i]
-		var l := OmniLight3D.new()
-		l.position = spec["pos"] as Vector3
-		l.light_color = spec["color"] as Color
-		l.light_energy = float(spec["energy"]) if _is_high_quality else float(spec["energy"]) * 0.72
-		l.omni_range = float(spec["range"])
-		l.shadow_enabled = false
-		add_child(l)
+	for i in range(tower_specs.size()):
+		var spec: Dictionary = tower_specs[i]
+		var facade_mat := StylizedMaterialLibScript.make_urban_facade_material(
+			spec["neon"] as Color, Color(1.0, 0.74, 0.36), 9.0, 2.0
+		)
+		_add_visual_box("SkylineTower_%d" % i, spec["sz"] as Vector3, spec["pos"] as Vector3, facade_mat)
+
+
+func _add_container_prop(node_name: String, pos: Vector3, sz: Vector3, tint: Color, yaw_deg: float) -> void:
+	var body := StaticBody3D.new()
+	body.name = node_name
+	body.position = pos
+	body.rotation_degrees.y = yaw_deg
+	var col := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = sz
+	col.shape = bs
+	body.add_child(col)
+
+	var glb_path := AssetResolver.MODELS_ROOT.path_join(SHIPPING_CONTAINER_REL)
+	var loaded := false
+	if ResourceLoader.exists(glb_path):
+		var inst := GLBModelLoaderScript.load_glb(glb_path)
+		if inst != null:
+			AssetResolver.normalize_bounds(inst, maxf(sz.x, sz.z))
+			StylizedMaterialLibScript.apply_ink_outline_recursive(inst, 0.014)
+			inst.position.y = -sz.y * 0.5
+			body.add_child(inst)
+			loaded = true
+
+	if not loaded:
+		var cmat := StylizedMaterialLibScript.make_corrugated_metal_material(
+			tint, Vector3(4.0, 1.5, 1.0), 0.42, 0.56, true, 0.018
+		)
+		_add_child_box(body, sz, Vector3.ZERO, cmat)
+		_add_child_box(body, Vector3(sz.x + 0.08, 0.22, sz.z + 0.08), Vector3(0.0, -sz.y * 0.5 + 0.16, 0.0), _mat_hazard)
+		_add_child_box(body, Vector3(sz.x + 0.06, 0.18, sz.z + 0.06), Vector3(0.0, sz.y * 0.5 - 0.12, 0.0), _mat_steel_outlined)
+
+	add_child(body)
 
 
 # ---------------------------------------------------------------------------
-# Zone 1: Vehicle Bay
+# Atmosphere, Hanging Pendants, SpotLight Pools & Dust Motes
+# ---------------------------------------------------------------------------
+
+func _build_lighting() -> void:
+	# Hanging industrial pendant fixtures with emissive bulbs
+	var pendant_specs := [
+		{"pos": Vector3(-18.5, 7.2, -3.5), "color": Color(0.28, 0.90, 1.0), "energy": 6.5, "range": 18.0, "angle": 54.0, "shadow": true},
+		{"pos": Vector3(0.0, 7.5, -20.0), "color": Color(1.0, 0.84, 0.48), "energy": 7.5, "range": 22.0, "angle": 56.0, "shadow": true},
+		{"pos": Vector3(-9.5, 6.2, 14.2), "color": Color(1.0, 0.72, 0.34), "energy": 6.0, "range": 14.0, "angle": 48.0, "shadow": false},
+		{"pos": Vector3(17.5, 7.2, -5.5), "color": Color(1.0, 0.64, 0.32), "energy": 6.2, "range": 20.0, "angle": 58.0, "shadow": false},
+	]
+	var max_spots := pendant_specs.size() if _is_high_quality else 2
+	for i in range(pendant_specs.size()):
+		var spec: Dictionary = pendant_specs[i]
+		var ppos: Vector3 = spec["pos"] as Vector3
+		var pcol: Color = spec["color"] as Color
+		_build_pendant_fixture("Pendant_%d" % i, ppos, pcol)
+
+		if i < max_spots:
+			var spot := SpotLight3D.new()
+			spot.name = "PoolSpot_%d" % i
+			spot.position = ppos + Vector3(0.0, -0.35, 0.0)
+			spot.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
+			spot.light_color = pcol
+			spot.light_energy = float(spec["energy"]) if _is_high_quality else float(spec["energy"]) * 0.75
+			spot.spot_range = float(spec["range"])
+			spot.spot_angle = float(spec["angle"])
+			spot.spot_attenuation = 1.15
+			spot.shadow_enabled = _is_high_quality and bool(spec["shadow"])
+			add_child(spot)
+
+	# Focused cyan/amber rim accent lights (low intensity for moody depth separation)
+	var rim_specs := [
+		{"pos": Vector3(-24.0, 3.8, -19.5), "color": Color(0.18, 0.90, 1.0), "energy": 2.4, "range": 16.0},
+		{"pos": Vector3(0.0, 2.2, FLOOR_HALF_D - 2.6), "color": Color(1.0, 0.62, 0.24), "energy": 2.8, "range": 16.0},
+	]
+	if _is_high_quality:
+		for r_idx in range(rim_specs.size()):
+			var rs: Dictionary = rim_specs[r_idx]
+			var rim := OmniLight3D.new()
+			rim.name = "RimAccent_%d" % r_idx
+			rim.position = rs["pos"] as Vector3
+			rim.light_color = rs["color"] as Color
+			rim.light_energy = float(rs["energy"])
+			rim.omni_range = float(rs["range"])
+			rim.shadow_enabled = false
+			add_child(rim)
+
+	# Drifting workshop dust motes (GPUParticles3D scaled for Laptop Low)
+	var dust := GPUParticles3D.new()
+	dust.name = "WorkshopDustMotes"
+	dust.amount = 140 if _is_high_quality else 36
+	dust.lifetime = 8.0
+	dust.preprocess = 3.0
+	dust.visibility_aabb = AABB(Vector3(-32, -2, -30), Vector3(64, 14, 60))
+	var pmat := ParticleProcessMaterial.new()
+	pmat.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pmat.emission_box_extents = Vector3(24.0, 3.8, 22.0)
+	pmat.direction = Vector3(0.4, 0.15, 0.2)
+	pmat.spread = 180.0
+	pmat.initial_velocity_min = 0.08
+	pmat.initial_velocity_max = 0.28
+	pmat.gravity = Vector3(0.0, -0.02, 0.0)
+	pmat.scale_min = 0.55
+	pmat.scale_max = 1.25
+	dust.process_material = pmat
+	var dmesh := BoxMesh.new()
+	dmesh.size = Vector3(0.06, 0.06, 0.06)
+	dmesh.material = StylizedMaterialLibScript.make_emissive_material(Color(1.0, 0.90, 0.72), 1.4, 0.42)
+	dust.draw_pass_1 = dmesh
+	dust.position = Vector3(0.0, 4.0, 0.0)
+	add_child(dust)
+
+
+func _build_pendant_fixture(node_name: String, pos: Vector3, glow_color: Color) -> void:
+	var root := Node3D.new()
+	root.name = node_name
+	root.position = pos
+	add_child(root)
+
+	var rod := MeshInstance3D.new()
+	var rm := CylinderMesh.new()
+	rm.top_radius = 0.05
+	rm.bottom_radius = 0.05
+	rm.height = 1.5
+	rm.material = _mat_steel
+	rod.mesh = rm
+	rod.position = Vector3(0.0, 0.75, 0.0)
+	root.add_child(rod)
+
+	var shade := MeshInstance3D.new()
+	var sm := CylinderMesh.new()
+	sm.top_radius = 0.35
+	sm.bottom_radius = 0.95
+	sm.height = 0.48
+	sm.radial_segments = 12
+	sm.material = _mat_steel_outlined
+	shade.mesh = sm
+	shade.position = Vector3(0.0, 0.0, 0.0)
+	root.add_child(shade)
+
+	var bulb := MeshInstance3D.new()
+	var bm := CylinderMesh.new()
+	bm.top_radius = 0.55
+	bm.bottom_radius = 0.55
+	bm.height = 0.08
+	bm.radial_segments = 12
+	bm.material = StylizedMaterialLibScript.make_emissive_material(glow_color, 3.0 if _is_high_quality else 1.6)
+	bulb.mesh = bm
+	bulb.position = Vector3(0.0, -0.22, 0.0)
+	root.add_child(bulb)
+
+
+# ---------------------------------------------------------------------------
+# Zone 1: Vehicle Bay (Beveled Rotating Turntables + AssetResolver Showcase)
 # ---------------------------------------------------------------------------
 
 func _build_vehicle_bay() -> void:
 	for spec in VEHICLE_PAD_SPECS:
 		var pos: Vector3 = spec["pos"] as Vector3
 		var accent: Color = spec["color"] as Color
-		var base_mat := StandardMaterial3D.new()
-		base_mat.albedo_color = Color(0.11, 0.13, 0.17)
-		base_mat.metallic = 0.80
-		base_mat.roughness = 0.32
-
-		var pad := MeshInstance3D.new()
-		var cm := CylinderMesh.new()
-		cm.top_radius = 2.9
-		cm.bottom_radius = 3.1
-		cm.height = 0.14
-		cm.material = base_mat
-		pad.mesh = cm
-		pad.position = pos + Vector3(0.0, 0.07, 0.0)
-		add_child(pad)
-
-		var ring_mat := StandardMaterial3D.new()
-		ring_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		ring_mat.albedo_color = accent
-		ring_mat.emission_enabled = true
-		ring_mat.emission = accent
-		ring_mat.emission_energy_multiplier = 2.4 if _is_high_quality else 1.2
-
-		var ring := MeshInstance3D.new()
-		var tm := TorusMesh.new()
-		tm.inner_radius = 2.68
-		tm.outer_radius = 2.92
-		tm.material = ring_mat
-		ring.mesh = tm
-		ring.position = pos + Vector3(0.0, 0.16, 0.0)
-		add_child(ring)
+		_build_turntable_pad("VehiclePad_%s" % str(spec["id"]), pos, 3.05, accent)
 
 		var plaque := Label3D.new()
 		plaque.text = "%s\n%s" % [str(spec["label"]), str(spec["sub"])]
-		plaque.position = pos + Vector3(3.4, 1.55, 0.0)
+		plaque.position = pos + Vector3(3.6, 1.65, 0.0)
 		plaque.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		plaque.font_size = 24
 		plaque.pixel_size = 0.0068
@@ -290,10 +640,101 @@ func _build_vehicle_bay() -> void:
 
 	reset_parked_vehicles()
 
+	# Dedicated Convoy Hauler showcase turntable loaded via AssetResolver
+	var hauler_pos := Vector3(-20.5, 0.0, -19.5)
+	var hauler_deck := _build_turntable_pad("ConvoyShowcasePad", hauler_pos, 3.65, Color(1.0, 0.68, 0.16))
+	var hauler_vis := AssetResolver.instantiate_first_or_fallback(
+		AssetResolver.DIR_CONVOY_HAULER,
+		func() -> Node3D: return StylizedMeshFactory.build_convoy_hauler(),
+		4.8,
+		Color(1.0, 0.68, 0.16),
+		false
+	)
+	hauler_vis.name = "ShowcaseConvoyHauler"
+	hauler_vis.position = Vector3(0.0, 0.18, 0.0)
+	StylizedMaterialLibScript.apply_ink_outline_recursive(hauler_vis, 0.015)
+	hauler_deck.add_child(hauler_vis)
+
+	var h_lbl := Label3D.new()
+	h_lbl.text = "CONVOY HAULER\nCaptured Megacorp Rig"
+	h_lbl.position = hauler_pos + Vector3(0.0, 3.4, 0.0)
+	h_lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	h_lbl.font_size = 22
+	h_lbl.pixel_size = 0.0068
+	h_lbl.outline_size = 5
+	h_lbl.modulate = Color(1.0, 0.72, 0.22)
+	add_child(h_lbl)
+
 	var reset_term := HubInteractTerminal.new()
 	reset_term.setup("RESET VEHICLES", "[E] Recall Parked Vehicles to Pads", Color(0.18, 0.92, 1.0), reset_parked_vehicles)
 	reset_term.position = Vector3(-13.2, 0.0, 11.2)
 	add_child(reset_term)
+
+
+func _build_turntable_pad(node_name: String, pos: Vector3, radius: float, accent: Color) -> Node3D:
+	var root := Node3D.new()
+	root.name = node_name
+	root.position = pos
+	add_child(root)
+
+	# Outer beveled octagonal hazard curb
+	var curb := MeshInstance3D.new()
+	var curb_m := CylinderMesh.new()
+	curb_m.top_radius = radius + 0.18
+	curb_m.bottom_radius = radius + 0.42
+	curb_m.height = 0.14
+	curb_m.radial_segments = 16
+	curb_m.material = _mat_hazard
+	curb.mesh = curb_m
+	curb.position = Vector3(0.0, 0.07, 0.0)
+	root.add_child(curb)
+
+	# Rotating beveled deck with radial gunmetal spokes
+	var deck := Node3D.new()
+	deck.name = "RotatingDeck"
+	deck.position = Vector3(0.0, 0.14, 0.0)
+	root.add_child(deck)
+	_turntable_decks.append(deck)
+
+	var plate := MeshInstance3D.new()
+	var pm := CylinderMesh.new()
+	pm.top_radius = radius - 0.12
+	pm.bottom_radius = radius + 0.02
+	pm.height = 0.08
+	pm.radial_segments = 16
+	pm.material = _mat_gunmetal
+	plate.mesh = pm
+	plate.position = Vector3(0.0, 0.04, 0.0)
+	deck.add_child(plate)
+
+	var spoke_emissive := StylizedMaterialLibScript.make_emissive_material(accent, 1.8)
+	for s_idx in range(4):
+		var spoke := _add_child_box(deck, Vector3(radius * 1.85, 0.03, 0.14), Vector3(0.0, 0.09, 0.0), spoke_emissive)
+		spoke.rotation_degrees.y = float(s_idx) * 45.0
+
+	# Glowing solid rim ring + floating cyan holographic halo ring
+	var ring_mat := StylizedMaterialLibScript.make_emissive_material(accent, 2.5 if _is_high_quality else 1.2)
+	var ring := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = radius - 0.18
+	tm.outer_radius = radius + 0.02
+	tm.material = ring_mat
+	ring.mesh = tm
+	ring.position = Vector3(0.0, 0.18, 0.0)
+	root.add_child(ring)
+
+	var holo_mat := StylizedMaterialLibScript.make_emissive_material(Color(0.18, 0.92, 1.0), 2.1, 0.50)
+	var holo := MeshInstance3D.new()
+	var hm := TorusMesh.new()
+	hm.inner_radius = radius + 0.08
+	hm.outer_radius = radius + 0.18
+	hm.material = holo_mat
+	holo.mesh = hm
+	holo.position = Vector3(0.0, 0.26, 0.0)
+	root.add_child(holo)
+	_holo_rings.append(holo)
+
+	return deck
 
 
 func reset_parked_vehicles() -> void:
@@ -313,13 +754,13 @@ func reset_parked_vehicles() -> void:
 			"hover_bike":
 				if HOVER_BIKE_SCENE != null:
 					veh = HOVER_BIKE_SCENE.instantiate() as Node3D
-					veh.position = pos + Vector3(0.0, 0.72, 0.0)
+					veh.position = pos + Vector3(0.0, 0.80, 0.0)
 			"frontier_rover":
 				veh = FRONTIER_ROVER_SCRIPT.new() as Node3D
-				veh.position = pos + Vector3(0.0, 0.95, 0.0)
+				veh.position = pos + Vector3(0.0, 1.02, 0.0)
 			"vtol_skimmer":
 				veh = VTOL_SKIMMER_SCRIPT.new() as Node3D
-				veh.position = pos + Vector3(0.0, 1.35, 0.0)
+				veh.position = pos + Vector3(0.0, 1.42, 0.0)
 		if veh != null:
 			veh.name = "HubParked_%s" % vid
 			veh.rotation_degrees = Vector3(0.0, yaw_deg, 0.0)
@@ -328,16 +769,30 @@ func reset_parked_vehicles() -> void:
 
 
 # ---------------------------------------------------------------------------
-# Zone 2: Cyber-President Trophy Hall
+# Zone 2: Cyber-President Trophy Hall (Recessed Backlit Alcove)
 # ---------------------------------------------------------------------------
 
 func _build_trophy_hall() -> void:
-	# Angled sleek display backing frame on the North wall
-	var frame_mat := StandardMaterial3D.new()
-	frame_mat.albedo_color = Color(0.06, 0.09, 0.14)
-	frame_mat.metallic = 0.78
-	frame_mat.roughness = 0.30
-	_add_solid_box("TrophyWallBacking", Vector3(22.5, 6.2, 0.45), Vector3(0.0, 3.3, -26.5), frame_mat)
+	# Recessed backlit alcove housing the 50-state liberation wall
+	_add_solid_box("TrophyWallBacking", Vector3(22.5, 6.2, 0.45), Vector3(0.0, 3.3, -26.5), _mat_gunmetal)
+
+	# Metallic framing pilasters + alcove side reveals + top valance
+	_add_visual_box("TrophyFrameL", Vector3(1.1, 7.2, 1.55), Vector3(-11.6, 3.6, -26.05), _mat_steel_outlined)
+	_add_visual_box("TrophyFrameR", Vector3(1.1, 7.2, 1.55), Vector3(11.6, 3.6, -26.05), _mat_steel_outlined)
+	_add_visual_box("TrophyFrameTop", Vector3(24.4, 0.9, 1.65), Vector3(0.0, 6.85, -26.0), _mat_steel_outlined)
+	_add_visual_box("TrophyBacklightL", Vector3(0.16, 6.2, 0.16), Vector3(-10.95, 3.3, -25.95), _mat_emissive_amber)
+	_add_visual_box("TrophyBacklightR", Vector3(0.16, 6.2, 0.16), Vector3(10.95, 3.3, -25.95), _mat_emissive_amber)
+	_add_visual_box("TrophyBacklightTop", Vector3(22.2, 0.14, 0.22), Vector3(0.0, 6.42, -25.72), _mat_emissive_amber)
+
+	# Raised marble/gunmetal stage curb in front of the Trophy Wall
+	_add_visual_box("TrophyStage", Vector3(22.0, 0.22, 4.6), Vector3(0.0, 0.11, -23.6), _mat_concrete_dark)
+	_add_visual_box("TrophyStageEdge", Vector3(22.2, 0.08, 0.16), Vector3(0.0, 0.22, -21.26), _mat_emissive_amber)
+
+	# Flanking backlit display pedestals
+	for px in [-9.8, 9.8]:
+		_add_visual_box("TrophyPedestal_%d" % int(px), Vector3(1.5, 1.35, 1.5), Vector3(px, 0.675, -22.2), _mat_steel_outlined)
+		_add_visual_box("TrophyPedTrim_%d" % int(px), Vector3(1.6, 0.10, 1.6), Vector3(px, 1.36, -22.2), _mat_emissive_cyan)
+		_add_visual_box("TrophyPedBase_%d" % int(px), Vector3(1.85, 0.16, 1.85), Vector3(px, 0.08, -22.2), _mat_hazard)
 
 	_trophy_header_label = Label3D.new()
 	_trophy_header_label.text = "0 / 50 STATES LIBERATED  •  0 / 45 PRESIDENTS UNLOCKED"
@@ -345,15 +800,19 @@ func _build_trophy_hall() -> void:
 	_trophy_header_label.pixel_size = 0.0082
 	_trophy_header_label.outline_size = 6
 	_trophy_header_label.modulate = Color(1.0, 0.86, 0.32)
-	_trophy_header_label.position = Vector3(0.0, 5.95, -26.15)
+	_trophy_header_label.position = Vector3(0.0, 5.95, -26.05)
 	add_child(_trophy_header_label)
 
-	# 10x5 grid of glowing state liberation plaques
+	# 10x5 grid of glowing state liberation plaques with metallic bevel trim
 	var cols := 10
 	var spacing_x := 2.05
 	var spacing_y := 0.94
 	var start_x := -((float(cols - 1)) * spacing_x) * 0.5
 	var start_y := 4.95
+	var plaque_tex := StylizedMaterialLibScript.get_noise_texture(
+		"plaque_grain", 128, 0.1, 808, false, 1.0, FastNoiseLite.TYPE_SIMPLEX_SMOOTH, 2,
+		Color(0.75, 0.78, 0.84), Color(1.0, 1.0, 1.0)
+	)
 	for i in range(STATE_CODES.size()):
 		var code := STATE_CODES[i]
 		var col_idx := i % cols
@@ -365,9 +824,13 @@ func _build_trophy_hall() -> void:
 		bm.size = Vector3(1.75, 0.72, 0.14)
 		var mat := StandardMaterial3D.new()
 		mat.albedo_color = Color(0.28, 0.08, 0.10)
+		mat.albedo_texture = plaque_tex
+		mat.metallic = 0.42
+		mat.roughness = 0.36
 		mat.emission_enabled = true
 		mat.emission = Color(0.45, 0.12, 0.14)
 		mat.emission_energy_multiplier = 0.55
+		StylizedMaterialLibScript.apply_ink_outline(mat, 0.012)
 		bm.material = mat
 		mi.mesh = bm
 		mi.position = plaque_pos
@@ -465,7 +928,6 @@ func _respawn_lounge_presidents(unlocked_ids: Array) -> void:
 				if pres_specs.size() >= MAX_LOUNGE_PRESIDENTS:
 					break
 
-	# Friendly placeholder info plaque when no presidents are unlocked yet
 	var existing_empty := get_node_or_null("EmptyTrophyNote")
 	if existing_empty != null:
 		existing_empty.queue_free()
@@ -498,16 +960,58 @@ func _respawn_lounge_presidents(unlocked_ids: Array) -> void:
 
 
 # ---------------------------------------------------------------------------
-# Zone 3: Workbench, Cosmetics & Mode Launch Terminals
+# Zone 3: Workbench (Tool Rack, Monitors, Lamp, Welding Sparks) & Terminals
 # ---------------------------------------------------------------------------
 
 func _build_workbench_and_terminals() -> void:
-	# Workbench physical desk + glow strips
-	var bench_mat := StandardMaterial3D.new()
-	bench_mat.albedo_color = Color(0.14, 0.17, 0.22)
-	bench_mat.metallic = 0.72
-	bench_mat.roughness = 0.36
-	_add_solid_box("WorkbenchDesk", Vector3(4.2, 1.05, 1.6), Vector3(-9.5, 0.525, 14.5), bench_mat)
+	var desk_pos := Vector3(-9.5, 0.525, 14.5)
+	_add_solid_box("WorkbenchDesk", Vector3(4.2, 1.05, 1.6), desk_pos, _mat_gunmetal)
+	_add_visual_box("WorkbenchTopTrim", Vector3(4.32, 0.10, 1.72), Vector3(-9.5, 1.08, 14.5), _mat_hazard)
+	_add_visual_box("WorkbenchGlowEdge", Vector3(4.1, 0.06, 0.06), Vector3(-9.5, 1.00, 13.68), _mat_emissive_green)
+
+	# Perforated tool rack / backboard behind workbench
+	_add_visual_box("WorkbenchBackboard", Vector3(4.2, 2.05, 0.14), Vector3(-9.5, 2.1, 15.22), _mat_steel_outlined)
+	_add_visual_box("BackboardFrameTop", Vector3(4.36, 0.16, 0.24), Vector3(-9.5, 3.15, 15.2), _mat_hazard)
+	# Mounted tool silhouettes (wrenches, rack bar, spare rifle block)
+	_add_visual_box("ToolBarRail", Vector3(3.6, 0.10, 0.08), Vector3(-9.5, 2.65, 15.10), _mat_emissive_amber)
+	for tx in [-10.9, -10.4, -9.9, -9.4]:
+		_add_visual_box("WrenchSil_%d" % int(tx * 10.0), Vector3(0.08, 0.65, 0.06), Vector3(tx, 2.18, 15.11), _mat_steel_outlined)
+	_add_visual_box("SpareReceiver", Vector3(1.15, 0.28, 0.16), Vector3(-8.2, 2.12, 15.08), _mat_gunmetal)
+
+	# Dual angled emissive diagnostic monitors on the bench
+	for mx in [-10.75, -8.25]:
+		var mon := _add_visual_box("BenchMonitor_%d" % int(mx * 10.0), Vector3(0.95, 0.60, 0.06), Vector3(mx, 1.56, 14.95), _mat_steel_outlined)
+		mon.rotation_degrees = Vector3(-12.0, 18.0 if mx < -9.5 else -18.0, 0.0)
+		var scr := _add_visual_box("BenchScreen_%d" % int(mx * 10.0), Vector3(0.84, 0.48, 0.03), Vector3(mx, 1.56, 14.91), _mat_emissive_cyan if mx < -9.5 else _mat_emissive_green)
+		scr.rotation_degrees = mon.rotation_degrees
+
+	# Overhead articulated warm work-lamp
+	_add_visual_box("LampArmV", Vector3(0.10, 1.85, 0.10), Vector3(-9.5, 2.0, 15.08), _mat_steel_outlined)
+	_add_visual_box("LampArmH", Vector3(0.10, 0.10, 0.95), Vector3(-9.5, 2.9, 14.65), _mat_steel_outlined)
+	_add_visual_box("LampHood", Vector3(1.35, 0.22, 0.46), Vector3(-9.5, 2.82, 14.22), _mat_hazard)
+	_add_visual_box("LampBulb", Vector3(1.15, 0.07, 0.28), Vector3(-9.5, 2.68, 14.22), _mat_emissive_warm_bulb)
+
+	# Subtle welding-spark GPUParticles3D rising from the workbench vise
+	var sparks := GPUParticles3D.new()
+	sparks.name = "WorkbenchWeldingSparks"
+	sparks.amount = 28 if _is_high_quality else 8
+	sparks.lifetime = 0.85
+	sparks.explosiveness = 0.25
+	sparks.position = Vector3(-9.5, 1.18, 14.35)
+	var spmat := ParticleProcessMaterial.new()
+	spmat.direction = Vector3(0.0, 1.0, -0.3)
+	spmat.spread = 58.0
+	spmat.initial_velocity_min = 1.6
+	spmat.initial_velocity_max = 3.8
+	spmat.gravity = Vector3(0.0, -7.8, 0.0)
+	spmat.scale_min = 0.5
+	spmat.scale_max = 1.1
+	sparks.process_material = spmat
+	var smesh := BoxMesh.new()
+	smesh.size = Vector3(0.04, 0.04, 0.09)
+	smesh.material = StylizedMaterialLibScript.make_emissive_material(Color(1.0, 0.78, 0.26), 3.6)
+	sparks.draw_pass_1 = smesh
+	add_child(sparks)
 
 	var wb_term := HubInteractTerminal.new()
 	wb_term.setup("WORKBENCH &\nCOSMETICS", "[E] Open Workbench, Skill Tree & Cosmetics", Color(0.32, 1.0, 0.64), _open_terminal_popup)
@@ -621,36 +1125,71 @@ func _close_terminal_popup_to_play() -> void:
 
 
 # ---------------------------------------------------------------------------
-# Zone 4: Live DPS Firing Range
+# Zone 4: Live DPS Firing Range (Lanes, 15m/30m/50m, Baffles, Silhouettes)
 # ---------------------------------------------------------------------------
 
 func _build_firing_range() -> void:
-	# Waist-high shooting bench separating player stance from target lane
-	var bench_mat := StandardMaterial3D.new()
-	bench_mat.albedo_color = Color(0.16, 0.19, 0.24)
-	bench_mat.metallic = 0.65
-	bench_mat.roughness = 0.40
-	_add_solid_box("RangeShootingBench", Vector3(14.0, 1.05, 0.9), Vector3(17.5, 0.525, 3.0), bench_mat)
+	# Textured gunmetal shooting bench + hazard edge trim
+	_add_solid_box("RangeShootingBench", Vector3(14.0, 1.05, 0.9), Vector3(17.5, 0.525, 3.0), _mat_gunmetal)
+	_add_visual_box("RangeBenchTrim", Vector3(14.1, 0.12, 0.98), Vector3(17.5, 1.02, 3.0), _mat_hazard)
 
-	# Range safety backstop wall behind dummies
-	var back_mat := StandardMaterial3D.new()
-	back_mat.albedo_color = Color(0.10, 0.12, 0.16)
-	back_mat.roughness = 0.85
-	_add_solid_box("RangeBackstop", Vector3(15.5, 5.2, 0.8), Vector3(17.5, 2.6, -15.5), back_mat)
+	# Textured ballistic backstop wall + angled steel ricochet baffles
+	_add_solid_box("RangeBackstop", Vector3(15.5, 5.2, 0.8), Vector3(17.5, 2.6, -15.5), _mat_concrete_dark)
+	_add_visual_box("RangeBackstopHazard", Vector3(15.7, 0.45, 0.25), Vector3(17.5, 0.24, -15.02), _mat_hazard)
+	for b_idx in range(4):
+		var bz := -1.5 - float(b_idx) * 3.8
+		var baffle := _add_visual_box("BallisticBaffle_%d" % b_idx, Vector3(14.6, 0.22, 1.25), Vector3(17.5, 4.35, bz), _mat_wall_corrugated)
+		baffle.rotation_degrees.x = -24.0
+		_add_visual_box("BaffleTrim_%d" % b_idx, Vector3(14.6, 0.06, 0.08), Vector3(17.5, 4.08, bz + 0.54), _mat_emissive_amber)
 
-	# Range distance stripes (5m, 10m, 15m)
-	var stripe_mat := StandardMaterial3D.new()
-	stripe_mat.albedo_color = Color(1.0, 0.55, 0.18)
-	stripe_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	for dz in [-2.0, -7.0, -12.0]:
-		_add_visual_box("RangeStripe_%d" % int(dz), Vector3(13.6, 0.03, 0.14), Vector3(17.5, 0.02, dz), stripe_mat)
+	# Illuminated lane dividers separating the 3 firing lanes
+	for lx in [10.6, 15.2, 19.8, 24.4]:
+		_add_visual_box("LaneCurb_%d" % int(lx * 10.0), Vector3(0.20, 0.12, 17.5), Vector3(lx, 0.06, -6.2), _mat_steel_outlined)
+		_add_visual_box("LaneGlow_%d" % int(lx * 10.0), Vector3(0.08, 0.04, 17.4), Vector3(lx, 0.13, -6.2), _mat_emissive_cyan)
 
-	# Overhead digital scoreboard gantry
-	var gantry_mat := StandardMaterial3D.new()
-	gantry_mat.albedo_color = Color(0.05, 0.08, 0.12)
-	gantry_mat.metallic = 0.82
-	gantry_mat.roughness = 0.28
-	_add_visual_box("ScoreboardPanel", Vector3(12.4, 2.1, 0.35), Vector3(17.5, 4.95, -11.5), gantry_mat)
+	# Crisp glowing distance markers (15m / 30m / 50m)
+	var dist_specs := [
+		{"label": "15m", "z": -2.0, "color": Color(0.22, 0.96, 1.0)},
+		{"label": "30m", "z": -7.2, "color": Color(1.0, 0.78, 0.20)},
+		{"label": "50m", "z": -12.6, "color": Color(1.0, 0.34, 0.24)},
+	]
+	for ds in dist_specs:
+		var dz := float(ds["z"])
+		var dcol: Color = ds["color"] as Color
+		var dmat := StylizedMaterialLibScript.make_emissive_material(dcol, 2.2)
+		_add_visual_box("RangeMarkerLine_%s" % str(ds["label"]), Vector3(13.6, 0.03, 0.18), Vector3(17.5, 0.02, dz), dmat)
+		_add_visual_box("RangeMarkerPost_%s" % str(ds["label"]), Vector3(0.18, 1.65, 0.18), Vector3(10.35, 0.825, dz), _mat_steel_outlined)
+		var dlbl := Label3D.new()
+		dlbl.text = str(ds["label"])
+		dlbl.font_size = 36
+		dlbl.pixel_size = 0.009
+		dlbl.outline_size = 6
+		dlbl.modulate = dcol
+		dlbl.position = Vector3(10.35, 1.88, dz)
+		dlbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		add_child(dlbl)
+
+	# High-contrast target silhouettes mounted on the ballistic backstop
+	var sil_specs := [
+		{"x": 13.0, "color": Color(1.0, 0.30, 0.26)},
+		{"x": 17.5, "color": Color(0.20, 0.86, 1.0)},
+		{"x": 22.0, "color": Color(1.0, 0.76, 0.18)},
+	]
+	for s_idx in range(sil_specs.size()):
+		var ss: Dictionary = sil_specs[s_idx]
+		var sil_mat := StandardMaterial3D.new()
+		sil_mat.albedo_texture = StylizedMaterialLibScript.get_target_silhouette_texture(ss["color"] as Color, 256)
+		sil_mat.roughness = 0.70
+		sil_mat.metallic = 0.18
+		StylizedMaterialLibScript.apply_ink_outline(sil_mat, 0.014)
+		_add_visual_box("TargetSilhouette_%d" % s_idx, Vector3(2.2, 2.8, 0.12), Vector3(float(ss["x"]), 2.1, -14.95), sil_mat)
+
+	# Overhead digital scoreboard gantry with steel truss hangers
+	_add_visual_box("ScoreboardHangerL", Vector3(0.22, 2.4, 0.22), Vector3(12.2, 6.2, -11.5), _mat_steel_outlined)
+	_add_visual_box("ScoreboardHangerR", Vector3(0.22, 2.4, 0.22), Vector3(22.8, 6.2, -11.5), _mat_steel_outlined)
+	_add_visual_box("ScoreboardPanel", Vector3(12.6, 2.25, 0.38), Vector3(17.5, 4.95, -11.5), _mat_steel_outlined)
+	_add_visual_box("ScoreboardBorderT", Vector3(12.8, 0.12, 0.44), Vector3(17.5, 6.08, -11.48), _mat_emissive_cyan)
+	_add_visual_box("ScoreboardBorderB", Vector3(12.8, 0.12, 0.44), Vector3(17.5, 3.82, -11.48), _mat_emissive_cyan)
 
 	_scoreboard_label_3d = Label3D.new()
 	_scoreboard_label_3d.text = "LAST HIT: --   |   5S DPS: 0.0\nPEAK CRIT: 0   |   COMBO: None"
@@ -658,7 +1197,7 @@ func _build_firing_range() -> void:
 	_scoreboard_label_3d.pixel_size = 0.0085
 	_scoreboard_label_3d.outline_size = 6
 	_scoreboard_label_3d.modulate = Color(0.24, 0.96, 1.0)
-	_scoreboard_label_3d.position = Vector3(17.5, 4.95, -11.25)
+	_scoreboard_label_3d.position = Vector3(17.5, 4.95, -11.24)
 	add_child(_scoreboard_label_3d)
 
 	# 3 Armored Target Dummies
@@ -843,6 +1382,17 @@ func _add_visual_box(node_name: String, sz: Vector3, pos: Vector3, mat: Material
 	return mi
 
 
+func _add_child_box(parent: Node3D, sz: Vector3, pos: Vector3, mat: Material) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.position = pos
+	var bm := BoxMesh.new()
+	bm.size = sz
+	bm.material = mat
+	mi.mesh = bm
+	parent.add_child(mi)
+	return mi
+
+
 func _add_zone_sign(text: String, pos: Vector3, color: Color) -> void:
 	var lbl := Label3D.new()
 	lbl.text = text
@@ -880,32 +1430,54 @@ class HubInteractTerminal extends StaticBody3D:
 		col.position = Vector3(0.0, 0.875, 0.0)
 		add_child(col)
 
-		var hull_mat := StandardMaterial3D.new()
-		hull_mat.albedo_color = Color(0.11, 0.14, 0.18)
-		hull_mat.metallic = 0.78
-		hull_mat.roughness = 0.30
+		var hull_mat := StylizedMaterialLibScript.make_gunmetal_material(
+			Color(0.11, 0.14, 0.19), Vector3(1.0, 1.0, 1.0), 0.78, 0.32, false, true, 0.015
+		)
+		var hazard_mat := StylizedMaterialLibScript.make_hazard_material(
+			Color(0.96, 0.68, 0.12), Color(0.08, 0.09, 0.11), Vector3(2.0, 1.0, 1.0), true, 0.012
+		)
+		var screen_mat := StylizedMaterialLibScript.make_emissive_material(_accent, 2.2)
 
-		var screen_mat := StandardMaterial3D.new()
-		screen_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		screen_mat.albedo_color = _accent
-		screen_mat.emission_enabled = true
-		screen_mat.emission = _accent
-		screen_mat.emission_energy_multiplier = 2.0
+		var base := MeshInstance3D.new()
+		var base_m := BoxMesh.new()
+		base_m.size = Vector3(1.18, 0.16, 0.88)
+		base_m.material = hazard_mat
+		base.mesh = base_m
+		base.position = Vector3(0.0, 0.08, 0.0)
+		add_child(base)
 
 		var ped := MeshInstance3D.new()
 		var pm := BoxMesh.new()
 		pm.size = Vector3(0.95, 1.25, 0.65)
 		pm.material = hull_mat
 		ped.mesh = pm
-		ped.position = Vector3(0.0, 0.625, 0.0)
+		ped.position = Vector3(0.0, 0.72, 0.0)
 		add_child(ped)
+
+		for sx in [-0.52, 0.52]:
+			var fin := MeshInstance3D.new()
+			var fm := BoxMesh.new()
+			fm.size = Vector3(0.08, 0.75, 0.38)
+			fm.material = screen_mat
+			fin.mesh = fm
+			fin.position = Vector3(sx, 0.85, 0.12)
+			add_child(fin)
+
+		var bezel := MeshInstance3D.new()
+		var bz := BoxMesh.new()
+		bz.size = Vector3(0.96, 0.64, 0.10)
+		bz.material = hull_mat
+		bezel.mesh = bz
+		bezel.position = Vector3(0.0, 1.50, 0.12)
+		bezel.rotation_degrees = Vector3(-18.0, 0.0, 0.0)
+		add_child(bezel)
 
 		var scr := MeshInstance3D.new()
 		var sm := BoxMesh.new()
-		sm.size = Vector3(0.86, 0.54, 0.06)
+		sm.size = Vector3(0.84, 0.50, 0.06)
 		sm.material = screen_mat
 		scr.mesh = sm
-		scr.position = Vector3(0.0, 1.46, 0.14)
+		scr.position = Vector3(0.0, 1.50, 0.16)
 		scr.rotation_degrees = Vector3(-18.0, 0.0, 0.0)
 		add_child(scr)
 
@@ -916,7 +1488,7 @@ class HubInteractTerminal extends StaticBody3D:
 		lbl.outline_size = 5
 		lbl.modulate = _accent
 		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		lbl.position = Vector3(0.0, 2.25, 0.0)
+		lbl.position = Vector3(0.0, 2.30, 0.0)
 		add_child(lbl)
 
 	func get_interaction_prompt() -> String:
@@ -950,20 +1522,15 @@ class HubPresidentNPC extends Node3D:
 			var model := GLBModelLoaderScript.load_glb(glb_path)
 			if model != null:
 				GLBModelLoaderScript.auto_scale_and_ground(model, float(_spec.get("target_height", 1.75)))
+				StylizedMaterialLibScript.apply_ink_outline_recursive(model, 0.014)
 				add_child(model)
 				built_model = true
 
 		if not built_model:
-			var hull_mat := StandardMaterial3D.new()
-			hull_mat.albedo_color = Color(0.18, 0.22, 0.28)
-			hull_mat.metallic = 0.72
-			hull_mat.roughness = 0.30
-			var glow_mat := StandardMaterial3D.new()
-			glow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-			glow_mat.albedo_color = accent
-			glow_mat.emission_enabled = true
-			glow_mat.emission = accent
-			glow_mat.emission_energy_multiplier = 2.0
+			var hull_mat := StylizedMaterialLibScript.make_gunmetal_material(
+				Color(0.20, 0.24, 0.30), Vector3(1.0, 1.0, 1.0), 0.72, 0.32, false, true, 0.016
+			)
+			var glow_mat := StylizedMaterialLibScript.make_emissive_material(accent, 2.1)
 
 			var torso := MeshInstance3D.new()
 			var tm := CylinderMesh.new()
@@ -1050,28 +1617,48 @@ class HubTargetDummy extends StaticBody3D:
 		add_child(_mesh_pivot)
 
 		var accent: Color = _spec.get("color", Color(1.0, 0.4, 0.2)) as Color
-		var body_mat := StandardMaterial3D.new()
-		body_mat.albedo_color = accent.darkened(0.25)
-		body_mat.metallic = 0.55
-		body_mat.roughness = 0.35
-
 		var kind := str(_spec.get("kind", "trooper"))
+		var base_mat := StylizedMaterialLibScript.make_hazard_material(
+			Color(0.95, 0.68, 0.12), Color(0.09, 0.10, 0.12), Vector3(2.0, 1.0, 1.0), true, 0.014
+		)
+		var body_mat := StylizedMaterialLibScript.make_gunmetal_material(
+			accent.darkened(0.28), Vector3(1.5, 1.5, 1.0), 0.62, 0.36, false, true, 0.016
+		)
+		var crit_mat := StylizedMaterialLibScript.make_emissive_material(Color(1.0, 0.90, 0.22), 2.8)
+
+		# Weighted steel target stand base
+		var stand := MeshInstance3D.new()
+		var st_m := CylinderMesh.new()
+		st_m.top_radius = 0.68 if kind == "trooper" else 0.88
+		st_m.bottom_radius = 0.78 if kind == "trooper" else 0.98
+		st_m.height = 0.16
+		st_m.radial_segments = 12
+		st_m.material = base_mat
+		stand.mesh = st_m
+		stand.position = Vector3(0.0, 0.08, 0.0)
+		_mesh_pivot.add_child(stand)
+
 		var body := MeshInstance3D.new()
 		var bm := CylinderMesh.new()
 		bm.top_radius = 0.42 if kind == "trooper" else 0.62
 		bm.bottom_radius = 0.50 if kind == "trooper" else 0.72
-		bm.height = 1.65
+		bm.height = 1.62
+		bm.radial_segments = 12
 		bm.material = body_mat
 		body.mesh = bm
-		body.position = Vector3(0.0, 0.90, 0.0)
+		body.position = Vector3(0.0, 0.96, 0.0)
 		_mesh_pivot.add_child(body)
 
-		var crit_mat := StandardMaterial3D.new()
-		crit_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		crit_mat.albedo_color = Color(1.0, 0.92, 0.22)
-		crit_mat.emission_enabled = true
-		crit_mat.emission = Color(1.0, 0.86, 0.16)
-		crit_mat.emission_energy_multiplier = 2.8
+		# Armor bullseye chest ring
+		var chest_ring := MeshInstance3D.new()
+		var cr_t := TorusMesh.new()
+		cr_t.inner_radius = 0.20 if kind == "trooper" else 0.30
+		cr_t.outer_radius = 0.27 if kind == "trooper" else 0.39
+		cr_t.material = crit_mat
+		chest_ring.mesh = cr_t
+		chest_ring.rotation_degrees.x = 90.0
+		chest_ring.position = Vector3(0.0, 1.32, 0.46 if kind == "trooper" else 0.66)
+		_mesh_pivot.add_child(chest_ring)
 
 		var head := MeshInstance3D.new()
 		var sm := SphereMesh.new()
@@ -1079,7 +1666,7 @@ class HubTargetDummy extends StaticBody3D:
 		sm.height = sm.radius * 2.0
 		sm.material = crit_mat
 		head.mesh = sm
-		head.position = Vector3(0.0, 1.98 if kind != "boss_core" else 1.55, 0.0)
+		head.position = Vector3(0.0, 2.02 if kind != "boss_core" else 1.58, 0.0)
 		_mesh_pivot.add_child(head)
 
 		_hp_label = Label3D.new()
@@ -1087,7 +1674,7 @@ class HubTargetDummy extends StaticBody3D:
 		_hp_label.font_size = 22
 		_hp_label.pixel_size = 0.0068
 		_hp_label.outline_size = 5
-		_hp_label.position = Vector3(0.0, 2.75, 0.0)
+		_hp_label.position = Vector3(0.0, 2.80, 0.0)
 		_hp_label.modulate = accent
 		add_child(_hp_label)
 		_refresh_label()

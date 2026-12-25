@@ -1,10 +1,12 @@
 class_name HarvesterGauntlet
 extends Node3D
 
-## Endless "Harvester Gauntlet" Arena & Boss Rush mode.
-## Compact enclosed sci-fi arena with cover crates, jump pads, supply terminals,
-## selectable chaos mutators, megacorp squad waves (Waves 1-4), and Harvester Boss Rush
-## rounds every 5th wave with a guaranteed Legendary loot chest on clear.
+## Endless "Harvester Gauntlet" Cyber-Colosseum Arena & Boss Rush mode.
+## High-contrast ink-outlined sci-fi combat colosseum with paneled metallic deck,
+## converging energy conduits, raised Harvester spawn pad, buttressed retaining walls,
+## spectator catwalks, corner floodlight towers, animated holo perimeter barrier rings,
+## glowing supply pad markers, live Harvester Tier holographic banners, pulsing crimson
+## beacons, and rising plasma-ember particles (scaled for Laptop Low).
 
 signal return_to_garage_requested()
 signal run_ended(wave: int, score: int, new_record: bool)
@@ -15,6 +17,7 @@ const EvilAIHarvesterScript = preload("res://core/enemies/evil_ai_harvester.gd")
 const LootCrateScript = preload("res://core/world/loot_crate.gd")
 const LootPickupScene: PackedScene = preload("res://core/combat/loot_pickup.tscn")
 const WackyGadgetsScript = preload("res://core/combat/wacky_gadgets.gd")
+const StylizedMaterialLibScript = preload("res://core/visuals/stylized_material_lib.gd")
 
 const ARENA_HALF: float = 28.0
 const INTERMISSION_SEC: float = 3.5
@@ -55,6 +58,26 @@ var _waiting_next_wave: bool = false
 var _player_ref: CharacterBody3D = null
 var _is_high_quality: bool = true
 
+# Animated arena visuals
+var _anim_time: float = 0.0
+var _barrier_rings: Array[MeshInstance3D] = []
+var _beacon_mats: Array[StandardMaterial3D] = []
+var _beacon_lights: Array[OmniLight3D] = []
+var _center_pad_ring: MeshInstance3D = null
+var _banner_labels: Array[Label3D] = []
+
+# Shared stylized materials
+var _mat_floor_panel: StandardMaterial3D = null
+var _mat_wall_corrugated: StandardMaterial3D = null
+var _mat_steel: StandardMaterial3D = null
+var _mat_steel_outlined: StandardMaterial3D = null
+var _mat_gunmetal: StandardMaterial3D = null
+var _mat_hazard_amber: StandardMaterial3D = null
+var _mat_hazard_red: StandardMaterial3D = null
+var _mat_trim_red: StandardMaterial3D = null
+var _mat_trim_cyan: StandardMaterial3D = null
+var _mat_trim_green: StandardMaterial3D = null
+
 # UI layers
 var _selector_layer: CanvasLayer = null
 var _hud_layer: CanvasLayer = null
@@ -84,12 +107,14 @@ func _ready() -> void:
 	_loot_container.name = "WaveLoot"
 	add_child(_loot_container)
 
+	_init_materials()
 	_build_arena_shell()
 	_build_tactical_props()
 	_build_lighting()
 	_build_selector_ui()
 	_build_gauntlet_hud()
 	_build_end_ui()
+	_refresh_tier_banners()
 
 	open_mutator_selector()
 
@@ -123,6 +148,10 @@ func cleanup() -> void:
 	Engine.time_scale = 1.0
 	_clear_wave_nodes()
 	_clear_loot_nodes()
+	_barrier_rings.clear()
+	_beacon_mats.clear()
+	_beacon_lights.clear()
+	_banner_labels.clear()
 	for layer_node in [_selector_layer, _hud_layer, _end_layer]:
 		if layer_node != null and is_instance_valid(layer_node):
 			layer_node.queue_free()
@@ -161,90 +190,350 @@ func _get_player() -> CharacterBody3D:
 
 
 # ---------------------------------------------------------------------------
-# Arena Construction
+# Stylized Material Palette
+# ---------------------------------------------------------------------------
+
+func _init_materials() -> void:
+	_mat_floor_panel = StylizedMaterialLibScript.make_gunmetal_material(
+		Color(0.16, 0.19, 0.25), Vector3(11.0, 11.0, 1.0), 0.54, 0.46, true, false
+	)
+	_mat_wall_corrugated = StylizedMaterialLibScript.make_corrugated_metal_material(
+		Color(0.09, 0.11, 0.16), Vector3(9.0, 2.5, 1.0), 0.64, 0.42, true, 0.020
+	)
+	_mat_steel = StylizedMaterialLibScript.make_gunmetal_material(
+		Color(0.09, 0.11, 0.15), Vector3(3.0, 1.0, 1.0), 0.82, 0.34, false, false
+	)
+	_mat_steel_outlined = StylizedMaterialLibScript.make_gunmetal_material(
+		Color(0.10, 0.12, 0.17), Vector3(2.0, 2.0, 1.0), 0.80, 0.32, false, true, 0.018
+	)
+	_mat_gunmetal = StylizedMaterialLibScript.make_gunmetal_material(
+		Color(0.15, 0.18, 0.24), Vector3(2.0, 2.0, 1.0), 0.72, 0.36, true, true, 0.016
+	)
+	_mat_hazard_amber = StylizedMaterialLibScript.make_hazard_material(
+		Color(0.96, 0.68, 0.12), Color(0.08, 0.09, 0.12), Vector3(5.0, 1.0, 1.0), true, 0.014
+	)
+	_mat_hazard_red = StylizedMaterialLibScript.make_hazard_material(
+		Color(0.98, 0.20, 0.24), Color(0.07, 0.08, 0.11), Vector3(4.0, 1.0, 1.0), true, 0.014
+	)
+	_mat_trim_red = StylizedMaterialLibScript.make_emissive_material(Color(1.0, 0.22, 0.26), 2.5)
+	_mat_trim_cyan = StylizedMaterialLibScript.make_emissive_material(Color(0.18, 0.92, 1.0), 2.3)
+	_mat_trim_green = StylizedMaterialLibScript.make_emissive_material(Color(0.24, 1.0, 0.56), 2.2)
+
+
+# ---------------------------------------------------------------------------
+# Cyber-Colosseum Arena Construction
 # ---------------------------------------------------------------------------
 
 func _build_arena_shell() -> void:
-	var floor_mat := StandardMaterial3D.new()
-	floor_mat.albedo_color = Color(0.11, 0.13, 0.17)
-	floor_mat.roughness = 0.62
-	floor_mat.metallic = 0.34
+	# Paneled metallic arena deck (preserves exact collision footprint)
+	_add_solid_box("ArenaFloor", Vector3(ARENA_HALF * 2.0, 1.0, ARENA_HALF * 2.0), Vector3(0.0, -0.5, 0.0), _mat_floor_panel)
 
-	var wall_mat := StandardMaterial3D.new()
-	wall_mat.albedo_color = Color(0.08, 0.10, 0.14)
-	wall_mat.roughness = 0.58
-	wall_mat.metallic = 0.52
+	# 8 recessed glowing energy conduits converging on the central spawn pad
+	for i in range(8):
+		var ang_deg := float(i) * 45.0
+		var conduit := Node3D.new()
+		conduit.name = "EnergyConduit_%d" % i
+		conduit.rotation_degrees.y = ang_deg
+		add_child(conduit)
+		var len_c := 20.5 if (i % 2 == 0) else 28.0
+		var glow_m := _mat_trim_red if (i % 2 == 0) else _mat_trim_cyan
+		_add_child_box(conduit, Vector3(0.62, 0.03, len_c), Vector3(0.0, 0.012, 6.2 + len_c * 0.5), _mat_steel)
+		_add_child_box(conduit, Vector3(0.20, 0.036, len_c), Vector3(0.0, 0.022, 6.2 + len_c * 0.5), glow_m)
 
-	var trim_red := StandardMaterial3D.new()
-	trim_red.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	trim_red.albedo_color = Color(1.0, 0.24, 0.28)
-	trim_red.emission_enabled = true
-	trim_red.emission = Color(1.0, 0.20, 0.24)
-	trim_red.emission_energy_multiplier = 2.0 if _is_high_quality else 1.0
+	# Raised central Harvester boss spawn pad
+	var pad := Node3D.new()
+	pad.name = "CenterHarvesterPad"
+	add_child(pad)
 
-	var trim_cyan := StandardMaterial3D.new()
-	trim_cyan.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	trim_cyan.albedo_color = Color(0.18, 0.90, 1.0)
-	trim_cyan.emission_enabled = true
-	trim_cyan.emission = Color(0.18, 0.90, 1.0)
-	trim_cyan.emission_energy_multiplier = 1.9 if _is_high_quality else 1.0
+	var plinth := MeshInstance3D.new()
+	var pm := CylinderMesh.new()
+	pm.top_radius = 5.9
+	pm.bottom_radius = 6.7
+	pm.height = 0.22
+	pm.radial_segments = 16
+	pm.material = _mat_gunmetal
+	plinth.mesh = pm
+	plinth.position = Vector3(0.0, 0.11, 0.0)
+	pad.add_child(plinth)
 
-	# Enclosed floor
-	_add_solid_box("ArenaFloor", Vector3(ARENA_HALF * 2.0, 1.0, ARENA_HALF * 2.0), Vector3(0.0, -0.5, 0.0), floor_mat)
+	var rim_base := MeshInstance3D.new()
+	var rb := CylinderMesh.new()
+	rb.top_radius = 6.8
+	rb.bottom_radius = 7.05
+	rb.height = 0.08
+	rb.radial_segments = 16
+	rb.material = _mat_hazard_red
+	rim_base.mesh = rb
+	rim_base.position = Vector3(0.0, 0.04, 0.0)
+	pad.add_child(rim_base)
 
-	# 4 solid perimeter containment walls
-	var wh := 11.0
-	_add_solid_box("WallN", Vector3(ARENA_HALF * 2.0, wh, 1.6), Vector3(0.0, wh * 0.5, -ARENA_HALF), wall_mat)
-	_add_solid_box("WallS", Vector3(ARENA_HALF * 2.0, wh, 1.6), Vector3(0.0, wh * 0.5, ARENA_HALF), wall_mat)
-	_add_solid_box("WallW", Vector3(1.6, wh, ARENA_HALF * 2.0), Vector3(-ARENA_HALF, wh * 0.5, 0.0), wall_mat)
-	_add_solid_box("WallE", Vector3(1.6, wh, ARENA_HALF * 2.0), Vector3(ARENA_HALF, wh * 0.5, 0.0), wall_mat)
+	var core_disk := MeshInstance3D.new()
+	var cd := CylinderMesh.new()
+	cd.top_radius = 2.6
+	cd.bottom_radius = 2.9
+	cd.height = 0.06
+	cd.radial_segments = 16
+	cd.material = StylizedMaterialLibScript.make_emissive_material(Color(1.0, 0.18, 0.24), 2.4, 0.78)
+	core_disk.mesh = cd
+	core_disk.position = Vector3(0.0, 0.23, 0.0)
+	pad.add_child(core_disk)
 
-	# Glowing containment trim strips
-	_add_visual_box("TrimN", Vector3(ARENA_HALF * 1.9, 0.22, 0.2), Vector3(0.0, 5.2, -ARENA_HALF + 0.9), trim_red)
-	_add_visual_box("TrimS", Vector3(ARENA_HALF * 1.9, 0.22, 0.2), Vector3(0.0, 5.2, ARENA_HALF - 0.9), trim_cyan)
-	_add_visual_box("TrimW", Vector3(0.2, 0.22, ARENA_HALF * 1.9), Vector3(-ARENA_HALF + 0.9, 5.2, 0.0), trim_red)
-	_add_visual_box("TrimE", Vector3(0.2, 0.22, ARENA_HALF * 1.9), Vector3(ARENA_HALF - 0.9, 5.2, 0.0), trim_cyan)
-
-	# Center ring combat landmark
-	var ring := MeshInstance3D.new()
+	_center_pad_ring = MeshInstance3D.new()
 	var tm := TorusMesh.new()
 	tm.inner_radius = 6.2
 	tm.outer_radius = 6.6
-	tm.material = trim_red
-	ring.mesh = tm
-	ring.position = Vector3(0.0, 0.04, 0.0)
-	add_child(ring)
+	tm.material = _mat_trim_red
+	_center_pad_ring.mesh = tm
+	_center_pad_ring.position = Vector3(0.0, 0.24, 0.0)
+	pad.add_child(_center_pad_ring)
+
+	# 4 solid ribbed perimeter retaining walls (exact original collision bounds)
+	var wh := 11.0
+	_add_solid_box("WallN", Vector3(ARENA_HALF * 2.0, wh, 1.6), Vector3(0.0, wh * 0.5, -ARENA_HALF), _mat_wall_corrugated)
+	_add_solid_box("WallS", Vector3(ARENA_HALF * 2.0, wh, 1.6), Vector3(0.0, wh * 0.5, ARENA_HALF), _mat_wall_corrugated)
+	_add_solid_box("WallW", Vector3(1.6, wh, ARENA_HALF * 2.0), Vector3(-ARENA_HALF, wh * 0.5, 0.0), _mat_wall_corrugated)
+	_add_solid_box("WallE", Vector3(1.6, wh, ARENA_HALF * 2.0), Vector3(ARENA_HALF, wh * 0.5, 0.0), _mat_wall_corrugated)
+
+	# Hazard base skirting & glowing containment trim bands
+	_add_visual_box("SkirtN", Vector3(ARENA_HALF * 1.94, 0.75, 0.2), Vector3(0.0, 0.375, -ARENA_HALF + 0.90), _mat_hazard_red)
+	_add_visual_box("SkirtS", Vector3(ARENA_HALF * 1.94, 0.75, 0.2), Vector3(0.0, 0.375, ARENA_HALF - 0.90), _mat_hazard_amber)
+	_add_visual_box("SkirtW", Vector3(0.2, 0.75, ARENA_HALF * 1.94), Vector3(-ARENA_HALF + 0.90, 0.375, 0.0), _mat_hazard_red)
+	_add_visual_box("SkirtE", Vector3(0.2, 0.75, ARENA_HALF * 1.94), Vector3(ARENA_HALF - 0.90, 0.375, 0.0), _mat_hazard_amber)
+
+	_add_visual_box("TrimN", Vector3(ARENA_HALF * 1.9, 0.22, 0.2), Vector3(0.0, 5.2, -ARENA_HALF + 0.92), _mat_trim_red)
+	_add_visual_box("TrimS", Vector3(ARENA_HALF * 1.9, 0.22, 0.2), Vector3(0.0, 5.2, ARENA_HALF - 0.92), _mat_trim_cyan)
+	_add_visual_box("TrimW", Vector3(0.2, 0.22, ARENA_HALF * 1.9), Vector3(-ARENA_HALF + 0.92, 5.2, 0.0), _mat_trim_red)
+	_add_visual_box("TrimE", Vector3(0.2, 0.22, ARENA_HALF * 1.9), Vector3(ARENA_HALF - 0.92, 5.2, 0.0), _mat_trim_cyan)
+
+	# Angled structural buttresses bracing all 4 colosseum walls
+	for offset in [-18.0, -9.0, 0.0, 9.0, 18.0]:
+		_add_buttress("ButtressN_%d" % int(offset), Vector3(offset, 0.0, -ARENA_HALF + 1.5), 0.0)
+		_add_buttress("ButtressS_%d" % int(offset), Vector3(offset, 0.0, ARENA_HALF - 1.5), 180.0)
+		_add_buttress("ButtressW_%d" % int(offset), Vector3(-ARENA_HALF + 1.5, 0.0, offset), 90.0)
+		_add_buttress("ButtressE_%d" % int(offset), Vector3(ARENA_HALF - 1.5, 0.0, offset), -90.0)
+
+	# Elevated perimeter spectator gantry / catwalk ring
+	_build_perimeter_gantry("GantryN", Vector3(0.0, 6.2, -ARENA_HALF + 2.35), Vector3(ARENA_HALF * 1.92, 0.24, 2.2), "south")
+	_build_perimeter_gantry("GantryS", Vector3(0.0, 6.2, ARENA_HALF - 2.35), Vector3(ARENA_HALF * 1.92, 0.24, 2.2), "north")
+	_build_perimeter_gantry("GantryW", Vector3(-ARENA_HALF + 2.35, 6.2, 0.0), Vector3(2.2, 0.24, ARENA_HALF * 1.78), "east")
+	_build_perimeter_gantry("GantryE", Vector3(ARENA_HALF - 2.35, 6.2, 0.0), Vector3(2.2, 0.24, ARENA_HALF * 1.78), "west")
 
 	# Overhead structural truss beams framing the open-top combat pit
 	for z_pos in [-16.0, 0.0, 16.0]:
-		_add_visual_box("Truss_%d" % int(z_pos), Vector3(ARENA_HALF * 2.0, 0.8, 0.8), Vector3(0.0, 11.4, z_pos), wall_mat)
+		_build_overhead_truss("Truss_%d" % int(z_pos), Vector3(0.0, 11.4, z_pos), ARENA_HALF * 2.0)
 
-	# 4 elevated corner catwalk platforms
+	# 4 elevated corner catwalk platforms (preserving exact original collisions)
 	for corner in [
 		Vector3(-20.5, 3.2, -20.5),
 		Vector3(20.5, 3.2, -20.5),
 		Vector3(-20.5, 3.2, 20.5),
 		Vector3(20.5, 3.2, 20.5),
 	]:
-		_add_solid_box("CornerPlatform", Vector3(8.5, 0.6, 8.5), corner, wall_mat)
+		_add_solid_box("CornerPlatform", Vector3(8.5, 0.6, 8.5), corner, _mat_gunmetal)
+		_add_visual_box("CornerTrim", Vector3(8.7, 0.14, 8.7), corner + Vector3(0.0, 0.28, 0.0), _mat_hazard_amber)
+		_add_visual_box("CornerSupport", Vector3(1.2, 3.1, 1.2), Vector3(corner.x, 1.55, corner.z), _mat_steel_outlined)
 
+	# 4 corner stadium floodlight towers
+	for corner_t in [
+		{"pos": Vector3(-ARENA_HALF + 1.2, 0.0, -ARENA_HALF + 1.2), "look": Vector3(0.0, 0.0, 0.0)},
+		{"pos": Vector3(ARENA_HALF - 1.2, 0.0, -ARENA_HALF + 1.2), "look": Vector3(0.0, 0.0, 0.0)},
+		{"pos": Vector3(-ARENA_HALF + 1.2, 0.0, ARENA_HALF - 1.2), "look": Vector3(0.0, 0.0, 0.0)},
+		{"pos": Vector3(ARENA_HALF - 1.2, 0.0, ARENA_HALF - 1.2), "look": Vector3(0.0, 0.0, 0.0)},
+	]:
+		_build_floodlight_tower(corner_t["pos"] as Vector3, corner_t["look"] as Vector3)
+
+	# Animated crimson / cyan holographic perimeter barrier rings above the walls
+	var ring_specs := [
+		{"y": 12.2, "r": ARENA_HALF - 0.8, "color": Color(1.0, 0.20, 0.28), "alpha": 0.42},
+		{"y": 15.6, "r": ARENA_HALF - 1.4, "color": Color(0.18, 0.90, 1.0), "alpha": 0.34},
+	]
+	for rs_idx in range(ring_specs.size()):
+		var rs: Dictionary = ring_specs[rs_idx]
+		var rmat := StylizedMaterialLibScript.make_emissive_material(
+			rs["color"] as Color, 2.6 if _is_high_quality else 1.4, float(rs["alpha"])
+		)
+		var ring := MeshInstance3D.new()
+		ring.name = "HoloPerimeterRing_%d" % rs_idx
+		var r_mesh := CylinderMesh.new()
+		var rad := float(rs["r"])
+		r_mesh.top_radius = rad
+		r_mesh.bottom_radius = rad
+		r_mesh.height = 0.55 if rs_idx == 0 else 0.35
+		r_mesh.radial_segments = 48
+		r_mesh.cap_top = false
+		r_mesh.cap_bottom = false
+		r_mesh.material = rmat
+		ring.mesh = r_mesh
+		ring.position = Vector3(0.0, float(rs["y"]), 0.0)
+		add_child(ring)
+		_barrier_rings.append(ring)
+
+	# Distant cyber-colosseum skyline silhouettes using urban_facade.gdshader
+	_build_colosseum_backdrop()
+
+	# Hero arena signage + live holographic Harvester Tier banners on N & W/E walls
 	var sign_lbl := Label3D.new()
 	sign_lbl.text = "HARVESTER GAUNTLET"
 	sign_lbl.font_size = 64
 	sign_lbl.pixel_size = 0.013
 	sign_lbl.outline_size = 10
 	sign_lbl.modulate = Color(1.0, 0.28, 0.30)
-	sign_lbl.position = Vector3(0.0, 8.2, -ARENA_HALF + 1.2)
+	sign_lbl.position = Vector3(0.0, 9.4, -ARENA_HALF + 1.4)
 	add_child(sign_lbl)
 
+	_build_tier_banner("BannerN", Vector3(0.0, 7.6, -ARENA_HALF + 1.45), 0.0)
+	_build_tier_banner("BannerW", Vector3(-ARENA_HALF + 1.45, 7.6, 0.0), 90.0)
+	_build_tier_banner("BannerE", Vector3(ARENA_HALF - 1.45, 7.6, 0.0), -90.0)
+
+
+func _add_buttress(node_name: String, base_pos: Vector3, yaw_deg: float) -> void:
+	var root := Node3D.new()
+	root.name = node_name
+	root.position = base_pos
+	root.rotation_degrees.y = yaw_deg
+	add_child(root)
+
+	var rib := _add_child_box(root, Vector3(1.15, 11.4, 1.45), Vector3(0.0, 5.5, 0.45), _mat_steel_outlined)
+	rib.rotation_degrees.x = -12.0
+	_add_child_box(root, Vector3(1.4, 0.9, 1.9), Vector3(0.0, 0.45, 0.72), _mat_hazard_amber)
+	_add_child_box(root, Vector3(0.24, 4.6, 0.14), Vector3(0.0, 3.8, 1.28), _mat_trim_red)
+
+
+func _build_perimeter_gantry(node_name: String, pos: Vector3, sz: Vector3, rail_side: String) -> void:
+	var root := Node3D.new()
+	root.name = node_name
+	root.position = pos
+	add_child(root)
+	_add_child_box(root, sz, Vector3.ZERO, _mat_gunmetal)
+
+	var is_ew := (rail_side == "east" or rail_side == "west")
+	var edge := Vector3.ZERO
+	if rail_side == "south":
+		edge = Vector3(0.0, 0.0, sz.z * 0.46)
+	elif rail_side == "north":
+		edge = Vector3(0.0, 0.0, -sz.z * 0.46)
+	elif rail_side == "east":
+		edge = Vector3(sz.x * 0.46, 0.0, 0.0)
+	elif rail_side == "west":
+		edge = Vector3(-sz.x * 0.46, 0.0, 0.0)
+
+	var rlen := sz.z if is_ew else sz.x
+	var rsz := Vector3(0.10, 0.10, rlen) if is_ew else Vector3(rlen, 0.10, 0.10)
+	_add_child_box(root, rsz, edge + Vector3(0.0, 1.05, 0.0), _mat_steel_outlined)
+	_add_child_box(root, rsz, edge + Vector3(0.0, 0.54, 0.0), _mat_steel)
+	_add_child_box(root, Vector3(0.08, 0.12, rlen) if is_ew else Vector3(rlen, 0.12, 0.08), edge + Vector3(0.0, -0.04, 0.0), _mat_trim_cyan)
+
+
+func _build_overhead_truss(node_name: String, center: Vector3, span_x: float) -> void:
+	var root := Node3D.new()
+	root.name = node_name
+	root.position = center
+	add_child(root)
+	_add_child_box(root, Vector3(span_x, 0.18, 0.95), Vector3(0.0, -0.35, 0.0), _mat_steel_outlined)
+	_add_child_box(root, Vector3(span_x, 0.65, 0.24), Vector3(0.0, 0.0, 0.0), _mat_steel)
+	_add_child_box(root, Vector3(span_x, 0.18, 0.95), Vector3(0.0, 0.36, 0.0), _mat_steel_outlined)
+
+
+func _build_floodlight_tower(pos: Vector3, look_target: Vector3) -> void:
+	var tower := Node3D.new()
+	tower.name = "FloodlightTower"
+	tower.position = pos
+	add_child(tower)
+
+	_add_child_box(tower, Vector3(1.5, 19.5, 1.5), Vector3(0.0, 9.75, 0.0), _mat_steel_outlined)
+	_add_child_box(tower, Vector3(2.2, 0.85, 2.2), Vector3(0.0, 0.425, 0.0), _mat_hazard_red)
+
+	var head := Node3D.new()
+	head.position = Vector3(0.0, 19.2, 0.0)
+	tower.add_child(head)
+	head.look_at(look_target + Vector3(0.0, 1.0, 0.0), Vector3.UP)
+
+	_add_child_box(head, Vector3(4.6, 1.65, 0.65), Vector3.ZERO, _mat_steel_outlined)
+	var lens_mat := StylizedMaterialLibScript.make_emissive_material(Color(0.88, 0.94, 1.0), 3.4 if _is_high_quality else 1.8)
+	_add_child_box(head, Vector3(4.0, 1.05, 0.18), Vector3(0.0, 0.0, -0.35), lens_mat)
+
+	# Subtle additive-style volumetric beam cone on High preset
+	if _is_high_quality:
+		var cone := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 1.6
+		cm.bottom_radius = 6.2
+		cm.height = 22.0
+		cm.radial_segments = 16
+		cm.cap_top = false
+		cm.cap_bottom = false
+		var bmat := StylizedMaterialLibScript.make_emissive_material(Color(0.55, 0.78, 1.0), 0.75, 0.055)
+		cm.material = bmat
+		cone.mesh = cm
+		cone.rotation_degrees.x = 90.0
+		cone.position = Vector3(0.0, 0.0, -11.5)
+		cone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		head.add_child(cone)
+
+
+func _build_colosseum_backdrop() -> void:
+	var specs := [
+		{"pos": Vector3(-52.0, 26.0, -52.0), "sz": Vector3(18.0, 56.0, 18.0), "neon": Color(1.0, 0.22, 0.28)},
+		{"pos": Vector3(0.0, 32.0, -58.0), "sz": Vector3(22.0, 68.0, 18.0), "neon": Color(0.18, 0.90, 1.0)},
+		{"pos": Vector3(52.0, 26.0, -52.0), "sz": Vector3(18.0, 56.0, 18.0), "neon": Color(1.0, 0.22, 0.28)},
+		{"pos": Vector3(-56.0, 22.0, 0.0), "sz": Vector3(16.0, 48.0, 20.0), "neon": Color(0.95, 0.42, 0.16)},
+		{"pos": Vector3(56.0, 22.0, 0.0), "sz": Vector3(16.0, 48.0, 20.0), "neon": Color(0.18, 0.90, 1.0)},
+	]
+	for i in range(specs.size()):
+		var s: Dictionary = specs[i]
+		var fmat := StylizedMaterialLibScript.make_urban_facade_material(
+			s["neon"] as Color, Color(1.0, 0.36, 0.30), 10.0, 2.1, Color(0.04, 0.05, 0.09)
+		)
+		_add_visual_box("ColosseumTower_%d" % i, s["sz"] as Vector3, s["pos"] as Vector3, fmat)
+
+
+func _build_tier_banner(node_name: String, pos: Vector3, yaw_deg: float) -> void:
+	var root := Node3D.new()
+	root.name = node_name
+	root.position = pos
+	root.rotation_degrees.y = yaw_deg
+	add_child(root)
+
+	var bg_mat := StylizedMaterialLibScript.make_emissive_material(Color(0.14, 0.02, 0.04), 1.4, 0.86)
+	_add_child_box(root, Vector3(11.6, 1.85, 0.12), Vector3.ZERO, bg_mat)
+	_add_child_box(root, Vector3(11.8, 0.14, 0.18), Vector3(0.0, 0.96, 0.0), _mat_trim_red)
+	_add_child_box(root, Vector3(11.8, 0.14, 0.18), Vector3(0.0, -0.96, 0.0), _mat_trim_cyan)
+
+	var lbl := Label3D.new()
+	lbl.text = "HARVESTER TIER: STANDING BY"
+	lbl.font_size = 38
+	lbl.pixel_size = 0.0095
+	lbl.outline_size = 7
+	lbl.modulate = Color(1.0, 0.36, 0.34)
+	lbl.position = Vector3(0.0, 0.0, 0.12)
+	root.add_child(lbl)
+	_banner_labels.append(lbl)
+
+
+func _refresh_tier_banners() -> void:
+	var text := "HARVESTER TIER: T4 READY"
+	var col := Color(0.24, 0.94, 1.0)
+	if current_wave > 0:
+		var is_boss := (current_wave % 5 == 0)
+		var tier := clampi(4 + int(current_wave / 5.0), 4, 8)
+		if is_boss:
+			text = "WAVE %d  •  HARVESTER BOSS TIER %d" % [current_wave, tier]
+			col = Color(1.0, 0.28, 0.28)
+		else:
+			text = "WAVE %d  •  NEXT BOSS: TIER %d" % [current_wave, tier]
+			col = Color(1.0, 0.78, 0.24)
+	for lbl in _banner_labels:
+		if lbl != null and is_instance_valid(lbl):
+			lbl.text = text
+			lbl.modulate = col
+
+
+# ---------------------------------------------------------------------------
+# Tactical Cover, Jump Pads & Supply Terminals
+# ---------------------------------------------------------------------------
 
 func _build_tactical_props() -> void:
-	var crate_mat := StandardMaterial3D.new()
-	crate_mat.albedo_color = Color(0.24, 0.27, 0.32)
-	crate_mat.metallic = 0.45
-	crate_mat.roughness = 0.48
-
-	# 8 armored cover crates for fast flanking
+	# 8 layered sci-fi armored barricades (exact original collision footprints)
 	var crate_specs := [
 		{"pos": Vector3(-8.5, 0.9, -7.5), "sz": Vector3(3.4, 1.8, 1.2)},
 		{"pos": Vector3(8.5, 0.9, -7.5), "sz": Vector3(3.4, 1.8, 1.2)},
@@ -255,54 +544,205 @@ func _build_tactical_props() -> void:
 		{"pos": Vector3(-15.5, 0.9, 0.0), "sz": Vector3(1.5, 1.8, 4.4)},
 		{"pos": Vector3(15.5, 0.9, 0.0), "sz": Vector3(1.5, 1.8, 4.4)},
 	]
+	var has_barrier_glb := not AssetResolver.list_models(AssetResolver.DIR_COVER).is_empty()
 	for i in range(crate_specs.size()):
 		var spec: Dictionary = crate_specs[i]
-		_add_solid_box("CoverCrate_%d" % i, spec["sz"] as Vector3, spec["pos"] as Vector3, crate_mat)
+		_build_armored_barricade("CoverCrate_%d" % i, spec["pos"] as Vector3, spec["sz"] as Vector3, has_barrier_glb, (i % 2 == 0))
 
-	# 4 Jump Pads for vertical air combat
+	# 4 Jump Pads with glowing beveled frame rings
 	for jp_pos in [
 		Vector3(-12.5, 0.0, -12.5),
 		Vector3(12.5, 0.0, -12.5),
 		Vector3(-12.5, 0.0, 12.5),
 		Vector3(12.5, 0.0, 12.5),
 	]:
+		var ring := MeshInstance3D.new()
+		var rm := TorusMesh.new()
+		rm.inner_radius = 1.35
+		rm.outer_radius = 1.62
+		rm.material = _mat_trim_cyan
+		ring.mesh = rm
+		ring.position = jp_pos + Vector3(0.0, 0.05, 0.0)
+		add_child(ring)
+
 		var jp := JumpPadScript.new() as Area3D
 		jp.position = jp_pos
 		jp.set("launch_velocity_y", 20.0)
 		add_child(jp)
 
-	# 3 Interactive Supply Terminals (turn into Mimic-Bots when All Mimics mutator is active)
+	# 3 Interactive Supply Terminals with glowing floor supply pads
 	var term_positions := [
 		Vector3(-21.0, 0.0, 0.0),
 		Vector3(21.0, 0.0, 0.0),
 		Vector3(0.0, 0.0, -21.5),
 	]
 	for i in range(term_positions.size()):
+		var tp: Vector3 = term_positions[i]
+		var pad := MeshInstance3D.new()
+		var pm := CylinderMesh.new()
+		pm.top_radius = 2.0
+		pm.bottom_radius = 2.25
+		pm.height = 0.08
+		pm.radial_segments = 8
+		pm.material = _mat_gunmetal
+		pad.mesh = pm
+		pad.position = tp + Vector3(0.0, 0.04, 0.0)
+		add_child(pad)
+
+		var sring := MeshInstance3D.new()
+		var st := TorusMesh.new()
+		st.inner_radius = 1.78
+		st.outer_radius = 1.98
+		st.material = _mat_trim_green
+		sring.mesh = st
+		sring.position = tp + Vector3(0.0, 0.09, 0.0)
+		add_child(sring)
+
 		var term := GauntletSupplyTerminal.new()
 		term.name = "SupplyTerminal_%d" % i
-		term.position = term_positions[i]
+		term.position = tp
 		term.setup(self)
 		add_child(term)
 		_supply_terminals.append(term)
 
 
+func _build_armored_barricade(node_name: String, pos: Vector3, sz: Vector3, use_glb: bool, cyan_accent: bool) -> void:
+	var body := StaticBody3D.new()
+	body.name = node_name
+	body.position = pos
+	var col := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = sz
+	col.shape = bs
+	body.add_child(col)
+
+	var is_wide_z := sz.z > sz.x
+	var accent_mat := _mat_trim_cyan if cyan_accent else _mat_trim_red
+
+	if use_glb:
+		var barrier_vis := AssetResolver.instantiate_first_or_fallback(
+			AssetResolver.DIR_COVER,
+			func() -> Node3D: return Node3D.new(),
+			maxf(sz.x, sz.z),
+			Color.TRANSPARENT,
+			false
+		)
+		if barrier_vis.get_child_count() > 0:
+			StylizedMaterialLibScript.apply_ink_outline_recursive(barrier_vis, 0.015)
+			if is_wide_z:
+				barrier_vis.rotation_degrees.y = 90.0
+			barrier_vis.position.y = -sz.y * 0.5
+			body.add_child(barrier_vis)
+
+	# Layered beveled armor frame + hazard cap + glowing marker strips
+	_add_child_box(body, Vector3(sz.x * 1.04, 0.34, sz.z * 1.08), Vector3(0.0, -sz.y * 0.5 + 0.17, 0.0), _mat_hazard_amber)
+	_add_child_box(body, Vector3(sz.x * 0.94, sz.y * 0.66, sz.z * 0.90), Vector3(0.0, -0.02, 0.0), _mat_gunmetal)
+	_add_child_box(body, Vector3(sz.x * 0.98, 0.20, sz.z * 0.98), Vector3(0.0, sz.y * 0.5 - 0.12, 0.0), _mat_steel_outlined)
+	_add_child_box(body, Vector3(sz.x * 0.90, 0.08, sz.z * 1.02), Vector3(0.0, sz.y * 0.26, 0.0), accent_mat)
+
+	# Side armor buttress end-caps
+	if is_wide_z:
+		for ez in [-sz.z * 0.44, sz.z * 0.44]:
+			_add_child_box(body, Vector3(sz.x * 1.08, sz.y * 0.88, 0.28), Vector3(0.0, -0.04, ez), _mat_steel_outlined)
+	else:
+		for ex in [-sz.x * 0.44, sz.x * 0.44]:
+			_add_child_box(body, Vector3(0.28, sz.y * 0.88, sz.z * 1.08), Vector3(ex, -0.04, 0.0), _mat_steel_outlined)
+
+	add_child(body)
+
+
+# ---------------------------------------------------------------------------
+# Dramatic Stadium Lighting, Pulsing Beacons & Rising Plasma Embers
+# ---------------------------------------------------------------------------
+
 func _build_lighting() -> void:
-	var light_specs := [
-		{"pos": Vector3(0.0, 9.5, 0.0), "color": Color(1.0, 0.36, 0.28), "energy": 3.4, "range": 34.0},
-		{"pos": Vector3(-18.0, 7.5, -16.0), "color": Color(0.24, 0.88, 1.0), "energy": 2.6, "range": 26.0},
-		{"pos": Vector3(18.0, 7.5, -16.0), "color": Color(0.24, 0.88, 1.0), "energy": 2.6, "range": 26.0},
-		{"pos": Vector3(0.0, 7.5, 18.0), "color": Color(1.0, 0.72, 0.26), "energy": 2.4, "range": 26.0},
+	# Overhead stadium SpotLight3D beams converging on the central Harvester pad
+	var spot_specs := [
+		{"pos": Vector3(-24.0, 18.2, -24.0), "color": Color(0.68, 0.86, 1.0), "energy": 9.5, "shadow": true},
+		{"pos": Vector3(24.0, 18.2, -24.0), "color": Color(1.0, 0.52, 0.46), "energy": 9.5, "shadow": true},
+		{"pos": Vector3(-24.0, 18.2, 24.0), "color": Color(1.0, 0.58, 0.44), "energy": 7.5, "shadow": false},
+		{"pos": Vector3(24.0, 18.2, 24.0), "color": Color(0.64, 0.88, 1.0), "energy": 7.5, "shadow": false},
 	]
-	var count := light_specs.size() if _is_high_quality else 2
-	for i in range(count):
-		var s: Dictionary = light_specs[i]
-		var l := OmniLight3D.new()
-		l.position = s["pos"] as Vector3
-		l.light_color = s["color"] as Color
-		l.light_energy = float(s["energy"]) if _is_high_quality else float(s["energy"]) * 0.75
-		l.omni_range = float(s["range"])
-		l.shadow_enabled = false
-		add_child(l)
+	var max_spots := spot_specs.size() if _is_high_quality else 2
+	for i in range(max_spots):
+		var s: Dictionary = spot_specs[i]
+		var sp := SpotLight3D.new()
+		sp.name = "StadiumSpot_%d" % i
+		sp.position = s["pos"] as Vector3
+		sp.look_at_from_position(sp.position, Vector3(0.0, 0.5, 0.0), Vector3.UP)
+		sp.light_color = s["color"] as Color
+		sp.light_energy = float(s["energy"]) if _is_high_quality else float(s["energy"]) * 0.72
+		sp.spot_range = 48.0
+		sp.spot_angle = 36.0
+		sp.spot_attenuation = 0.85
+		sp.shadow_enabled = _is_high_quality and bool(s["shadow"])
+		add_child(sp)
+
+	# Pulsing crimson warning beacons around perimeter retaining walls
+	var beacon_positions := [
+		Vector3(-18.0, 10.6, -ARENA_HALF + 1.2),
+		Vector3(18.0, 10.6, -ARENA_HALF + 1.2),
+		Vector3(-18.0, 10.6, ARENA_HALF - 1.2),
+		Vector3(18.0, 10.6, ARENA_HALF - 1.2),
+	]
+	for b_idx in range(beacon_positions.size()):
+		var bpos: Vector3 = beacon_positions[b_idx]
+		var bmat := StylizedMaterialLibScript.make_emissive_material(Color(1.0, 0.16, 0.20), 3.4 if _is_high_quality else 1.8)
+		_beacon_mats.append(bmat)
+
+		var dome := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 0.45
+		sm.height = 0.90
+		sm.material = bmat
+		dome.mesh = sm
+		dome.position = bpos
+		add_child(dome)
+
+		if _is_high_quality or b_idx < 2:
+			var bl := OmniLight3D.new()
+			bl.position = bpos + Vector3(0.0, -0.6, 0.0)
+			bl.light_color = Color(1.0, 0.20, 0.22)
+			bl.light_energy = 2.6 if _is_high_quality else 1.6
+			bl.omni_range = 20.0
+			bl.shadow_enabled = false
+			add_child(bl)
+			_beacon_lights.append(bl)
+
+	# Center pad dramatic crimson uplight
+	var center_uplight := OmniLight3D.new()
+	center_uplight.name = "CenterPadUplight"
+	center_uplight.position = Vector3(0.0, 1.4, 0.0)
+	center_uplight.light_color = Color(1.0, 0.24, 0.26)
+	center_uplight.light_energy = 3.8 if _is_high_quality else 2.2
+	center_uplight.omni_range = 18.0
+	center_uplight.shadow_enabled = false
+	add_child(center_uplight)
+
+	# Rising plasma-ember GPUParticles3D drifting up from arena floor
+	var embers := GPUParticles3D.new()
+	embers.name = "ArenaPlasmaEmbers"
+	embers.amount = 160 if _is_high_quality else 42
+	embers.lifetime = 5.5
+	embers.preprocess = 2.5
+	embers.visibility_aabb = AABB(Vector3(-30, -2, -30), Vector3(60, 26, 60))
+	var pmat := ParticleProcessMaterial.new()
+	pmat.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pmat.emission_box_extents = Vector3(22.0, 0.8, 22.0)
+	pmat.direction = Vector3(0.0, 1.0, 0.0)
+	pmat.spread = 22.0
+	pmat.initial_velocity_min = 1.1
+	pmat.initial_velocity_max = 2.8
+	pmat.gravity = Vector3(0.0, 0.45, 0.0)
+	pmat.scale_min = 0.6
+	pmat.scale_max = 1.4
+	embers.process_material = pmat
+	var emesh := BoxMesh.new()
+	emesh.size = Vector3(0.08, 0.14, 0.08)
+	emesh.material = StylizedMaterialLibScript.make_emissive_material(Color(1.0, 0.34, 0.22), 3.4)
+	embers.draw_pass_1 = emesh
+	embers.position = Vector3(0.0, 0.4, 0.0)
+	add_child(embers)
 
 
 # ---------------------------------------------------------------------------
@@ -527,6 +967,7 @@ func open_mutator_selector() -> void:
 	_clear_wave_nodes()
 	_reset_mutator_effects()
 	_refresh_selector_labels()
+	_refresh_tier_banners()
 	if _hud_layer != null:
 		_hud_layer.visible = false
 	if _end_layer != null:
@@ -605,10 +1046,26 @@ func end_run() -> void:
 
 
 # ---------------------------------------------------------------------------
-# Wave Loop & Spawning
+# Wave Loop, Ambient Arena Animation & Spawning
 # ---------------------------------------------------------------------------
 
 func _process(delta: float) -> void:
+	_anim_time += delta
+	for i in range(_barrier_rings.size()):
+		var ring := _barrier_rings[i]
+		if ring != null and is_instance_valid(ring):
+			ring.rotate_y(delta * (0.14 if i == 0 else -0.18))
+			ring.position.y = (12.2 if i == 0 else 15.6) + sin(_anim_time * 1.4 + float(i) * 1.6) * 0.22
+	if _center_pad_ring != null and is_instance_valid(_center_pad_ring):
+		_center_pad_ring.position.y = 0.24 + sin(_anim_time * 2.6) * 0.04
+	var pulse := 0.55 + 0.45 * sin(_anim_time * 3.8)
+	for bm in _beacon_mats:
+		if bm != null:
+			bm.emission_energy_multiplier = (1.6 + pulse * 2.6) if _is_high_quality else (1.0 + pulse * 1.2)
+	for bl in _beacon_lights:
+		if bl != null and is_instance_valid(bl):
+			bl.light_energy = (1.4 + pulse * 2.2) if _is_high_quality else (0.9 + pulse * 1.0)
+
 	if not is_run_active or is_ended:
 		return
 
@@ -647,6 +1104,7 @@ func _spawn_next_wave() -> void:
 
 	_apply_mutator_effects()
 	_refresh_hud()
+	_refresh_tier_banners()
 
 	var hud := get_tree().get_first_node_in_group("combat_hud")
 	if hud != null and hud.has_method("show_toast"):
@@ -747,7 +1205,7 @@ func _on_wave_cleared() -> void:
 func _spawn_legendary_reward_chest() -> void:
 	var chest := LootCrateScript.new()
 	chest.name = "GauntletLegendaryChest_W%d" % current_wave
-	chest.position = Vector3(0.0, 0.0, -3.5)
+	chest.position = Vector3(0.0, 0.22, -3.5)
 	_loot_container.add_child(chest)
 
 	if LootPickupScene != null:
@@ -756,7 +1214,7 @@ func _spawn_legendary_reward_chest() -> void:
 			var w := ProceduralWeaponGenerator.generate()
 			w.rarity = ProceduralWeaponData.Rarity.LEGENDARY
 			pickup.weapon = w
-			pickup.position = Vector3(0.0, 0.35, 0.0)
+			pickup.position = Vector3(0.0, 0.48, 0.0)
 			_loot_container.add_child(pickup)
 
 
@@ -861,6 +1319,17 @@ func _add_visual_box(node_name: String, sz: Vector3, pos: Vector3, mat: Material
 	return mi
 
 
+func _add_child_box(parent: Node3D, sz: Vector3, pos: Vector3, mat: Material) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.position = pos
+	var bm := BoxMesh.new()
+	bm.size = sz
+	bm.material = mat
+	mi.mesh = bm
+	parent.add_child(mi)
+	return mi
+
+
 class GauntletSupplyTerminal extends StaticBody3D:
 	var _arena: HarvesterGauntlet = null
 	var _cooldown: float = 0.0
@@ -879,25 +1348,38 @@ class GauntletSupplyTerminal extends StaticBody3D:
 		col.position = Vector3(0.0, 0.925, 0.0)
 		add_child(col)
 
-		var hull_mat := StandardMaterial3D.new()
-		hull_mat.albedo_color = Color(0.12, 0.16, 0.20)
-		hull_mat.metallic = 0.72
-		hull_mat.roughness = 0.34
+		var hull_mat := StylizedMaterialLibScript.make_gunmetal_material(
+			Color(0.12, 0.16, 0.21), Vector3(1.0, 1.0, 1.0), 0.76, 0.34, false, true, 0.015
+		)
+		var hazard_mat := StylizedMaterialLibScript.make_hazard_material(
+			Color(0.96, 0.68, 0.12), Color(0.08, 0.09, 0.12), Vector3(2.0, 1.0, 1.0), true, 0.012
+		)
+		_screen_mat = StylizedMaterialLibScript.make_emissive_material(Color(0.24, 1.0, 0.56), 2.2)
 
-		_screen_mat = StandardMaterial3D.new()
-		_screen_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		_screen_mat.albedo_color = Color(0.24, 1.0, 0.56)
-		_screen_mat.emission_enabled = true
-		_screen_mat.emission = Color(0.24, 1.0, 0.56)
-		_screen_mat.emission_energy_multiplier = 2.0
+		var base := MeshInstance3D.new()
+		var base_m := BoxMesh.new()
+		base_m.size = Vector3(1.20, 0.18, 0.88)
+		base_m.material = hazard_mat
+		base.mesh = base_m
+		base.position = Vector3(0.0, 0.09, 0.0)
+		add_child(base)
 
 		var body := MeshInstance3D.new()
 		var bm := BoxMesh.new()
-		bm.size = Vector3(1.0, 1.75, 0.72)
+		bm.size = Vector3(1.0, 1.65, 0.72)
 		bm.material = hull_mat
 		body.mesh = bm
-		body.position = Vector3(0.0, 0.875, 0.0)
+		body.position = Vector3(0.0, 0.95, 0.0)
 		add_child(body)
+
+		for sx in [-0.54, 0.54]:
+			var fin := MeshInstance3D.new()
+			var fm := BoxMesh.new()
+			fm.size = Vector3(0.08, 1.15, 0.42)
+			fm.material = _screen_mat
+			fin.mesh = fm
+			fin.position = Vector3(sx, 0.95, 0.0)
+			add_child(fin)
 
 		var screen := MeshInstance3D.new()
 		var sm := BoxMesh.new()
@@ -914,7 +1396,7 @@ class GauntletSupplyTerminal extends StaticBody3D:
 		_label.pixel_size = 0.0068
 		_label.outline_size = 5
 		_label.modulate = Color(0.24, 1.0, 0.56)
-		_label.position = Vector3(0.0, 2.25, 0.0)
+		_label.position = Vector3(0.0, 2.30, 0.0)
 		add_child(_label)
 
 	func reset_terminal() -> void:

@@ -136,7 +136,7 @@ func _build_menu_ui() -> void:
 	vbox.add_child(_load_btn)
 	_refresh_save_buttons()
 
-	vbox.add_child(_make_menu_button("Return to Scrapyard Garage", _on_scrapyard_garage))
+	vbox.add_child(_make_menu_button("Scrapyard Garage", _on_scrapyard_garage))
 
 	vbox.add_child(_make_menu_button("Harvester Gauntlet", _on_harvester_gauntlet))
 
