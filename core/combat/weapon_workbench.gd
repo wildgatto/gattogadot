@@ -6,9 +6,11 @@ extends Node
 ## and swaps parts onto an equipped weapon, recalculating stats, element, quirk, and rarity.
 
 const PART_SLOTS: Array[String] = ["receiver", "barrel", "magazine", "scope", "core"]
+const WeaponModCatalogScript = preload("res://core/combat/weapon_mod_catalog.gd")
 
 signal inventory_changed(part_count: int)
 signal weapon_modified(weapon: ProceduralWeaponData)
+signal spare_weapons_changed(count: int)
 
 ## slot_id -> Array[Dictionary]
 var salvaged_parts: Dictionary = {
@@ -18,6 +20,8 @@ var salvaged_parts: Dictionary = {
 	"scope": [],
 	"core": [],
 }
+## Spare weapons available to dismantle at the Workbench for Salvage Parts.
+var spare_weapons: Array[ProceduralWeaponData] = []
 
 
 func _ready() -> void:
@@ -113,6 +117,96 @@ static func recalculate_stats(weapon: ProceduralWeaponData) -> void:
 	weapon.crit_chance = clampf(crit, 0.0, 1.0)
 	weapon.effective_range = maxf(rng, 5.0)
 	weapon.rarity = clampi(max_rarity, 0, 4) as ProceduralWeaponData.Rarity
+	weapon.capture_base_stats(true)
+	weapon.recompute_stats_from_mods()
+
+
+func add_spare_weapon(weapon: ProceduralWeaponData) -> void:
+	if weapon == null:
+		return
+	spare_weapons.append(weapon)
+	spare_weapons_changed.emit(spare_weapons.size())
+
+
+func ensure_starter_spare_weapons() -> void:
+	if not spare_weapons.is_empty():
+		return
+	var w1 := ProceduralWeaponGenerator.generate()
+	var w2 := ProceduralWeaponGenerator.generate()
+	if w1 != null:
+		spare_weapons.append(w1)
+	if w2 != null:
+		spare_weapons.append(w2)
+	spare_weapons_changed.emit(spare_weapons.size())
+
+
+func dismantle_spare_weapon(index: int, save_mgr: Node = null) -> int:
+	if index < 0 or index >= spare_weapons.size():
+		return 0
+	var weapon: ProceduralWeaponData = spare_weapons[index]
+	spare_weapons.remove_at(index)
+	var gained := WeaponModCatalogScript.get_dismantle_salvage_value(int(weapon.rarity))
+	salvage_weapon(weapon)
+	var sm: Node = save_mgr if save_mgr != null else get_node_or_null("/root/SaveManager")
+	if sm != null:
+		if sm.has_method("add_salvage_parts"):
+			sm.call("add_salvage_parts", gained)
+		if sm.has_method("save_profile"):
+			sm.call("save_profile")
+	spare_weapons_changed.emit(spare_weapons.size())
+	return gained
+
+
+func craft_and_install_mod(weapon: ProceduralWeaponData, slot_id: String, mod_id: String, save_mgr: Node = null) -> bool:
+	if weapon == null or not WeaponModCatalogScript.MOD_SLOTS.has(slot_id):
+		return false
+	var mod_def: Dictionary = WeaponModCatalogScript.get_mod(mod_id)
+	if mod_def.is_empty() or str(mod_def.get("slot", "")) != slot_id:
+		return false
+	var cr_cost := int(mod_def.get("credits_cost", 0))
+	var sal_cost := int(mod_def.get("salvage_cost", 0))
+	var sm: Node = save_mgr if save_mgr != null else get_node_or_null("/root/SaveManager")
+	if sm != null:
+		var cur_cr := int(sm.get("mission_credits")) if sm.get("mission_credits") != null else 0
+		var cur_sal := int(sm.get("salvage_parts")) if sm.get("salvage_parts") != null else 0
+		if cur_cr < cr_cost or cur_sal < sal_cost:
+			return false
+		sm.set("mission_credits", cur_cr - cr_cost)
+		if sm.has_method("spend_salvage_parts"):
+			sm.call("spend_salvage_parts", sal_cost)
+		else:
+			sm.set("salvage_parts", maxi(0, cur_sal - sal_cost))
+	weapon.install_mod(slot_id, mod_id)
+	if sm != null and sm.has_method("save_profile"):
+		sm.call("save_profile")
+	weapon_modified.emit(weapon)
+	return true
+
+
+func apply_paint_finish(weapon: ProceduralWeaponData, paint_id: String, save_mgr: Node = null) -> bool:
+	if weapon == null:
+		return false
+	var paint_def: Dictionary = WeaponModCatalogScript.get_paint(paint_id)
+	if paint_def.is_empty():
+		return false
+	var cr_cost := int(paint_def.get("credits_cost", 0))
+	var sal_cost := int(paint_def.get("salvage_cost", 0))
+	var sm: Node = save_mgr if save_mgr != null else get_node_or_null("/root/SaveManager")
+	if sm != null:
+		var cur_cr := int(sm.get("mission_credits")) if sm.get("mission_credits") != null else 0
+		var cur_sal := int(sm.get("salvage_parts")) if sm.get("salvage_parts") != null else 0
+		if cur_cr < cr_cost or cur_sal < sal_cost:
+			return false
+		sm.set("mission_credits", cur_cr - cr_cost)
+		if sm.has_method("spend_salvage_parts"):
+			sm.call("spend_salvage_parts", sal_cost)
+		else:
+			sm.set("salvage_parts", maxi(0, cur_sal - sal_cost))
+	weapon.paint_id = paint_id
+	if sm != null and sm.has_method("save_profile"):
+		sm.call("save_profile")
+	weapon_modified.emit(weapon)
+	return true
 
 
 func get_total_part_count() -> int:

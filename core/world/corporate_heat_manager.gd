@@ -164,7 +164,12 @@ func _on_sector_travel(map_id: String, _seed_val: int, _biome_id: String) -> voi
 func _on_objective_event(event_type: String, _object_id: String, _tags: PackedStringArray, _actor: Node) -> void:
 	match event_type:
 		"enemy_killed":
-			add_heat(9.0)
+			var suppressor_mult := 1.0
+			if is_inside_tree() and get_tree() != null:
+				var p := get_tree().get_first_node_in_group("player")
+				if p != null and p.has_method("get_active_weapon_heat_mult"):
+					suppressor_mult = float(p.call("get_active_weapon_heat_mult"))
+			add_heat(9.0 * suppressor_mult)
 		"terminal_hacked", "hack_complete":
 			add_heat(16.0)
 		"bounty_killed":

@@ -24,7 +24,14 @@ func interact(actor: Node) -> String:
 	return msg
 
 
+func _grant_drops_salvage() -> void:
+	var sm := get_node_or_null("/root/SaveManager")
+	if sm != null and sm.has_method("add_salvage_parts"):
+		sm.call("add_salvage_parts", _spawn_rng.randi_range(10, 20))
+
+
 func _pop_drops() -> void:
+	_grant_drops_salvage()
 	var lo := maxi(mini(min_drops, max_drops), 0)
 	var hi := maxi(min_drops, max_drops)
 	if hi <= 0:

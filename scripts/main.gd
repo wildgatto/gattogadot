@@ -1037,7 +1037,12 @@ func open_hub_workbench() -> void:
 	_close_overlay_set()
 	if workbench_ui != null:
 		workbench_ui.visible = true
-		if workbench_ui.has_method("refresh"):
+		if workbench_ui.has_method("bind_workbench") and player != null and player.has_method("get_equipped_weapons"):
+			var eq: Array = player.call("get_equipped_weapons")
+			var slot_i := int(player.call("get_active_slot")) if player.has_method("get_active_slot") else 0
+			var cur_w: ProceduralWeaponData = eq[clampi(slot_i, 0, eq.size() - 1)] if not eq.is_empty() else null
+			workbench_ui.call("bind_workbench", workbench, cur_w)
+		elif workbench_ui.has_method("refresh"):
 			workbench_ui.call("refresh")
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
@@ -1160,7 +1165,12 @@ func _toggle_workbench() -> void:
 	_close_overlay_set()
 	if will_open:
 		workbench_ui.visible = true
-		if workbench_ui.has_method("refresh"):
+		if workbench_ui.has_method("bind_workbench") and player != null and player.has_method("get_equipped_weapons"):
+			var eq: Array = player.call("get_equipped_weapons")
+			var slot_i := int(player.call("get_active_slot")) if player.has_method("get_active_slot") else 0
+			var cur_w: ProceduralWeaponData = eq[clampi(slot_i, 0, eq.size() - 1)] if not eq.is_empty() else null
+			workbench_ui.call("bind_workbench", workbench, cur_w)
+		elif workbench_ui.has_method("refresh"):
 			workbench_ui.call("refresh")
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	else:

@@ -1389,7 +1389,11 @@ func _refresh_slot_ui() -> void:
 		var elem := str(s.get("element", "KINETIC")).to_upper()
 		var short_name: String = str(ELEMENT_SHORT.get(elem, elem.left(4)))
 		var col: Color = ELEMENT_COLORS.get(elem, Color.WHITE)
-		lbl.text = "[%d] %s" % [i + 1, short_name]
+		var mod_tags_v: Variant = s.get("mod_tags", [])
+		var mod_badge := ""
+		if mod_tags_v is Array and not (mod_tags_v as Array).is_empty():
+			mod_badge = " ·" + str((mod_tags_v as Array).size()) + "M"
+		lbl.text = "[%d] %s%s" % [i + 1, short_name, mod_badge]
 		var card := StyleBoxFlat.new()
 		card.bg_color = Color(0.08, 0.13, 0.22, 0.92) if i == active_slot else Color(0.04, 0.06, 0.11, 0.65)
 		card.border_color = col if i == active_slot else Color(col.r, col.g, col.b, 0.35)
@@ -1400,7 +1404,14 @@ func _refresh_slot_ui() -> void:
 		lbl.modulate = col if i == active_slot else Color(col.r, col.g, col.b, 0.68)
 	if _ammo_label:
 		var cur: Dictionary = slots[active_slot]
-		_ammo_label.text = "%d / %d" % [int(cur.get("ammo", 0)), int(cur.get("reserve", 0))]
+		var tags_arr: Variant = cur.get("mod_tags", [])
+		var tags_str := ""
+		if tags_arr is Array and not (tags_arr as Array).is_empty():
+			var joined: Array[String] = []
+			for t in (tags_arr as Array):
+				joined.append(str(t))
+			tags_str = "  [%s]" % "·".join(joined)
+		_ammo_label.text = "%d / %d%s" % [int(cur.get("ammo", 0)), int(cur.get("reserve", 0)), tags_str]
 
 
 func set_prompt(prompt_text: String) -> void:

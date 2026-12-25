@@ -211,12 +211,13 @@ func _get_weapon_recoil_profile(weapon: ProceduralWeaponData) -> Dictionary:
 
 func _apply_shot_recoil(weapon: ProceduralWeaponData) -> void:
 	var profile := _get_weapon_recoil_profile(weapon)
+	var mod_recoil := weapon.recoil_mult if weapon != null else 1.0
 	var ads_mult := 0.58 if _is_ads_active else 1.0
-	var pitch_kick := float(profile["cam_pitch"]) * ads_mult
-	var yaw_kick := _shot_rng.randf_range(-1.0, 1.0) * float(profile["cam_yaw"]) * ads_mult
+	var pitch_kick := float(profile["cam_pitch"]) * ads_mult * mod_recoil
+	var yaw_kick := _shot_rng.randf_range(-1.0, 1.0) * float(profile["cam_yaw"]) * ads_mult * mod_recoil
 	_cam_recoil_pitch_vel += pitch_kick * 14.5
 	_cam_recoil_yaw_vel += yaw_kick * 12.5
-	_fov_kick = minf(_fov_kick + float(profile["fov_kick"]) * (0.65 if _is_ads_active else 1.0), 6.5)
+	_fov_kick = minf(_fov_kick + float(profile["fov_kick"]) * (0.65 if _is_ads_active else 1.0) * mod_recoil, 6.5)
 
 
 func _tick_camera_recoil_and_fov(delta: float, is_ads: bool) -> void:
@@ -402,15 +403,18 @@ func _apply_camera_mode_visibility() -> void:
 func _update_camera_rig(delta: float, is_ads: bool, snap: bool = false) -> void:
 	if camera == null:
 		return
+	var active_w := _current_weapon()
+	var ads_zoom_bonus := active_w.ads_zoom_bonus if active_w != null else 0.0
+	var ads_speed_mult := active_w.ads_speed_mult if active_w != null else 1.0
 	var target_dist := 0.0
 	var target_offset := Vector3.ZERO
-	var target_fov := CAM_FP_ADS_FOV if is_ads else CAM_FP_FOV
+	var target_fov := (maxf(CAM_FP_ADS_FOV - ads_zoom_bonus, 24.0)) if is_ads else CAM_FP_FOV
 	match _camera_mode:
 		CameraMode.THIRD_PERSON_SHOULDER:
 			if is_ads:
 				target_dist = CAM_SHOULDER_ADS_DIST
 				target_offset = Vector3(CAM_SHOULDER_ADS_OFFSET.x * _camera_shoulder_sign, CAM_SHOULDER_ADS_OFFSET.y, 0.0)
-				target_fov = CAM_SHOULDER_ADS_FOV
+				target_fov = maxf(CAM_SHOULDER_ADS_FOV - ads_zoom_bonus, 24.0)
 			else:
 				target_dist = CAM_SHOULDER_DIST
 				target_offset = Vector3(CAM_SHOULDER_OFFSET.x * _camera_shoulder_sign, CAM_SHOULDER_OFFSET.y, 0.0)
@@ -422,7 +426,7 @@ func _update_camera_rig(delta: float, is_ads: bool, snap: bool = false) -> void:
 
 	var mode_w := 1.0 if snap else (1.0 - exp(-CAM_MODE_SMOOTH * delta))
 	var shoulder_w := 1.0 if snap else (1.0 - exp(-CAM_SHOULDER_SMOOTH * delta))
-	var ads_w := 1.0 if snap else (1.0 - exp(-CAM_ADS_SMOOTH * delta))
+	var ads_w := 1.0 if snap else (1.0 - exp(-CAM_ADS_SMOOTH * ads_speed_mult * delta))
 	var wall_recover_w := 1.0 if snap else (1.0 - exp(-CAM_WALL_RECOVER_SPEED * delta))
 
 	_current_arm_length = lerpf(_current_arm_length, target_dist, ads_w if is_ads else mode_w)
@@ -549,15 +553,35 @@ func get_loadout_snapshot() -> Array[Dictionary]:
 	for i in range(_loadout.size()):
 		var w := _loadout[i]
 		var elem_name := "KINETIC"
-		if w != null and w.element >= 0 and w.element < ProceduralWeaponData.ELEMENT_NAMES.size():
-			elem_name = ProceduralWeaponData.ELEMENT_NAMES[w.element]
+		var mod_tags: Array[String] = []
+		var paint_id := ""
+		if w != null:
+			elem_name = w.get_element_display_name()
+			mod_tags = w.get_installed_mod_tags()
+			paint_id = w.paint_id
 		snap.append({
 			"name": w.display_name if w != null else "EMPTY",
 			"element": elem_name,
 			"ammo": _ammo_in_mag[i] if i < _ammo_in_mag.size() else 0,
 			"reserve": (w.magazine_size * 4) if w != null else 0,
+			"mod_tags": mod_tags,
+			"paint_id": paint_id,
 		})
 	return snap
+
+
+func get_equipped_weapons() -> Array[ProceduralWeaponData]:
+	return _loadout
+
+
+func get_active_weapon_heat_mult() -> float:
+	var w := _current_weapon()
+	return w.heat_gain_mult if w != null else 1.0
+
+
+func refresh_active_weapon_visuals() -> void:
+	_apply_active_weapon()
+	_emit_loadout()
 
 
 func get_active_slot() -> int:
@@ -651,7 +675,8 @@ func _fire_hitscan(weapon: ProceduralWeaponData) -> void:
 	if camera == null:
 		return
 	var origin := camera.global_position
-	var spread := deg_to_rad(HITSCAN_SPREAD_DEG * (0.52 if _is_ads_active else 1.0))
+	var mod_spread := weapon.spread_mult if weapon != null else 1.0
+	var spread := deg_to_rad(HITSCAN_SPREAD_DEG * (0.52 if _is_ads_active else 1.0) * mod_spread)
 	var jitter := Vector3(_shot_rng.randf_range(-spread, spread), _shot_rng.randf_range(-spread, spread), 0.0)
 	var dir: Vector3 = (camera.global_transform.basis * (Vector3(0.0, 0.0, -1.0) + jitter)).normalized()
 	var max_range := maxf(weapon.effective_range, 5.0)
@@ -679,6 +704,8 @@ func _fire_hitscan(weapon: ProceduralWeaponData) -> void:
 		return
 	var hit_normal: Vector3 = hit.get("normal") as Vector3 if hit.has("normal") else -dir
 	var is_crit := _shot_rng.randf() < clampf(weapon.crit_chance + _get_sidekick_perk_bonus("crit_chance_add", 0.0), 0.0, 0.95)
+	if is_crit and weapon.crit_refund_chance > 0.0 and _shot_rng.randf() < weapon.crit_refund_chance:
+		_ammo_in_mag[_active_slot] = mini(weapon.magazine_size, _ammo_in_mag[_active_slot] + 1)
 	var hit_enemy := _apply_hitscan_damage(hit.get("collider") as Node, weapon, is_crit, aim_point, hit_normal, dir)
 	if not hit_enemy and get_tree() != null and get_tree().current_scene != null:
 		CombatVFX.spawn_hit_sparks(get_tree().current_scene, aim_point, hit_normal, elem_name, false)
@@ -711,7 +738,7 @@ func _apply_hitscan_damage(target: Node, weapon: ProceduralWeaponData, is_crit: 
 	var dmg_mult := _get_skill_bonus("damage_mult", 1.0) * (1.0 + _get_sidekick_perk_bonus("damage_mult", 0.0))
 	if _shield_system != null and _shield_system.has_method("process_outgoing_shot_multiplier"):
 		dmg_mult *= float(_shield_system.call("process_outgoing_shot_multiplier"))
-	var crit_mult := CRIT_MULTIPLIER + _get_skill_bonus("crit_mult_add", 0.0) + _get_sidekick_perk_bonus("crit_mult_add", 0.0)
+	var crit_mult := CRIT_MULTIPLIER + (weapon.crit_damage_bonus if weapon != null else 0.0) + _get_skill_bonus("crit_mult_add", 0.0) + _get_sidekick_perk_bonus("crit_mult_add", 0.0)
 	var amount := weapon.damage * dmg_mult * (crit_mult if is_crit else 1.0)
 	var elem_name := CombatVFX.element_name_from_index(int(weapon.element))
 	var node := target

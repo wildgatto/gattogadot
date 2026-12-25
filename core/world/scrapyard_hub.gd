@@ -1421,12 +1421,14 @@ func _on_chop_shop_salvage() -> void:
 		sm.call("add_credits", 450)
 	if sm.has_method("add_scrap_parts"):
 		sm.call("add_scrap_parts", 25)
+	if sm.has_method("add_salvage_parts"):
+		sm.call("add_salvage_parts", 35)
 	if sm.has_method("add_resource"):
 		sm.call("add_resource", "alloy", 10)
 	if sm.has_method("save_profile"):
 		sm.call("save_profile")
 	if hud != null and hud.has_method("show_toast"):
-		hud.call("show_toast", "CHOP-SHOP SALVAGE: +450 CR, +25 Scrap, +10 Alloy!", 3.5)
+		hud.call("show_toast", "CHOP-SHOP SALVAGE: +450 CR, +25 Scrap, +35 Salvage, +10 Alloy!", 3.5)
 	_refresh_chop_shop_status()
 
 

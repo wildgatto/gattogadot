@@ -4,6 +4,7 @@ class_name WeaponViewmodel
 ## First-person stylized weapon rig with sway, bob, recoil kick, muzzle flash, and tracer beam.
 
 const WEAPONS_DIR: String = "res://packs/base_campaign/assets/models/weapons"
+const WeaponModCatalogScript = preload("res://core/combat/weapon_mod_catalog.gd")
 
 @export var sway_amount: float = 0.04
 @export var bob_speed: float = 9.0
@@ -275,6 +276,21 @@ func set_weapon(weapon: ProceduralWeaponData) -> void:
 	for mat in _trim_mats:
 		mat.albedo_color = accent
 		mat.emission = accent
+	if not weapon.paint_id.is_empty():
+		apply_paint_finish(weapon.paint_id)
+
+
+func apply_paint_finish(paint_id: String) -> void:
+	var paint: Dictionary = WeaponModCatalogScript.get_paint(paint_id)
+	if paint.is_empty():
+		return
+	var primary: Color = paint.get("primary_color", Color(0.22, 0.25, 0.30)) as Color
+	var secondary: Color = paint.get("secondary_color", Color(0.14, 0.16, 0.20)) as Color
+	var accent: Color = paint.get("accent_color", element_color) as Color
+	var metallic: float = float(paint.get("metallic", 0.65))
+	var roughness: float = float(paint.get("roughness", 0.36))
+	var emission_energy: float = float(paint.get("emission_energy", 1.6))
+	apply_cosmetic(primary, secondary, accent, metallic, roughness, emission_energy)
 
 
 func apply_cosmetic(chassis_col: Color, secondary_col: Color, visor_col: Color, metallic: float = 0.65, roughness: float = 0.36, emission_energy: float = 1.6) -> void:

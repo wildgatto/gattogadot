@@ -57,8 +57,11 @@ func interact(_actor: Node = null) -> String:
 				opened.emit(self)
 				return "AMBUSH! Supply Crate turned into a Mimic-Bot!"
 	_launch_loot_pickup()
+	var sm := get_node_or_null("/root/SaveManager")
+	if sm != null and sm.has_method("add_salvage_parts"):
+		sm.call("add_salvage_parts", randi_range(12, 24))
 	opened.emit(self)
-	return "Loot Crate opened!"
+	return "Loot Crate opened! (+Salvage Parts)"
 
 
 func _build_collision() -> void:
