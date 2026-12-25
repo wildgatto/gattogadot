@@ -331,6 +331,10 @@ func crash_corp(ticker: String, pct_drop: float = 18.0, reason: String = "SABOTA
 
 	if t in MEGACORPS_ONLY:
 		add_retaliation(t, absf(actual_drop) * RETALIATION_PER_DROP_PCT)
+		if absf(actual_drop) >= 4.0 and is_inside_tree():
+			var fac_script := load("res://core/rpg/faction_reputation.gd") as Script
+			if fac_script != null and fac_script.has_method("grant"):
+				fac_script.call("grant", get_tree(), "syndicate", 6, "Stock Sabotage")
 		# Boost competing megacorps and the Rebel Scrap Index
 		for rival in CORPS:
 			if rival == t:
@@ -377,6 +381,10 @@ func record_state_liberation(ticker: String, states_lost: int = 1, save_mgr: Nod
 
 	if drop_pct < 0.0:
 		add_retaliation(t, absf(drop_pct) * RETALIATION_PER_DROP_PCT)
+		if absf(drop_pct) >= 4.0 and is_inside_tree():
+			var fac_script := load("res://core/rpg/faction_reputation.gd") as Script
+			if fac_script != null and fac_script.has_method("grant"):
+				fac_script.call("grant", get_tree(), "syndicate", 6, "Market Crash")
 		# Boost SCRP slightly on rebel state liberation
 		if t != "SCRP":
 			var s_prev := get_price("SCRP")

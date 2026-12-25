@@ -8,6 +8,8 @@ signal accept_mission_pressed(hub_id: String)
 signal turn_in_mission_pressed(hub_id: String)
 signal closed()
 
+const FactionReputationScript = preload("res://core/rpg/faction_reputation.gd")
+
 var is_open: bool = false
 var current_hub_id: String = ""
 
@@ -20,7 +22,10 @@ var _catchphrase_lbl: Label = null
 var _body_lbl: Label = null
 var _accept_btn: Button = null
 var _turn_in_btn: Button = null
+var _skill_check_btn: Button = null
 var _leave_btn: Button = null
+var _gov_skill_spec: Dictionary = {}
+var _used_gov_skill_hubs: Dictionary = {}
 
 
 func _ready() -> void:
@@ -97,6 +102,7 @@ func open_for_governor(gov_data: Dictionary, mission_state: String, mission_titl
 
 	if _body_lbl != null:
 		_body_lbl.text = body_text
+	_configure_governor_skill_check(current_hub_id, mission_state)
 
 	is_open = true
 	visible = true
@@ -144,6 +150,8 @@ func open_for_side_mission(gov_data: Dictionary, side_mission: Dictionary, side_
 
 	if _body_lbl != null:
 		_body_lbl.text = body_text
+	if _skill_check_btn != null:
+		_skill_check_btn.visible = false
 
 	is_open = true
 	visible = true
@@ -249,8 +257,92 @@ func _build_ui() -> void:
 	)
 	btn_row.add_child(_turn_in_btn)
 
+	_skill_check_btn = Button.new()
+	_skill_check_btn.name = "GovernorSkillCheckButton"
+	_skill_check_btn.custom_minimum_size = Vector2(210.0, 38.0)
+	_skill_check_btn.visible = false
+	_skill_check_btn.pressed.connect(_on_governor_skill_check_pressed)
+	btn_row.add_child(_skill_check_btn)
+
 	_leave_btn = Button.new()
 	_leave_btn.text = "LEAVE"
 	_leave_btn.custom_minimum_size = Vector2(110.0, 38.0)
 	_leave_btn.pressed.connect(close_dialogue)
 	btn_row.add_child(_leave_btn)
+
+
+func _configure_governor_skill_check(hub_id: String, mission_state: String) -> void:
+	if _skill_check_btn == null:
+		return
+	if mission_state != "available" and mission_state != "in_progress":
+		_skill_check_btn.visible = false
+		return
+	var skills := FactionReputationScript.compute_rpg_skills(get_tree())
+	var use_hacking := (absi(hub_id.hash()) % 2 == 0)
+	var skill_key := "hacking" if use_hacking else "charisma"
+	var req_val := 2
+	var cur_val := int(skills.get(skill_key, 1))
+	var label := "Intel Bypass (Weaken Garrison)" if use_hacking else "Rally Supply Bonus (+CR/Salvage)"
+	var used := bool(_used_gov_skill_hubs.get(hub_id, false))
+	_gov_skill_spec = {
+		"hub_id": hub_id,
+		"skill": skill_key,
+		"current": cur_val,
+		"req": req_val,
+		"label": label,
+		"reward": "weaken_garrison" if use_hacking else "bonus_supplies",
+	}
+	_skill_check_btn.visible = true
+	if used:
+		_skill_check_btn.text = "[%s] INTEL APPLIED" % skill_key.to_upper()
+		_skill_check_btn.disabled = true
+		_skill_check_btn.modulate = Color(0.55, 0.68, 0.76, 0.75)
+	elif cur_val >= req_val:
+		_skill_check_btn.text = "[%s %d/%d] %s" % [skill_key.to_upper(), cur_val, req_val, label]
+		_skill_check_btn.disabled = false
+		_skill_check_btn.modulate = Color(0.32, 1.0, 0.62)
+	else:
+		_skill_check_btn.text = "[%s %d/%d] %s" % [skill_key.to_upper(), cur_val, req_val, label]
+		_skill_check_btn.disabled = false
+		_skill_check_btn.modulate = Color(0.86, 0.64, 0.28, 0.85)
+
+
+func _on_governor_skill_check_pressed() -> void:
+	var hub_id := str(_gov_skill_spec.get("hub_id", current_hub_id))
+	if bool(_used_gov_skill_hubs.get(hub_id, false)):
+		return
+	var skill_key := str(_gov_skill_spec.get("skill", "hacking"))
+	var cur_val := int(_gov_skill_spec.get("current", 1))
+	var req_val := int(_gov_skill_spec.get("req", 2))
+	if cur_val < req_val:
+		if _body_lbl != null:
+			_body_lbl.text += "\n\n[%s CHECK FAILED: Need %d, have %d]" % [skill_key.to_upper(), req_val, cur_val]
+		return
+
+	_used_gov_skill_hubs[hub_id] = true
+	var reward := str(_gov_skill_spec.get("reward", "bonus_supplies"))
+	var sm := get_node_or_null("/root/SaveManager")
+	var msg := ""
+	if reward == "weaken_garrison":
+		var mm := get_tree().get_first_node_in_group("mission_manager") if get_tree() != null else null
+		if mm != null and mm.has_method("apply_garrison_intel_weakening"):
+			mm.call("apply_garrison_intel_weakening", hub_id)
+		if sm != null and sm.has_method("add_salvage_parts"):
+			sm.call("add_salvage_parts", 15)
+		msg = "INTEL BYPASS: Outpost garrison weakened & +15 Salvage secured!"
+	else:
+		if sm != null:
+			if sm.has_method("add_credits"):
+				sm.call("add_credits", 160)
+			if sm.has_method("add_salvage_parts"):
+				sm.call("add_salvage_parts", 20)
+		msg = "COALITION GRANT: +160 Credits & +20 Salvage Parts awarded!"
+
+	FactionReputationScript.grant(get_tree(), "rebels", 6, "Governor Check")
+	if _body_lbl != null:
+		_body_lbl.text += "\n\n[%s PASSED] %s" % [skill_key.to_upper(), msg]
+	_configure_governor_skill_check(hub_id, "available")
+	if get_tree() != null:
+		var hud := get_tree().get_first_node_in_group("combat_hud")
+		if hud != null and hud.has_method("show_toast"):
+			hud.call("show_toast", msg, 4.0)

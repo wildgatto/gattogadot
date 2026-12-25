@@ -13,6 +13,7 @@ signal closed()
 
 const NpcCatalogScript = preload("res://core/npcs/npc_catalog.gd")
 const GamepadInputManagerScript = preload("res://core/input/gamepad_input_manager.gd")
+const FactionReputationScript = preload("res://core/rpg/faction_reputation.gd")
 const MAX_INTERACT_DISTANCE: float = 8.5
 
 var is_open: bool = false
@@ -30,7 +31,9 @@ var _iq_badge_panel: PanelContainer = null
 var _dialogue_lbl: Label = null
 var _btn_rumor: Button = null
 var _btn_favor: Button = null
+var _btn_skill: Button = null
 var _btn_dismiss: Button = null
+var _active_skill_check: Dictionary = {}
 var _rumor_index: int = 0
 var _open_token: int = 0
 
@@ -51,9 +54,9 @@ func _build_ui() -> void:
 	_panel = PanelContainer.new()
 	_panel.name = "NpcCardPanel"
 	_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_panel.offset_left = -360.0
-	_panel.offset_right = 360.0
-	_panel.offset_top = -212.0
+	_panel.offset_left = -380.0
+	_panel.offset_right = 380.0
+	_panel.offset_top = -246.0
 	_panel.offset_bottom = -28.0
 
 	var sb := StyleBoxFlat.new()
@@ -168,6 +171,15 @@ func _build_ui() -> void:
 	_btn_dismiss.pressed.connect(close_bar)
 	btn_row.add_child(_btn_dismiss)
 
+	# Optional RPG Skill-Check Row
+	_btn_skill = Button.new()
+	_btn_skill.name = "SkillCheckButton"
+	_btn_skill.custom_minimum_size = Vector2(0.0, 32.0)
+	_btn_skill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_btn_skill.add_theme_font_size_override("font_size", 13)
+	_btn_skill.pressed.connect(_on_skill_check_pressed)
+	vbox.add_child(_btn_skill)
+
 
 func open_for_npc(npc: Node3D) -> void:
 	if npc == null or not is_instance_valid(npc):
@@ -232,6 +244,7 @@ func open_for_npc(npc: Node3D) -> void:
 
 	_dialogue_lbl.text = "\"%s\"" % str(_archetype.get("greeting", "Hey there."))
 	_btn_favor.text = "[2] %s" % str(_archetype.get("favor_label", "Ask Favor"))
+	_configure_npc_skill_check(npc)
 
 	is_open = true
 	visible = true
@@ -275,6 +288,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 		elif code == KEY_2:
 			_on_favor_pressed()
+			if get_viewport():
+				get_viewport().set_input_as_handled()
+		elif code == KEY_4:
+			_on_skill_check_pressed()
 			if get_viewport():
 				get_viewport().set_input_as_handled()
 
@@ -328,3 +345,105 @@ func _on_favor_pressed() -> void:
 		var hud := get_tree().get_first_node_in_group("combat_hud")
 		if hud != null and hud.has_method("show_toast"):
 			hud.call("show_toast", "%s: %s" % [str(_archetype.get("name", "NPC")).to_upper(), result], 3.5)
+
+
+func _configure_npc_skill_check(npc: Node3D) -> void:
+	if _btn_skill == null:
+		return
+	var skills := FactionReputationScript.compute_rpg_skills(get_tree())
+	var h := absi(str(_archetype.get("id", npc.name)).hash())
+	var modes := [
+		{"skill": "hacking", "label": "Extract Hidden Cache", "req": 2, "reward": "salvage"},
+		{"skill": "charisma", "label": "Request Rebel Aid", "req": 2, "reward": "heal"},
+		{"skill": "hacking", "label": "Pull Insider Tip", "req": 2, "reward": "market_tip"},
+		{"skill": "intimidation", "label": "Scrub Heat Record", "req": 3, "reward": "clear_heat"},
+	]
+	var spec: Dictionary = (modes[h % modes.size()] as Dictionary).duplicate(true)
+	var skill_key := str(spec["skill"])
+	var cur_val := int(skills.get(skill_key, 1))
+	var req_val := int(spec["req"])
+	var used := bool(npc.get_meta("rpg_skill_check_used", false))
+	spec["current"] = cur_val
+	spec["passed"] = cur_val >= req_val
+	spec["used"] = used
+	_active_skill_check = spec
+
+	_btn_skill.visible = true
+	if used:
+		_btn_skill.text = "[%s] %s — CLAIMED" % [skill_key.to_upper(), str(spec["label"])]
+		_btn_skill.disabled = true
+		_btn_skill.modulate = Color(0.55, 0.65, 0.72, 0.75)
+	elif cur_val >= req_val:
+		_btn_skill.text = "[4] [%s %d/%d] %s" % [skill_key.to_upper(), cur_val, req_val, str(spec["label"])]
+		_btn_skill.disabled = false
+		_btn_skill.modulate = Color(0.32, 1.0, 0.62)
+	else:
+		_btn_skill.text = "[4] [%s %d/%d] %s (LOCKED)" % [skill_key.to_upper(), cur_val, req_val, str(spec["label"])]
+		_btn_skill.disabled = false
+		_btn_skill.modulate = Color(0.86, 0.64, 0.28, 0.85)
+
+
+func _on_skill_check_pressed() -> void:
+	if not is_open or _active_npc == null or not is_instance_valid(_active_npc):
+		return
+	if bool(_active_npc.get_meta("rpg_skill_check_used", false)):
+		return
+	var skill_key := str(_active_skill_check.get("skill", "hacking"))
+	var cur_val := int(_active_skill_check.get("current", 1))
+	var req_val := int(_active_skill_check.get("req", 2))
+	if cur_val < req_val:
+		_dialogue_lbl.text = "Need %s %d to pull that off (currently %d). Level up, unlock tech nodes, or boost faction standing!" % [
+			skill_key.to_upper(), req_val, cur_val
+		]
+		return
+
+	_active_npc.set_meta("rpg_skill_check_used", true)
+	var reward_type := str(_active_skill_check.get("reward", "salvage"))
+	var msg := ""
+	var sm := get_node_or_null("/root/SaveManager")
+	var player := get_tree().get_first_node_in_group("player") if get_tree() != null else null
+	var hm := get_tree().get_first_node_in_group("corporate_heat_manager") if get_tree() != null else null
+
+	match reward_type:
+		"salvage":
+			var amt := 20 + cur_val * 2
+			if sm != null and sm.has_method("add_salvage_parts"):
+				sm.call("add_salvage_parts", amt)
+			msg = "CACHE EXTRACTED! +%d Salvage Parts." % amt
+		"heal":
+			if player != null:
+				var hc := player.get("health_component") as Node
+				if hc != null:
+					hc.set("current_health", float(hc.get("max_health")))
+					hc.set("current_shield", float(hc.get("max_shield")))
+					if hc.has_signal("shield_changed"):
+						hc.emit_signal("shield_changed", float(hc.get("max_shield")), float(hc.get("max_shield")))
+			msg = "REBEL AID! Full HP & Shield restored."
+		"market_tip":
+			var tip := "Watch OMNI volatility before your next raid."
+			var mkt: Variant = get_tree().current_scene.get("megacorp_market") if (get_tree() != null and get_tree().current_scene != null) else null
+			if mkt != null and mkt.has_method("get_price"):
+				tip = "OMNI $%.2f  |  VKTR $%.2f  |  NLFG $%.2f — buy dips after heists!" % [
+					float(mkt.call("get_price", "OMNI")),
+					float(mkt.call("get_price", "VKTR")),
+					float(mkt.call("get_price", "NLFG")),
+				]
+			if sm != null and sm.has_method("add_credits"):
+				sm.call("add_credits", 60)
+			msg = "INSIDER TIP (+60 CR): %s" % tip
+		"clear_heat":
+			if hm != null and hm.has_method("add_heat"):
+				hm.call("add_heat", -24.0)
+				msg = "HEAT SCRUBBED! Corporate Heat dropped by 1 Star."
+			else:
+				if sm != null and sm.has_method("add_credits"):
+					sm.call("add_credits", 50)
+				msg = "Records wiped clean! (+50 CR)"
+
+	FactionReputationScript.grant(get_tree(), "locals", 6, "Skill Check")
+	_dialogue_lbl.text = "[%s PASSED] %s" % [skill_key.to_upper(), msg]
+	_configure_npc_skill_check(_active_npc)
+	if get_tree() != null:
+		var hud := get_tree().get_first_node_in_group("combat_hud")
+		if hud != null and hud.has_method("show_toast"):
+			hud.call("show_toast", msg, 4.0)

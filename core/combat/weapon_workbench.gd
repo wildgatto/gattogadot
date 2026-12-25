@@ -7,6 +7,7 @@ extends Node
 
 const PART_SLOTS: Array[String] = ["receiver", "barrel", "magazine", "scope", "core"]
 const WeaponModCatalogScript = preload("res://core/combat/weapon_mod_catalog.gd")
+const FactionReputationScript = preload("res://core/rpg/faction_reputation.gd")
 
 signal inventory_changed(part_count: int)
 signal weapon_modified(weapon: ProceduralWeaponData)
@@ -151,6 +152,7 @@ func dismantle_spare_weapon(index: int, save_mgr: Node = null) -> int:
 	if sm != null:
 		if sm.has_method("add_salvage_parts"):
 			sm.call("add_salvage_parts", gained)
+		FactionReputationScript.grant(get_tree(), "syndicate", 5, "Weapon Salvaged")
 		if sm.has_method("save_profile"):
 			sm.call("save_profile")
 	spare_weapons_changed.emit(spare_weapons.size())
@@ -163,8 +165,9 @@ func craft_and_install_mod(weapon: ProceduralWeaponData, slot_id: String, mod_id
 	var mod_def: Dictionary = WeaponModCatalogScript.get_mod(mod_id)
 	if mod_def.is_empty() or str(mod_def.get("slot", "")) != slot_id:
 		return false
-	var cr_cost := int(mod_def.get("credits_cost", 0))
-	var sal_cost := int(mod_def.get("salvage_cost", 0))
+	var disc_mult := FactionReputationScript.get_perk_mult(get_tree(), "syndicate")
+	var cr_cost := maxi(0, int(round(float(mod_def.get("credits_cost", 0)) * disc_mult)))
+	var sal_cost := maxi(0, int(round(float(mod_def.get("salvage_cost", 0)) * disc_mult)))
 	var sm: Node = save_mgr if save_mgr != null else get_node_or_null("/root/SaveManager")
 	if sm != null:
 		var cur_cr := int(sm.get("mission_credits")) if sm.get("mission_credits") != null else 0
@@ -189,8 +192,9 @@ func apply_paint_finish(weapon: ProceduralWeaponData, paint_id: String, save_mgr
 	var paint_def: Dictionary = WeaponModCatalogScript.get_paint(paint_id)
 	if paint_def.is_empty():
 		return false
-	var cr_cost := int(paint_def.get("credits_cost", 0))
-	var sal_cost := int(paint_def.get("salvage_cost", 0))
+	var paint_disc := FactionReputationScript.get_perk_mult(get_tree(), "syndicate")
+	var cr_cost := maxi(0, int(round(float(paint_def.get("credits_cost", 0)) * paint_disc)))
+	var sal_cost := maxi(0, int(round(float(paint_def.get("salvage_cost", 0)) * paint_disc)))
 	var sm: Node = save_mgr if save_mgr != null else get_node_or_null("/root/SaveManager")
 	if sm != null:
 		var cur_cr := int(sm.get("mission_credits")) if sm.get("mission_credits") != null else 0

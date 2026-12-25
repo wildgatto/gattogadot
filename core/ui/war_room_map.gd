@@ -26,6 +26,7 @@ const REGION_FILTERS: Array[String] = ["ALL", "NE", "SE", "MW", "SW", "W", "AK/H
 
 const SidekickCatalogScript = preload("res://core/companions/sidekick_catalog.gd")
 const CodexPanelScript = preload("res://core/ui/codex_panel.gd")
+const FactionReputationScript = preload("res://core/rpg/faction_reputation.gd")
 
 # Holographic War-Room Palette
 const COL_OCEAN := Color("#07111E")
@@ -93,6 +94,9 @@ var _summary_label: Label = null
 var _tab_buttons: Dictionary = {}
 var _map_body: Control = null
 var _codex_panel: CodexPanelScript = null
+var _factions_panel: PanelContainer = null
+var _factions_list_box: VBoxContainer = null
+var _factions_skills_label: Label = null
 var _map_canvas: Control = null
 var _tooltip_panel: PanelContainer = null
 var _tooltip_label: Label = null
@@ -207,14 +211,19 @@ func set_open(open_state: bool) -> void:
 
 func set_top_tab(tab_id: String) -> void:
 	var clean := tab_id.to_lower().strip_edges()
-	if clean not in ["map", "codex", "achievements", "cosmetics"]:
+	if clean not in ["map", "factions", "codex", "achievements", "cosmetics"]:
 		clean = "map"
 	active_top_tab = clean
 	if _map_body != null:
 		_map_body.visible = (clean == "map")
+	if _factions_panel != null:
+		_factions_panel.visible = (clean == "factions")
+		if clean == "factions":
+			_refresh_factions_panel()
 	if _codex_panel != null:
-		_codex_panel.visible = (clean != "map")
-		if clean != "map":
+		var is_codex := clean in ["codex", "achievements", "cosmetics"]
+		_codex_panel.visible = is_codex
+		if is_codex:
 			_codex_panel.show_subtab(clean)
 	for tid in _tab_buttons.keys():
 		var btn := _tab_buttons[tid] as Button
@@ -233,6 +242,7 @@ func set_region_filter(region_code: String) -> void:
 			btn.modulate = COL_GOLD if str(rc) == region_code else Color(0.80, 0.86, 0.94)
 	if _map_canvas != null:
 		_map_canvas.queue_redraw()
+
 
 
 func get_rendered_state_count() -> int:
@@ -272,6 +282,7 @@ func select_hub(hub_id: String) -> void:
 		_map_canvas.queue_redraw()
 
 
+
 func fast_travel_to(hub_id: String, landmark_id: String = "", offset_xz: Vector2 = Vector2.ZERO) -> bool:
 	var h := USWorldMap.get_hub(hub_id)
 	if h.is_empty():
@@ -306,6 +317,134 @@ func fast_travel_to(hub_id: String, landmark_id: String = "", offset_xz: Vector2
 	if _map_canvas != null:
 		_map_canvas.queue_redraw()
 	return true
+
+
+func _build_factions_panel(parent_stack: Control) -> void:
+	_factions_panel = PanelContainer.new()
+	_factions_panel.name = "FactionsStandingPanel"
+	_factions_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = COL_PANEL_BG
+	sb.border_color = COL_BORDER
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(8)
+	sb.set_content_margin_all(22)
+	_factions_panel.add_theme_stylebox_override("panel", sb)
+	_factions_panel.visible = false
+	parent_stack.add_child(_factions_panel)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 14)
+	_factions_panel.add_child(vb)
+
+	var title := Label.new()
+	title.text = "FACTIONS & STANDING"
+	title.add_theme_font_size_override("font_size", 22)
+	title.add_theme_color_override("font_color", COL_CYAN)
+	vb.add_child(title)
+
+	_factions_skills_label = Label.new()
+	_factions_skills_label.text = "RPG DIALOGUE SKILLS  —  HACKING: 1   |   CHARISMA: 1   |   INTIMIDATION: 1"
+	_factions_skills_label.add_theme_font_size_override("font_size", 14)
+	_factions_skills_label.add_theme_color_override("font_color", COL_GOLD)
+	vb.add_child(_factions_skills_label)
+
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vb.add_child(scroll)
+
+	_factions_list_box = VBoxContainer.new()
+	_factions_list_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_factions_list_box.add_theme_constant_override("separation", 12)
+	scroll.add_child(_factions_list_box)
+
+
+func _refresh_factions_panel() -> void:
+	if _factions_list_box == null:
+		return
+	for ch in _factions_list_box.get_children():
+		_factions_list_box.remove_child(ch)
+		ch.queue_free()
+
+	var skills := FactionReputationScript.compute_rpg_skills(get_tree())
+	if _factions_skills_label != null:
+		_factions_skills_label.text = "RPG DIALOGUE SKILLS  —  HACKING: %d   |   CHARISMA: %d   |   INTIMIDATION: %d" % [
+			int(skills.get("hacking", 1)),
+			int(skills.get("charisma", 1)),
+			int(skills.get("intimidation", 1)),
+		]
+
+	var rep_node := FactionReputationScript.get_active_instance(get_tree())
+	var sm := get_node_or_null("/root/SaveManager")
+
+	for fid in FactionReputationScript.FACTION_ORDER:
+		var def: Dictionary = FactionReputationScript.FACTIONS[fid]
+		var standing := 0
+		if rep_node != null:
+			standing = rep_node.get_standing(fid)
+		elif sm != null and sm.has_method("get_faction_standing"):
+			standing = int(sm.call("get_faction_standing", fid))
+		var rank := FactionReputationScript.get_rank_title(standing, fid)
+		var col: Color = def["color"] as Color
+
+		var card := PanelContainer.new()
+		var csb := StyleBoxFlat.new()
+		csb.bg_color = Color(0.05, 0.09, 0.16, 0.94)
+		csb.border_color = col
+		csb.set_border_width_all(2)
+		csb.set_corner_radius_all(6)
+		csb.set_content_margin_all(14)
+		card.add_theme_stylebox_override("panel", csb)
+		_factions_list_box.add_child(card)
+
+		var cv := VBoxContainer.new()
+		cv.add_theme_constant_override("separation", 6)
+		card.add_child(cv)
+
+		var hdr := HBoxContainer.new()
+		cv.add_child(hdr)
+
+		var fname := Label.new()
+		fname.text = str(def["name"]).to_upper()
+		fname.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		fname.add_theme_font_size_override("font_size", 17)
+		fname.add_theme_color_override("font_color", col)
+		hdr.add_child(fname)
+
+		var badge := Label.new()
+		badge.text = "%s   (%+d / 100)" % [rank.to_upper(), standing]
+		badge.add_theme_font_size_override("font_size", 15)
+		badge.add_theme_color_override("font_color", Color.WHITE)
+		hdr.add_child(badge)
+
+		var bar := ProgressBar.new()
+		bar.min_value = -100.0
+		bar.max_value = 100.0
+		bar.value = float(standing)
+		bar.custom_minimum_size = Vector2(0.0, 14.0)
+		bar.show_percentage = false
+		var bg_sb := StyleBoxFlat.new()
+		bg_sb.bg_color = Color(0.08, 0.11, 0.18, 0.95)
+		bg_sb.set_corner_radius_all(3)
+		var fill_sb := StyleBoxFlat.new()
+		fill_sb.bg_color = col
+		fill_sb.set_corner_radius_all(3)
+		bar.add_theme_stylebox_override("background", bg_sb)
+		bar.add_theme_stylebox_override("fill", fill_sb)
+		cv.add_child(bar)
+
+		var perk_txt := rep_node.get_perk_summary(fid) if rep_node != null else str(def["perk_label"])
+		var perk_lbl := Label.new()
+		perk_lbl.text = "ACTIVE BONUS: %s" % perk_txt
+		perk_lbl.add_theme_font_size_override("font_size", 13)
+		perk_lbl.add_theme_color_override("font_color", Color(0.84, 0.98, 0.90))
+		cv.add_child(perk_lbl)
+
+		var src_lbl := Label.new()
+		src_lbl.text = "Earned by: %s" % str(def["source"])
+		src_lbl.add_theme_font_size_override("font_size", 12)
+		src_lbl.add_theme_color_override("font_color", Color(0.68, 0.78, 0.90))
+		cv.add_child(src_lbl)
 
 
 # ---------------------------------------------------------------------------
@@ -552,6 +691,7 @@ func _build_ui() -> void:
 	header_bar.add_child(tabs_row)
 	for spec in [
 		{"id": "map", "label": "50-STATE MAP"},
+		{"id": "factions", "label": "FACTIONS"},
 		{"id": "codex", "label": "CODEX"},
 		{"id": "achievements", "label": "ACHIEVEMENTS"},
 		{"id": "cosmetics", "label": "COSMETICS"},
@@ -680,6 +820,8 @@ func _build_ui() -> void:
 	_codex_panel.set_show_internal_tabs(false)
 	_codex_panel.visible = false
 	content_stack.add_child(_codex_panel)
+
+	_build_factions_panel(content_stack)
 
 	# Left Column: Filter Row + Hex Map Canvas + Legend
 	var map_col := VBoxContainer.new()

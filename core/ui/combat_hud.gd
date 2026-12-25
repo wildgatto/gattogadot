@@ -184,6 +184,9 @@ var _sidekick_name_label: Label = null
 var _sidekick_status_label: Label = null
 var _sidekick_hp_bar: ProgressBar = null
 var _shield_sys_label: Label = null
+var _overclock_panel: PanelContainer = null
+var _overclock_bar: ProgressBar = null
+var _overclock_label: Label = null
 var _camera_mode_pill: Label = null
 var _camera_pill_flash_timer: float = 0.0
 var _last_camera_mode_idx: int = 0
@@ -464,7 +467,7 @@ func _build_milestone10_overlays() -> void:
 	add_child(_ability_bar)
 
 	var defs := [
-		["hijack", "[Q] HIJACK"],
+		["hijack", "[Q] LOCK"],
 		["emp", "[F] EMP"],
 		["ping", "[C] PING"],
 	]
@@ -561,6 +564,41 @@ func _build_milestone10_overlays() -> void:
 	_camera_mode_pill.text = "[F4] CAM: 1ST PERSON"
 	_camera_mode_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_camera_mode_pill)
+
+	# Compact Cyan Overclock Energy bar (above CameraModePill)
+	_overclock_panel = PanelContainer.new()
+	_overclock_panel.name = "OverclockEnergyPanel"
+	_overclock_panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	_overclock_panel.offset_left = 18.0
+	_overclock_panel.offset_right = 248.0
+	_overclock_panel.offset_top = -306.0
+	_overclock_panel.offset_bottom = -274.0
+	var ocsb := _make_panel_style(Color(0.16, 0.94, 1.0, 0.85))
+	ocsb.set_content_margin_all(5)
+	_overclock_panel.add_theme_stylebox_override("panel", ocsb)
+	_overclock_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_overclock_panel)
+
+	var oc_hb := HBoxContainer.new()
+	oc_hb.add_theme_constant_override("separation", 6)
+	_overclock_panel.add_child(oc_hb)
+
+	_overclock_label = Label.new()
+	_overclock_label.text = "[Q] OVC 100"
+	_overclock_label.add_theme_font_size_override("font_size", 10)
+	_overclock_label.modulate = Color(0.26, 0.96, 1.0)
+	oc_hb.add_child(_overclock_label)
+
+	_overclock_bar = ProgressBar.new()
+	_overclock_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_overclock_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_overclock_bar.custom_minimum_size = Vector2(0.0, 8.0)
+	_overclock_bar.max_value = 100.0
+	_overclock_bar.value = 100.0
+	_overclock_bar.show_percentage = false
+	_overclock_bar.add_theme_stylebox_override("background", _make_bar_style(Color(0.04, 0.12, 0.18, 0.9)))
+	_overclock_bar.add_theme_stylebox_override("fill", _make_bar_style(Color(0.16, 0.94, 1.0, 0.98)))
+	oc_hb.add_child(_overclock_bar)
 
 	# Crisp center crosshair dot (dynamic ticks drawn by _feedback_overlay)
 	_crosshair_label = Label.new()
@@ -1316,7 +1354,7 @@ func update_ability_cooldown(ability_id: String, remaining: float) -> void:
 	if lbl == null:
 		return
 	var key_map := {"hijack": "Q", "emp": "F", "ping": "C"}
-	var name_map := {"hijack": "HIJACK", "emp": "EMP", "ping": "PING"}
+	var name_map := {"hijack": "LOCK", "emp": "EMP", "ping": "PING"}
 	var k := str(key_map.get(ability_id, "?"))
 	var n := str(name_map.get(ability_id, ability_id.to_upper()))
 	if remaining <= 0.05:
@@ -1325,6 +1363,16 @@ func update_ability_cooldown(ability_id: String, remaining: float) -> void:
 	else:
 		lbl.text = "[%s] %.1fs" % [k, remaining]
 		lbl.modulate = Color(0.55, 0.62, 0.72, 0.75)
+
+
+func update_overclock_energy(current: float, max_val: float = 100.0) -> void:
+	if _overclock_bar != null:
+		_overclock_bar.max_value = maxf(max_val, 1.0)
+		_overclock_bar.value = clampf(current, 0.0, _overclock_bar.max_value)
+	if _overclock_label != null:
+		var ready := current >= 25.0
+		_overclock_label.text = "[Q] OVC %d" % int(round(clampf(current, 0.0, max_val)))
+		_overclock_label.modulate = Color(0.26, 0.96, 1.0) if ready else Color(0.55, 0.68, 0.76)
 
 
 func update_vitals(hp: float, max_hp: float, shield: float, max_shield: float) -> void:

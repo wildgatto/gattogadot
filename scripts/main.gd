@@ -57,6 +57,7 @@ const InteriorActivitiesScript = preload("res://core/world/interior_activities.g
 const AtmosphereWeatherManagerScript = preload("res://core/world/atmosphere_weather_manager.gd")
 const GamepadInputManagerScript = preload("res://core/input/gamepad_input_manager.gd")
 const RadialWheelUIScript = preload("res://core/ui/radial_wheel_ui.gd")
+const FactionReputationScript = preload("res://core/rpg/faction_reputation.gd")
 const SUNSET_HDRI_PATH := "res://packs/base_campaign/assets/environments/hdri/industrial_sunset_puresky_2k.exr"
 const CLEAR_SKY_HDRI_PATH := "res://packs/base_campaign/assets/environments/hdri/syferfontein_0d_clear_puresky_2k.exr"
 const URBAN_FACADE_SHADER: Shader = preload("res://core/visuals/urban_facade.gdshader")
@@ -109,6 +110,7 @@ var gatto_feed_ui: CanvasLayer = null
 var atmosphere_weather_manager: Node3D = null
 var gamepad_input_manager: Node = null
 var radial_wheel_ui: CanvasLayer = null
+var faction_reputation: Node = null
 var _tutorial_aggro_pause_node: Node = null
 var _active_governor: GovernorNPC = null
 var _active_zones: Dictionary = {}
@@ -198,6 +200,10 @@ func _ready() -> void:
 
 	if SaveManager != null and SaveManager.has_method("bind_runtime"):
 		SaveManager.bind_runtime(player, skill_tree, campaign_runner)
+
+	faction_reputation = FactionReputationScript.new()
+	faction_reputation.name = "FactionReputation"
+	add_child(faction_reputation)
 
 	codex_achievements = CodexAchievementsScript.new()
 	codex_achievements.name = "CodexAchievements"

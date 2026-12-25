@@ -46,6 +46,8 @@ const HOVER_BIKE_SCENE: PackedScene = preload("res://core/vehicles/hover_bike.ts
 const FRONTIER_ROVER_SCRIPT: Script = preload("res://core/vehicles/frontier_rover.gd")
 const VTOL_SKIMMER_SCRIPT: Script = preload("res://core/vehicles/vtol_skimmer.gd")
 const SHIELD_SYSTEM_SCRIPT: Script = preload("res://core/combat/shield_system.gd")
+const OVERCLOCK_TARGETING_SCRIPT: Script = preload("res://core/combat/overclock_targeting.gd")
+const OVERCLOCK_TARGET_UI_SCRIPT: Script = preload("res://core/ui/overclock_target_ui.gd")
 const WeaponPersonalityScript = preload("res://core/combat/weapon_personality.gd")
 const WackyGadgetsScript = preload("res://core/combat/wacky_gadgets.gd")
 const CombatVFX = preload("res://core/combat/combat_vfx.gd")
@@ -107,6 +109,8 @@ var _cam_probe_shape: SphereShape3D = null
 var _spawned_bike: Node3D = null
 var _selected_vehicle_type: String = "hover_bike"
 var _shield_system: Node3D = null
+var _overclock_targeting: Node = null
+var _overclock_target_ui: CanvasLayer = null
 const VEHICLE_ORDER: Array[String] = ["hover_bike", "frontier_rover", "vtol_skimmer"]
 
 # Procedural 4-slot loadout (T03)
@@ -178,6 +182,7 @@ func _ready() -> void:
 	_setup_camera_rig()
 	_setup_body_visual()
 	_setup_shield_system()
+	_setup_overclock_targeting()
 	_setup_loadout()
 	_restore_camera_preferences_from_save()
 	_emit_cooldowns()
@@ -187,10 +192,14 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	if _overclock_targeting != null and is_instance_valid(_overclock_targeting):
+		_overclock_targeting.call("force_cancel_and_restore")
 	CombatVFX.restore_time_scale()
 
 
 func _on_player_died() -> void:
+	if _overclock_targeting != null and is_instance_valid(_overclock_targeting):
+		_overclock_targeting.call("force_cancel_and_restore")
 	CombatVFX.restore_time_scale()
 
 
@@ -502,6 +511,29 @@ func _setup_shield_system() -> void:
 	add_child(_shield_system)
 	if _shield_system.has_method("bind_player"):
 		_shield_system.call("bind_player", self, camera, health_component)
+
+
+func _setup_overclock_targeting() -> void:
+	if _overclock_targeting != null and is_instance_valid(_overclock_targeting):
+		return
+	_overclock_targeting = OVERCLOCK_TARGETING_SCRIPT.new() as Node
+	_overclock_targeting.name = "OverclockTargeting"
+	add_child(_overclock_targeting)
+	_overclock_targeting.call("bind_player", self, camera)
+	_overclock_targeting.connect("energy_changed", func(cur: float, max_v: float) -> void:
+		if get_tree() != null:
+			var hud_node := get_tree().get_first_node_in_group("combat_hud")
+			if hud_node != null and hud_node.has_method("update_overclock_energy"):
+				hud_node.call("update_overclock_energy", cur, max_v)
+	)
+	_overclock_target_ui = OVERCLOCK_TARGET_UI_SCRIPT.new() as CanvasLayer
+	_overclock_target_ui.name = "OverclockTargetUI"
+	add_child(_overclock_target_ui)
+	_overclock_target_ui.call("bind_targeting", _overclock_targeting)
+
+
+func is_overclock_active() -> bool:
+	return _overclock_targeting != null and is_instance_valid(_overclock_targeting) and bool(_overclock_targeting.get("is_active"))
 
 
 func equip_shield_core(core_id: String) -> void:
@@ -923,6 +955,8 @@ func _emit_loadout() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if is_overclock_active():
+		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		rotate_y(-event.relative.x * mouse_sensitivity)
 		head.rotate_x(-event.relative.y * mouse_sensitivity)
@@ -1069,7 +1103,11 @@ func _physics_process(delta: float) -> void:
 			air_targeting = bool(air_mgr.call("is_targeting"))
 	var overlay_now := _is_any_overlay_open()
 	if overlay_now:
+		if _overclock_targeting != null and is_instance_valid(_overclock_targeting) and bool(_overclock_targeting.get("is_active")):
+			_overclock_targeting.call("cancel_lock")
 		CombatVFX.restore_time_scale()
+	if is_overclock_active():
+		return
 	var radial_wheel := get_tree().get_first_node_in_group("radial_wheel_ui") if get_tree() != null else null
 	var radial_open := radial_wheel != null and bool(radial_wheel.get("is_open"))
 	var input_active := not overlay_now and not radial_open and (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or GamepadInputManagerScript.is_gamepad_active())
@@ -1676,6 +1714,8 @@ func notify_skin_equipped(display_name: String) -> void:
 
 
 func reset_after_fast_travel(spawn_pos: Vector3) -> void:
+	if _overclock_targeting != null and is_instance_valid(_overclock_targeting):
+		_overclock_targeting.call("force_cancel_and_restore")
 	CombatVFX.restore_time_scale()
 	_is_grappling = false
 	_is_mantling = false

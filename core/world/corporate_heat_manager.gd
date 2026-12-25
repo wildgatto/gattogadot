@@ -125,7 +125,13 @@ func set_heat_level_min(min_level: int, hub_id: String = "") -> void:
 
 func add_heat(amount: float, hub_id: String = "") -> void:
 	var key := active_hub_id if hub_id.is_empty() else hub_id
-	var scaled := amount * _heat_gain_mult if amount > 0.0 else amount
+	var scaled := amount
+	if amount > 0.0:
+		var locals_mult := 1.0
+		var fac_script := load("res://core/rpg/faction_reputation.gd") as Script
+		if fac_script != null and fac_script.has_method("get_perk_mult"):
+			locals_mult = float(fac_script.call("get_perk_mult", get_tree(), "locals"))
+		scaled = amount * _heat_gain_mult * locals_mult
 	var cur := clampf(float(_heat_by_state.get(key, 0.0)) + scaled, 0.0, 100.0)
 	_heat_by_state[key] = cur
 	_combat_calm_timer = COOLDOWN_DELAY

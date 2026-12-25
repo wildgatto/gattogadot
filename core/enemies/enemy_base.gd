@@ -59,9 +59,12 @@ var _primer_timer: float = 0.0
 const CombatVFX = preload("res://core/combat/combat_vfx.gd")
 const PRIMER_DURATION: float = 5.0
 var _stun_timer: float = 0.0
+var _disarmed_timer: float = 0.0
+var _crippled_timer: float = 0.0
 var _toxic_decay_timer: float = 0.0
 var _toxic_decay_tick: float = 0.0
 var _combo_cooldown: float = 0.0
+const FactionReputationScript = preload("res://core/rpg/faction_reputation.gd")
 var _muzzle_light: OmniLight3D = null
 var _health_bar_3d: EnemyHealthBar3D = null
 var _taunt_label: Label3D = null
@@ -295,8 +298,9 @@ func _physics_process(delta: float) -> void:
 					else:
 						desired_vel = right_dir * (move_speed * 0.7)
 
-			velocity.x = move_toward(velocity.x, desired_vel.x, move_speed * 4.0 * delta)
-			velocity.z = move_toward(velocity.z, desired_vel.z, move_speed * 4.0 * delta)
+			var speed_mult := 0.5 if _crippled_timer > 0.0 else 1.0
+			velocity.x = move_toward(velocity.x, desired_vel.x * speed_mult, move_speed * 4.0 * delta)
+			velocity.z = move_toward(velocity.z, desired_vel.z * speed_mult, move_speed * 4.0 * delta)
 
 			# Burst suppression follow-up shots (OmniSynergy)
 			if _burst_shots_left > 0:
@@ -480,6 +484,22 @@ func receive_hit(amount: float, element: int, is_crit: bool, hit_pos: Vector3) -
 	return _dead
 
 
+func apply_disarmed(duration: float = 6.0) -> void:
+	_disarmed_timer = maxf(_disarmed_timer, duration)
+	var label := get_node_or_null("StatusLabel") as Label3D
+	if label != null:
+		label.visible = true
+		label.text = "DISARMED"
+
+
+func apply_crippled(duration: float = 6.0) -> void:
+	_crippled_timer = maxf(_crippled_timer, duration)
+	var label := get_node_or_null("StatusLabel") as Label3D
+	if label != null:
+		label.visible = true
+		label.text = "CRIPPLED"
+
+
 func _tick_elemental_states(delta: float) -> void:
 	if _primer_timer > 0.0:
 		_primer_timer -= delta
@@ -490,6 +510,10 @@ func _tick_elemental_states(delta: float) -> void:
 		_combo_cooldown = maxf(0.0, _combo_cooldown - delta)
 	if _stun_timer > 0.0:
 		_stun_timer = maxf(0.0, _stun_timer - delta)
+	if _disarmed_timer > 0.0:
+		_disarmed_timer = maxf(0.0, _disarmed_timer - delta)
+	if _crippled_timer > 0.0:
+		_crippled_timer = maxf(0.0, _crippled_timer - delta)
 	if _toxic_decay_timer > 0.0:
 		_toxic_decay_timer -= delta
 		_toxic_decay_tick -= delta
@@ -794,7 +818,7 @@ func _fire_at_target(damage_mult: float = 1.0) -> void:
 		var tw := parent.create_tween()
 		tw.tween_property(bolt, "global_position", dest, flight_time)
 		var target_ref := _target
-		var dmg := attack_damage * damage_mult
+		var dmg := attack_damage * damage_mult * (0.6 if _disarmed_timer > 0.0 else 1.0)
 		tw.tween_callback(func() -> void:
 			if is_instance_valid(bolt):
 				bolt.queue_free()
@@ -803,7 +827,7 @@ func _fire_at_target(damage_mult: float = 1.0) -> void:
 					target_ref.receive_damage(dmg, WeaponData.Element.KINETIC, origin)
 		)
 	elif _target.has_method("receive_damage"):
-		_target.receive_damage(attack_damage * damage_mult, WeaponData.Element.KINETIC, origin)
+		_target.receive_damage(attack_damage * damage_mult * (0.6 if _disarmed_timer > 0.0 else 1.0), WeaponData.Element.KINETIC, origin)
 
 
 func is_aggroed() -> bool:
@@ -849,10 +873,13 @@ func _on_died(_owner: Node, _killer: Node) -> void:
 	_spawn_loot_drop()
 	var sm := get_node_or_null("/root/SaveManager")
 	if sm != null:
+		var drop_mult := FactionReputationScript.get_perk_mult(get_tree(), "watchlist")
 		if sm.has_method("add_xp"):
 			sm.call("add_xp", 25)
 		if sm.has_method("add_credits"):
-			sm.call("add_credits", 15)
+			sm.call("add_credits", int(round(15.0 * drop_mult)))
+		if sm.has_method("add_salvage_parts") and (boss_flag or drop_mult > 1.05) and randf() < (0.65 if boss_flag else clampf((drop_mult - 1.0) * 1.1, 0.0, 0.45)):
+			sm.call("add_salvage_parts", int(round((12.0 if boss_flag else 4.0) * drop_mult)))
 	var sb := get_node_or_null("/root/SignalBus")
 	if sb != null and sb.has_signal("objective_event"):
 		sb.objective_event.emit("enemy_killed", enemy_id, PackedStringArray([enemy_id, "faction:%s" % faction]), self)

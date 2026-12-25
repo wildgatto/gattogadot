@@ -50,6 +50,12 @@ var vehicle_vouchers: int = 0
 var market_state: Dictionary = {}
 var completed_heists: Array[String] = []
 var crafted_weapon_mods: Dictionary = {}
+var faction_reputation: Dictionary = {
+	"rebels": 0,
+	"locals": 0,
+	"syndicate": 0,
+	"watchlist": 0,
+}
 var hover_bike_upgrades: Dictionary = {
 	"turbo_boost": 0,
 	"jump_thrusters": 0,
@@ -318,6 +324,7 @@ func build_save_dict() -> Dictionary:
 		"market_state": market_state.duplicate(true),
 		"completed_heists": completed_heists.duplicate(),
 		"crafted_mods": crafted_weapon_mods.duplicate(true),
+		"factions": faction_reputation.duplicate(true),
 		"hover_bike_upgrades": hover_bike_upgrades.duplicate(true),
 		"sidekick": {
 			"selected": selected_sidekick,
@@ -783,6 +790,11 @@ func apply_save_dict(data: Dictionary) -> void:
 	var cm_v: Variant = data.get("crafted_mods", {})
 	if cm_v is Dictionary:
 		crafted_weapon_mods = (cm_v as Dictionary).duplicate(true)
+	var fac_v: Variant = data.get("factions", {})
+	if fac_v is Dictionary:
+		var fd := fac_v as Dictionary
+		for fid in ["rebels", "locals", "syndicate", "watchlist"]:
+			faction_reputation[fid] = clampi(int(fd.get(fid, faction_reputation.get(fid, 0))), -100, 100)
 	var hb_v: Variant = data.get("hover_bike_upgrades", {})
 	if hb_v is Dictionary:
 		for uk in ["turbo_boost", "jump_thrusters", "ramming_shield", "plasma_turret"]:
@@ -1198,6 +1210,20 @@ func mark_heist_completed(heist_id: String) -> void:
 	var clean := heist_id.strip_edges()
 	if not clean.is_empty() and not completed_heists.has(clean):
 		completed_heists.append(clean)
+
+
+func get_faction_standing(faction_id: String) -> int:
+	var key := faction_id.to_lower().strip_edges()
+	return clampi(int(faction_reputation.get(key, 0)), -100, 100)
+
+
+func add_faction_reputation(faction_id: String, delta: int) -> int:
+	var key := faction_id.to_lower().strip_edges()
+	if not faction_reputation.has(key):
+		return 0
+	var next_val := clampi(int(faction_reputation[key]) + delta, -100, 100)
+	faction_reputation[key] = next_val
+	return next_val
 
 
 func add_credits(amount: int) -> void:

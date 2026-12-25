@@ -43,6 +43,7 @@ const VALID_TWISTS: Array[String] = [
 const EnemyBaseScript = preload("res://core/enemies/enemy_base.gd")
 const EvilAIHarvesterScript = preload("res://core/enemies/evil_ai_harvester.gd")
 const OutpostOverrideCoreScript = preload("res://core/missions/outpost_override_core.gd")
+const FactionReputationScript = preload("res://core/rpg/faction_reputation.gd")
 const ConvoyHaulerScript = preload("res://core/narrative/convoy_hauler.gd")
 const LootPickupScene: PackedScene = preload("res://core/combat/loot_pickup.tscn")
 
@@ -90,6 +91,7 @@ var _operation_token: int = 0
 var _stage2_wave: int = 0
 var _stage2_wave_remaining: int = 0
 var _stage2_garrison_cleared: bool = false
+var _weakened_garrisons: Dictionary = {}
 var _stage2_core: OutpostOverrideCoreScript = null
 var _stage2_core_overridden: bool = false
 
@@ -313,6 +315,18 @@ func _complete_stage3_ready_to_turn_in() -> void:
 	mission_state_changed.emit(active_hub_id, "ready_to_turn_in", get_hud_objective_text())
 
 
+func apply_garrison_intel_weakening(hub_id: String) -> bool:
+	var key := hub_id.strip_edges()
+	if key.is_empty():
+		return false
+	_weakened_garrisons[key] = true
+	return true
+
+
+func is_garrison_weakened(hub_id: String) -> bool:
+	return bool(_weakened_garrisons.get(hub_id.strip_edges(), false))
+
+
 func turn_in_mission(hub_id: String, skill_tree: Node = null, loot_parent: Node3D = null, drop_pos: Vector3 = Vector3.ZERO) -> bool:
 	if active_hub_id != hub_id or not is_ready_to_turn_in:
 		return false
@@ -358,6 +372,7 @@ func turn_in_mission(hub_id: String, skill_tree: Node = null, loot_parent: Node3
 	mission_completed.emit(hub_id, mid, xp, creds)
 	mission_state_changed.emit(hub_id, "completed", "STATE LIBERATED ✓")
 	_check_and_emit_state_100(hub_id)
+	FactionReputationScript.grant(get_tree(), "rebels", 20, "State Liberated")
 	if is_inside_tree():
 		var save_mgr := get_node_or_null("/root/SaveManager")
 		if save_mgr != null and save_mgr.has_method("save_profile"):
@@ -941,7 +956,9 @@ func _spawn_stage2_wave(wave_num: int, center: Vector3, mission: Dictionary, tok
 	var corp := _get_corp_short_name(mission)
 	var tactic := _get_corp_tactic(corp)
 	var accent := _get_corp_accent(corp)
-	var count := STAGE_2_WAVE_1_COUNT if wave_num == 1 else STAGE_2_WAVE_2_COUNT
+	var weakened := is_garrison_weakened(active_hub_id)
+	var base_count := STAGE_2_WAVE_1_COUNT if wave_num == 1 else STAGE_2_WAVE_2_COUNT
+	var count := maxi(1, base_count - (1 if weakened else 0))
 	_stage2_wave_remaining = count
 
 	for i in range(count):
@@ -949,7 +966,7 @@ func _spawn_stage2_wave(wave_num: int, center: Vector3, mission: Dictionary, tok
 		var dist := 6.5 if wave_num == 1 else 8.2
 		var spawn_pos := center + Vector3(cos(ang) * dist, 0.2, sin(ang) * dist)
 		var is_drone := (wave_num == 1 and i == 0)
-		var scale_mult := 1.15 if wave_num == 1 else 1.4
+		var scale_mult := (1.15 if wave_num == 1 else 1.4) * (0.78 if weakened else 1.0)
 		var unit := _spawn_stage_enemy(
 			spawn_pos,
 			is_drone,

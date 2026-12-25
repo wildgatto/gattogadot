@@ -16,6 +16,9 @@ signal sidekick_selector_requested()
 signal menu_state_changed(is_open: bool)
 
 const RESPRAY_COST: int = 150
+const FactionReputationScript = preload("res://core/rpg/faction_reputation.gd")
+
+var _respray_btn: Button = null
 
 var _active_terminal: Node3D = null
 var _menu_layer: CanvasLayer = null
@@ -76,12 +79,21 @@ func spawn_for_hub(parent: Node3D, hub_id: String, pos: Vector3, is_liberated: b
 	return term
 
 
+func _get_discounted_respray_cost() -> int:
+	var mult := FactionReputationScript.get_perk_mult(get_tree(), "rebels")
+	return maxi(0, int(round(float(RESPRAY_COST) * mult)))
+
+
 func _open_menu() -> void:
 	if _menu_layer == null:
 		return
 	if _title_label != null:
 		_title_label.text = "REBEL SAFEHOUSE TERMINAL" if _current_is_liberated else "REBEL OUTPOST KIOSK"
 		_title_label.modulate = Color(1.0, 0.84, 0.26) if _current_is_liberated else Color(0.22, 0.94, 0.72)
+	if _respray_btn != null:
+		var disc_cost := _get_discounted_respray_cost()
+		var disc_tag := " (REBELS DISC)" if disc_cost < RESPRAY_COST else ""
+		_respray_btn.text = "Transponder Respray — Clear Heat  (%d CR%s)" % [disc_cost, disc_tag]
 	_refresh_status()
 	_menu_layer.visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -162,6 +174,7 @@ func _build_menu_ui() -> void:
 	vb.add_child(btn_heal)
 
 	var btn_respray := Button.new()
+	_respray_btn = btn_respray
 	btn_respray.text = "Transponder Respray — Clear Heat  (%d CR)" % RESPRAY_COST
 	btn_respray.custom_minimum_size = Vector2(0, 40)
 	btn_respray.pressed.connect(_on_respray)
@@ -239,13 +252,14 @@ func _on_respray() -> void:
 		if hud != null and hud.has_method("show_toast"):
 			hud.call("show_toast", "Transponder already clean — 0★ Heat.", 2.5)
 		return
+	var final_cost := _get_discounted_respray_cost()
 	if sm != null:
 		var cr := int(sm.get("mission_credits"))
-		if cr < RESPRAY_COST:
+		if cr < final_cost:
 			if hud != null and hud.has_method("show_toast"):
-				hud.call("show_toast", "Need %d CR for Transponder Respray!" % RESPRAY_COST, 3.0)
+				hud.call("show_toast", "Need %d CR for Transponder Respray!" % final_cost, 3.0)
 			return
-		sm.set("mission_credits", cr - RESPRAY_COST)
+		sm.set("mission_credits", cr - final_cost)
 	if _heat_manager != null and _heat_manager.has_method("clear_heat_instant"):
 		_heat_manager.call("clear_heat_instant", "SAFEHOUSE RESPRAY")
 	_refresh_status()

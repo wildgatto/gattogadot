@@ -857,6 +857,10 @@ func _finish_siege(victory: bool, reason: String) -> void:
 			sm.call("add_salvage_parts", salvage)
 		if sm.has_method("add_xp"):
 			sm.call("add_xp", xp)
+		if victory:
+			var rep_script := load("res://core/rpg/faction_reputation.gd") as Script
+			if rep_script != null and rep_script.has_method("grant"):
+				rep_script.call("grant", get_tree(), "rebels", 18, "Tactical Siege Victory")
 		if sm.has_method("save_profile"):
 			sm.call("save_profile")
 

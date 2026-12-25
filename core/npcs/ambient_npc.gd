@@ -11,6 +11,7 @@ const GLBModelLoaderScript = preload("res://core/world/glb_model_loader.gd")
 const NpcCatalogScript = preload("res://core/npcs/npc_catalog.gd")
 const StylizedMaterialLibScript = preload("res://core/visuals/stylized_material_lib.gd")
 const StateMapBuilderScript = preload("res://core/world/state_map_builder.gd")
+const FactionReputationScript = preload("res://core/rpg/faction_reputation.gd")
 
 enum ChaosState {
 	IDLE_WANDER,
@@ -439,17 +440,24 @@ func perform_favor(player: Node, mission_mgr: Node, heat_mgr: Node) -> String:
 		return "Give me a moment (%ds) before asking again!" % int(ceil(_favor_used_cd))
 	var ftype := str(archetype.get("favor_type", "corp_tip"))
 	_favor_used_cd = 10.0
+	var favor_mult := FactionReputationScript.get_perk_mult(get_tree(), "locals_favor")
+	FactionReputationScript.grant(get_tree(), "locals", 4, "Local Favor")
 
 	match ftype:
 		"med_heal":
-			_heal_player(player, 35.0, 30.0)
-			return "Applied a fresh med stim! (+35 HP, +30 Shield)"
+			var hp_m := roundf(35.0 * favor_mult)
+			var sh_m := roundf(30.0 * favor_mult)
+			_heal_player(player, hp_m, sh_m)
+			return "Applied a fresh med stim! (+%d HP, +%d Shield)" % [int(hp_m), int(sh_m)]
 		"snack_heal":
-			_heal_player(player, 18.0, 8.0)
-			return "Enjoy! Warm comfort food patched you up. (+18 HP, +8 Shield)"
+			var hp_s := roundf(18.0 * favor_mult)
+			var sh_s := roundf(8.0 * favor_mult)
+			_heal_player(player, hp_s, sh_s)
+			return "Enjoy! Warm comfort food patched you up. (+%d HP, +%d Shield)" % [int(hp_s), int(sh_s)]
 		"shield_boost":
-			_heal_player(player, 0.0, 26.0)
-			return "Shield cells topped right up! (+26 Shield)"
+			var sh_b := roundf(26.0 * favor_mult)
+			_heal_player(player, 0.0, sh_b)
+			return "Shield cells topped right up! (+%d Shield)" % int(sh_b)
 		"speed_boost":
 			_heal_player(player, 8.0, 10.0)
 			if player != null and is_instance_valid(player):
@@ -500,7 +508,7 @@ func perform_favor(player: Node, mission_mgr: Node, heat_mgr: Node) -> String:
 				stunned.set("_stun_timer", maxf(float(stunned.get("_stun_timer")), 2.5))
 			return "Telemetry ping: %d hostile(s) & %d loot crate(s) nearby. Nearest drone disrupted!" % [enemy_count, crate_count]
 		"press_tip", "scrap_gift":
-			var bonus := 20
+			var bonus := int(round(20.0 * favor_mult))
 			if mission_mgr != null and mission_mgr.get("credits") != null:
 				mission_mgr.set("credits", int(mission_mgr.get("credits")) + bonus)
 			return "Take +%d credits for the road! Stay sharp out there." % bonus

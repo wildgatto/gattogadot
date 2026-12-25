@@ -188,7 +188,9 @@ func craft_mod(weapon: ProceduralWeaponData, slot_id: String, save_mgr: Node = n
 		return false
 	var cfg: Dictionary = CRAFT_COSTS[slot_id]
 	var res_id := str(cfg.get("resource", "alloy"))
-	var cost := int(cfg.get("amount", 5))
+	var syn_script := load("res://core/rpg/faction_reputation.gd") as Script
+	var disc := float(syn_script.call("get_perk_mult", get_tree(), "syndicate")) if (syn_script != null and syn_script.has_method("get_perk_mult")) else 1.0
+	var cost := maxi(1, int(round(float(cfg.get("amount", 5)) * disc)))
 	var sm: Node = save_mgr if save_mgr != null else get_node_or_null("/root/SaveManager")
 	if sm != null and sm.has_method("spend_resource"):
 		if not bool(sm.call("spend_resource", res_id, cost)):
