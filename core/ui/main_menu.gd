@@ -6,12 +6,15 @@ const TITLE_ART_PATH: String = "res://packs/base_campaign/assets/ui/title_key_ar
 const MAIN_SCENE_PATH: String = "res://scenes/main.tscn"
 const SettingsMenuScript = preload("res://core/ui/settings_menu.gd")
 const ModManagerUIScript = preload("res://core/ui/mod_manager_ui.gd")
+const SaveLoadPanelScript = preload("res://core/ui/save_load_panel.gd")
 
 var _settings: CanvasLayer = null
 var _mod_ui: CanvasLayer = null
+var _save_load_panel: CanvasLayer = null
 var _intro_overlay: Control = null
 var _intro_active: bool = false
 var _continue_btn: Button = null
+var _load_btn: Button = null
 
 
 func _ready() -> void:
@@ -26,6 +29,12 @@ func _ready() -> void:
 	_mod_ui.name = "ModManagerUI"
 	add_child(_mod_ui)
 
+	_save_load_panel = SaveLoadPanelScript.new()
+	_save_load_panel.name = "SaveLoadPanel"
+	_save_load_panel.connect("slot_load_requested", _on_load_slot_selected)
+	_save_load_panel.connect("slot_deleted", func(_sid: String) -> void: _refresh_save_buttons())
+	add_child(_save_load_panel)
+
 	_build_background()
 	_build_menu_ui()
 	_build_intro_overlay()
@@ -35,9 +44,20 @@ func _ready() -> void:
 
 
 func _has_save_file() -> bool:
-	if SaveManager != null and FileAccess.file_exists(SaveManager.SAVE_PATH):
-		return true
+	if SaveManager != null:
+		if SaveManager.has_method("has_any_save") and bool(SaveManager.call("has_any_save")):
+			return true
+		if FileAccess.file_exists(SaveManager.SAVE_PATH):
+			return true
 	return FileAccess.file_exists("user://savegame.json")
+
+
+func _refresh_save_buttons() -> void:
+	var has_save := _has_save_file()
+	if _continue_btn != null:
+		_continue_btn.disabled = not has_save
+	if _load_btn != null:
+		_load_btn.disabled = not has_save
 
 
 func _build_background() -> void:
@@ -108,8 +128,14 @@ func _build_menu_ui() -> void:
 	vbox.add_child(_make_menu_button("New Game", _on_new_game))
 
 	_continue_btn = _make_menu_button("Continue", _on_continue)
-	_continue_btn.disabled = not _has_save_file()
 	vbox.add_child(_continue_btn)
+
+	_load_btn = _make_menu_button("Load Game", func() -> void:
+		if _save_load_panel != null and _save_load_panel.has_method("open_panel"):
+			_save_load_panel.call("open_panel", "load")
+	)
+	vbox.add_child(_load_btn)
+	_refresh_save_buttons()
 
 	vbox.add_child(_make_menu_button("Return to Scrapyard Garage", _on_scrapyard_garage))
 
@@ -235,11 +261,25 @@ func _skip_to_state_selector() -> void:
 
 func _on_continue() -> void:
 	if SaveManager != null:
-		SaveManager.pending_start_mode = "normal"
+		SaveManager.pending_start_mode = "resume"
 		SaveManager.pending_starting_hub_id = ""
-		if SaveManager.has_method("load_profile"):
+		var loaded := false
+		if SaveManager.has_method("load_latest_save"):
+			loaded = bool(SaveManager.call("load_latest_save"))
+		if not loaded and SaveManager.has_method("load_profile"):
 			SaveManager.load_profile()
 	_deploy_to_world()
+
+
+func _on_load_slot_selected(slot_id: String) -> void:
+	if SaveManager == null or not SaveManager.has_method("load_from_slot"):
+		return
+	if bool(SaveManager.call("load_from_slot", slot_id)):
+		SaveManager.pending_start_mode = "resume"
+		SaveManager.pending_starting_hub_id = ""
+		if _save_load_panel != null and _save_load_panel.has_method("close_panel"):
+			_save_load_panel.call("close_panel")
+		_deploy_to_world()
 
 
 func _on_scrapyard_garage() -> void:

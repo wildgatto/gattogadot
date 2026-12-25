@@ -14,6 +14,7 @@ const ModManagerUIScript = preload("res://core/ui/mod_manager_ui.gd")
 const SidekickSelectorUIScript = preload("res://core/ui/sidekick_selector_ui.gd")
 const SidekickCatalogScript = preload("res://core/companions/sidekick_catalog.gd")
 const CodexPanelScript = preload("res://core/ui/codex_panel.gd")
+const SaveLoadPanelScript = preload("res://core/ui/save_load_panel.gd")
 const MAIN_MENU_SCENE_PATH: String = "res://core/ui/main_menu.tscn"
 
 var _settings: CanvasLayer = null
@@ -21,6 +22,7 @@ var _mod_ui: CanvasLayer = null
 var _sidekick_selector: CanvasLayer = null
 var _codex_overlay: CanvasLayer = null
 var _codex_panel: CodexPanelScript = null
+var _save_load_panel: CanvasLayer = null
 var _roster_btn: Button = null
 var _status_lbl: Label = null
 var _music_btn: Button = null
@@ -43,6 +45,11 @@ func _ready() -> void:
 		sidekick_selected.emit(sid)
 	)
 	add_child(_sidekick_selector)
+	_save_load_panel = SaveLoadPanelScript.new()
+	_save_load_panel.name = "SaveLoadPanel"
+	_save_load_panel.connect("slot_load_requested", _on_load_slot_requested)
+	_save_load_panel.connect("slot_saved", _on_slot_saved)
+	add_child(_save_load_panel)
 	_build_codex_overlay()
 	_build_ui()
 	visible = false
@@ -54,6 +61,7 @@ func is_settings_open() -> bool:
 		or (_mod_ui != null and _mod_ui.visible)
 		or (_sidekick_selector != null and _sidekick_selector.visible)
 		or (_codex_overlay != null and _codex_overlay.visible)
+		or (_save_load_panel != null and _save_load_panel.visible)
 	)
 
 
@@ -128,6 +136,8 @@ func close_pause() -> void:
 		_settings.close_panel()
 	if _codex_overlay != null and _codex_overlay.visible:
 		_codex_overlay.visible = false
+	if _save_load_panel != null and _save_load_panel.visible:
+		_save_load_panel.close_panel()
 	visible = false
 	get_tree().paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -192,8 +202,29 @@ func _build_ui() -> void:
 	)
 	vbox.add_child(codex_btn)
 
-	var save_btn := _make_btn("Save Game", _on_save_game)
-	vbox.add_child(save_btn)
+	var save_row := HBoxContainer.new()
+	save_row.add_theme_constant_override("separation", 6)
+	var quick_save_btn := Button.new()
+	quick_save_btn.text = "Quick Save (F5)"
+	quick_save_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	quick_save_btn.custom_minimum_size = Vector2(0, 36)
+	quick_save_btn.pressed.connect(_on_quick_save)
+	save_row.add_child(quick_save_btn)
+
+	var save_btn := Button.new()
+	save_btn.text = "Save Game"
+	save_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	save_btn.custom_minimum_size = Vector2(0, 36)
+	save_btn.pressed.connect(_on_save_game)
+	save_row.add_child(save_btn)
+
+	var load_btn := Button.new()
+	load_btn.text = "Load Game"
+	load_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	load_btn.custom_minimum_size = Vector2(0, 36)
+	load_btn.pressed.connect(_on_load_game)
+	save_row.add_child(load_btn)
+	vbox.add_child(save_row)
 
 	_music_btn = _make_btn("Mute Music", _on_toggle_music)
 	vbox.add_child(_music_btn)
@@ -251,7 +282,7 @@ func _build_ui() -> void:
 	vbox.add_child(_roster_btn)
 	_refresh_sidekick_buttons()
 
-	var menu_btn := _make_btn("Return to Main Menu", _on_main_menu)
+	var menu_btn := _make_btn("Save & Quit to Menu", _on_main_menu)
 	vbox.add_child(menu_btn)
 
 	_status_lbl = Label.new()
@@ -332,16 +363,54 @@ func _refresh_music_button() -> void:
 	_music_btn.text = "Unmute Music (F8)" if muted else "Mute Music (F8)"
 
 
-func _on_save_game() -> void:
-	var ok := false
+func _on_quick_save() -> void:
 	var sm := get_node_or_null("/root/SaveManager")
-	if sm != null and sm.has_method("save_profile"):
-		ok = bool(sm.call("save_profile"))
-	if _status_lbl:
-		_status_lbl.text = "Game saved." if ok else "Save failed."
+	if sm == null or not sm.has_method("save_to_slot"):
+		return
+	var ok := bool(sm.call("save_to_slot", "quicksave", "Quick Save"))
+	var state_label := ""
+	if sm.has_method("get_state_display_name"):
+		state_label = str(sm.call("get_state_display_name", str(sm.get("current_hub_id"))))
+	var msg := ("Quick Saved — %s" % state_label) if ok else "Quick Save failed."
+	if _status_lbl != null:
+		_status_lbl.text = msg
+	var hud := get_tree().get_first_node_in_group("combat_hud")
+	if hud != null and hud.has_method("show_toast"):
+		hud.call("show_toast", msg, 3.0)
+
+
+func _on_save_game() -> void:
+	if _save_load_panel != null and _save_load_panel.has_method("open_panel"):
+		_save_load_panel.call("open_panel", "save")
+
+
+func _on_load_game() -> void:
+	if _save_load_panel != null and _save_load_panel.has_method("open_panel"):
+		_save_load_panel.call("open_panel", "load")
+
+
+func _on_slot_saved(_slot_id: String, label: String) -> void:
+	if _status_lbl != null:
+		_status_lbl.text = "Saved: %s" % label
+
+
+func _on_load_slot_requested(slot_id: String) -> void:
+	if _save_load_panel != null and _save_load_panel.visible:
+		_save_load_panel.close_panel()
+	var scene := get_tree().current_scene
+	if scene != null and scene.has_method("restore_from_save_slot"):
+		scene.call("restore_from_save_slot", slot_id)
+		return
+	var sm := get_node_or_null("/root/SaveManager")
+	if sm != null and sm.has_method("load_from_slot"):
+		if bool(sm.call("load_from_slot", slot_id)):
+			close_pause()
 
 
 func _on_main_menu() -> void:
+	var sm := get_node_or_null("/root/SaveManager")
+	if sm != null and sm.has_method("save_to_slot"):
+		sm.call("save_to_slot", "autosave", "Auto Save")
 	get_tree().paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	main_menu_requested.emit()

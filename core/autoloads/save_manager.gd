@@ -2,16 +2,23 @@ extends Node
 
 ## T13: Cross-World Save/Load Persistence.
 ## Serializes SkillTree progression, 4-slot procedural weapon loadout,
-## and CampaignRunner progress / Alignment Drift flags to user://saves/profile.json.
+## CampaignRunner progress, exact player_state resume location, and multi-slot saves under user://saves/.
 
 const SAVE_DIR: String = "user://saves"
 const SAVE_PATH: String = "user://saves/profile.json"
+const META_PATH: String = "user://saves/save_meta.json"
+const QUICKSAVE_SLOT: String = "quicksave"
+const AUTOSAVE_SLOT: String = "autosave"
+const MANUAL_SLOTS: Array[String] = ["slot_1", "slot_2", "slot_3", "slot_4", "slot_5"]
+const ALL_SLOTS: Array[String] = ["quicksave", "autosave", "slot_1", "slot_2", "slot_3", "slot_4", "slot_5"]
 const SAVE_VERSION: int = 1
 
 const WeaponDataScript = preload("res://core/combat/weapon_data.gd")
 const SidekickCatalogScript = preload("res://core/companions/sidekick_catalog.gd")
 
 signal sidekick_unlocked(sidekick_data: Dictionary)
+signal save_completed(slot_id: String, label: String)
+signal save_deleted(slot_id: String)
 
 var _player: Node = null
 var _skill_tree: Node = null
@@ -46,8 +53,15 @@ var federal_core_unlocked: bool = false
 var overmind_defeated: bool = false
 var chaos_tier: int = 0
 var max_chaos_tier_unlocked: int = 0
-var pending_start_mode: String = "normal" # "normal" | "tutorial" | "state_select"
+var pending_start_mode: String = "normal" # "normal" | "tutorial" | "state_select" | "resume" | "scrapyard_hub" | "harvester_gauntlet"
 var pending_starting_hub_id: String = ""
+var current_hub_id: String = "nyc_spire"
+var last_saved_slot: String = ""
+var pending_restore_player_state: Dictionary = {}
+var _last_player_state: Dictionary = {}
+var _last_loaded_data: Dictionary = {}
+var _skip_next_bind_load: bool = false
+var _current_slot_label: String = ""
 var seen_cold_open: bool = false
 var played_cutscenes: Array[String] = []
 var completed_100_states: Array[String] = []
@@ -77,6 +91,7 @@ var equipped_cosmetic_id: String = "default_cyan"
 
 func _ready() -> void:
 	_load_sandbox_flag_from_settings()
+	_load_save_meta()
 	if SignalBus != null:
 		if SignalBus.has_signal("sector_travel_requested") and not SignalBus.sector_travel_requested.is_connected(_on_sector_travel_requested):
 			SignalBus.sector_travel_requested.connect(_on_sector_travel_requested)
@@ -100,13 +115,126 @@ func bind_runtime(player_node: Node, skill_tree_node: Node, campaign_runner_node
 	if _skill_tree != null and _skill_tree.has_signal("skill_unlocked"):
 		if not _skill_tree.skill_unlocked.is_connected(_on_skill_unlocked):
 			_skill_tree.skill_unlocked.connect(_on_skill_unlocked)
-	load_profile()
+	if _skip_next_bind_load and not _last_loaded_data.is_empty():
+		_skip_next_bind_load = false
+		_apply_runtime_nodes_from_dict(_last_loaded_data)
+	else:
+		load_profile()
+
+
+func bind_mission_manager(mission_manager_node: Node) -> void:
+	_mission_manager = mission_manager_node
+	if _mission_manager != null and _mission_manager.has_method("from_save_dict"):
+		_mission_manager.call("from_save_dict", {
+			"completed_hubs": completed_mission_hubs,
+			"completed_side_hubs": completed_side_mission_hubs,
+			"completed_side_mission_ids": completed_side_mission_ids,
+			"unlocked_act_perks": unlocked_act_perks,
+			"credits": mission_credits,
+		})
+
+
+func _find_mounted_vehicle(player_node: Node) -> Node3D:
+	if player_node == null or not is_instance_valid(player_node) or not is_inside_tree():
+		return null
+	var tree := get_tree()
+	if tree == null:
+		return null
+	for v in tree.get_nodes_in_group("vehicles"):
+		if v is Node3D and is_instance_valid(v):
+			if v.get("_rider") == player_node:
+				return v as Node3D
+	return null
+
+
+func _capture_live_player_state() -> Dictionary:
+	if _player == null or not is_instance_valid(_player) or not _player.is_inside_tree():
+		return _last_player_state.duplicate(true)
+	var hub_id := current_hub_id
+	if is_inside_tree() and get_tree() != null and get_tree().current_scene != null:
+		var scene_hub: Variant = get_tree().current_scene.get("_active_hub_id")
+		if scene_hub is String and not str(scene_hub).is_empty():
+			hub_id = str(scene_hub)
+			current_hub_id = hub_id
+	if hub_id.is_empty():
+		hub_id = "nyc_spire"
+
+	var pos := Vector3.ZERO
+	var yaw := 0.0
+	var mounted_vehicle := _find_mounted_vehicle(_player)
+	if mounted_vehicle != null:
+		pos = mounted_vehicle.global_position + Vector3(0.0, 1.0, 0.0)
+		yaw = mounted_vehicle.rotation.y
+	elif _player is Node3D:
+		var p3 := _player as Node3D
+		pos = p3.global_position
+		yaw = p3.rotation.y
+
+	var hp := 100.0
+	var shield := 100.0
+	var hc: Variant = _player.get("health_component")
+	if hc != null and is_instance_valid(hc):
+		if hc.get("current_health") != null:
+			hp = float(hc.get("current_health"))
+		if hc.get("current_shield") != null:
+			shield = float(hc.get("current_shield"))
+	else:
+		if _player.get("hp") != null:
+			hp = float(_player.get("hp"))
+		if _player.get("shield") != null:
+			shield = float(_player.get("shield"))
+
+	var active_mission_stage := 0
+	if _mission_manager != null and is_instance_valid(_mission_manager):
+		var active_mhub: Variant = _mission_manager.get("active_hub_id")
+		if active_mhub is String and not str(active_mhub).is_empty():
+			active_mission_stage = maxi(1, int(_mission_manager.get("current_stage")))
+
+	var state: Dictionary = {
+		"hub_id": hub_id,
+		"position": [pos.x, pos.y, pos.z],
+		"yaw": yaw,
+		"hp": hp,
+		"shield": shield,
+		"active_mission_stage": active_mission_stage,
+	}
+	_last_player_state = state.duplicate(true)
+	return state
+
+
+func _normalize_player_state(raw: Variant) -> Dictionary:
+	if not (raw is Dictionary):
+		return {}
+	var d := raw as Dictionary
+	var hub_id := str(d.get("hub_id", "")).strip_edges()
+	var pos_arr: Array[float] = []
+	var pos_v: Variant = d.get("position", [])
+	if pos_v is Array and (pos_v as Array).size() >= 3:
+		var pa := pos_v as Array
+		pos_arr = [float(pa[0]), float(pa[1]), float(pa[2])]
+	if hub_id.is_empty() and pos_arr.is_empty():
+		return {}
+	if hub_id.is_empty():
+		hub_id = "nyc_spire"
+	var out: Dictionary = {
+		"hub_id": hub_id,
+		"position": pos_arr if pos_arr.size() == 3 else [0.0, 1.2, 2.0],
+		"yaw": float(d.get("yaw", 0.0)),
+		"active_mission_stage": maxi(0, int(d.get("active_mission_stage", 0))),
+	}
+	if d.has("hp"):
+		out["hp"] = float(d.get("hp", 100.0))
+	if d.has("shield"):
+		out["shield"] = float(d.get("shield", 100.0))
+	return out
 
 
 func build_save_dict() -> Dictionary:
+	var live_player_state := _capture_live_player_state()
 	var data: Dictionary = {
 		"version": SAVE_VERSION,
 		"saved_at_unix": Time.get_unix_time_from_system(),
+		"slot_label": _current_slot_label,
 		"seen_cold_open": seen_cold_open,
 		"cutscenes": {
 			"played": played_cutscenes.duplicate(),
@@ -143,6 +271,8 @@ func build_save_dict() -> Dictionary:
 			"max_chaos_tier_unlocked": max_chaos_tier_unlocked,
 		},
 	}
+	if not live_player_state.is_empty():
+		data["player_state"] = live_player_state
 	if _mission_manager != null and _mission_manager.has_method("to_save_dict"):
 		data["missions"] = _mission_manager.call("to_save_dict")
 	if _workbench != null and _workbench.has_method("to_save_dict"):
@@ -159,13 +289,17 @@ func build_save_dict() -> Dictionary:
 		}
 	if _player != null:
 		var raw_slots: Variant = _player.get("weapon_slots")
+		var active_idx: Variant = _player.get("active_slot")
+		if not (raw_slots is Array):
+			raw_slots = _player.get("_loadout")
+			active_idx = _player.get("_active_slot")
 		if raw_slots is Array:
 			var serialized_slots: Array = []
 			for w in raw_slots:
 				if w != null and w.has_method("to_dict"):
 					serialized_slots.append(w.to_dict())
 			data["loadout"] = {
-				"active_slot": int(_player.get("active_slot")),
+				"active_slot": int(active_idx) if active_idx != null else 0,
 				"slots": serialized_slots,
 			}
 	if _campaign_runner != null:
@@ -179,6 +313,84 @@ func build_save_dict() -> Dictionary:
 	return data
 
 
+func _ensure_save_dir() -> void:
+	if not DirAccess.dir_exists_absolute(SAVE_DIR):
+		DirAccess.make_dir_recursive_absolute(SAVE_DIR)
+
+
+func get_slot_path(slot_id: String) -> String:
+	var clean := slot_id.to_lower().strip_edges()
+	if clean == "profile":
+		return SAVE_PATH
+	var safe := ""
+	for i in range(clean.length()):
+		var c := clean[i]
+		if (c >= "a" and c <= "z") or (c >= "0" and c <= "9") or c == "_":
+			safe += c
+	if safe.is_empty():
+		safe = "slot_1"
+	return "%s/%s.json" % [SAVE_DIR, safe]
+
+
+func get_slot_display_name(slot_id: String) -> String:
+	match slot_id:
+		QUICKSAVE_SLOT:
+			return "Quick Save"
+		AUTOSAVE_SLOT:
+			return "Auto Save"
+		"profile":
+			return "Profile Save"
+		_:
+			if slot_id.begins_with("slot_"):
+				return "Slot %s" % slot_id.substr(5)
+			return slot_id.capitalize()
+
+
+func get_state_display_name(hub_id: String) -> String:
+	if hub_id.is_empty() or hub_id == "nyc_spire":
+		return "New York — Breach Plaza"
+	if hub_id == "scrapyard_hub":
+		return "The Scrapyard Garage"
+	if hub_id == "harvester_gauntlet":
+		return "Harvester Gauntlet"
+	var hub: Dictionary = USWorldMap.get_hub(hub_id)
+	if not hub.is_empty():
+		return str(hub.get("name", hub_id))
+	return hub_id
+
+
+func _format_unix_timestamp(unix_ts: float) -> String:
+	if unix_ts <= 0.0:
+		return "Unknown Time"
+	var dt: Dictionary = Time.get_datetime_dict_from_unix_time(int(unix_ts))
+	return "%04d-%02d-%02d %02d:%02d" % [
+		int(dt.get("year", 2026)),
+		int(dt.get("month", 1)),
+		int(dt.get("day", 1)),
+		int(dt.get("hour", 0)),
+		int(dt.get("minute", 0)),
+	]
+
+
+func _load_save_meta() -> void:
+	if not FileAccess.file_exists(META_PATH):
+		return
+	var f := FileAccess.open(META_PATH, FileAccess.READ)
+	if f == null:
+		return
+	var parsed: Variant = JSON.parse_string(f.get_as_text())
+	if parsed is Dictionary:
+		last_saved_slot = str((parsed as Dictionary).get("last_saved_slot", ""))
+
+
+func _save_save_meta() -> void:
+	_ensure_save_dir()
+	var f := FileAccess.open(META_PATH, FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_string(JSON.stringify({"last_saved_slot": last_saved_slot}, "\t"))
+
+
 func save_profile(path: String = SAVE_PATH) -> bool:
 	if not DirAccess.dir_exists_absolute(SAVE_DIR) and path.begins_with(SAVE_DIR):
 		DirAccess.make_dir_recursive_absolute(SAVE_DIR)
@@ -187,6 +399,33 @@ func save_profile(path: String = SAVE_PATH) -> bool:
 		push_warning("SaveManager: failed to open %s for writing." % path)
 		return false
 	file.store_string(JSON.stringify(build_save_dict(), "\t"))
+	if path == SAVE_PATH:
+		last_saved_slot = "profile"
+		_save_save_meta()
+	return true
+
+
+func save_to_slot(slot_id: String, label: String = "") -> bool:
+	var clean := slot_id.to_lower().strip_edges()
+	if clean.is_empty():
+		return false
+	var path := get_slot_path(clean)
+	_ensure_save_dir()
+	var final_label := label.strip_edges()
+	if final_label.is_empty():
+		final_label = get_slot_display_name(clean)
+	_current_slot_label = final_label
+	var payload := build_save_dict()
+	payload["slot_id"] = clean
+	payload["slot_label"] = final_label
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if file == null:
+		push_warning("SaveManager: failed to open %s for writing." % path)
+		return false
+	file.store_string(JSON.stringify(payload, "\t"))
+	last_saved_slot = clean
+	_save_save_meta()
+	save_completed.emit(clean, final_label)
 	return true
 
 
@@ -202,6 +441,153 @@ func load_profile(path: String = SAVE_PATH) -> bool:
 		return false
 	apply_save_dict(parsed as Dictionary)
 	return true
+
+
+func load_from_slot(slot_id: String) -> bool:
+	var clean := slot_id.to_lower().strip_edges()
+	if clean.is_empty():
+		return false
+	var path := get_slot_path(clean)
+	if not FileAccess.file_exists(path):
+		return false
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		return false
+	var parsed: Variant = JSON.parse_string(file.get_as_text())
+	if typeof(parsed) != TYPE_DICTIONARY:
+		push_warning("SaveManager: malformed JSON in %s." % path)
+		return false
+	var data := parsed as Dictionary
+	_last_loaded_data = data.duplicate(true)
+	_skip_next_bind_load = true
+	apply_save_dict(data)
+	return true
+
+
+func delete_slot(slot_id: String) -> bool:
+	var clean := slot_id.to_lower().strip_edges()
+	if clean.is_empty():
+		return false
+	var path := get_slot_path(clean)
+	if not FileAccess.file_exists(path):
+		return false
+	var err := DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	if err != OK:
+		err = DirAccess.remove_absolute(path)
+	if err != OK:
+		push_warning("SaveManager: failed to delete %s (err=%d)." % [path, err])
+		return false
+	if last_saved_slot == clean:
+		last_saved_slot = _compute_newest_slot_id()
+		_save_save_meta()
+	save_deleted.emit(clean)
+	return true
+
+
+func _read_slot_summary(slot_id: String) -> Dictionary:
+	var path := get_slot_path(slot_id)
+	var default_label := get_slot_display_name(slot_id)
+	var empty_meta: Dictionary = {
+		"slot_id": slot_id,
+		"exists": false,
+		"label": default_label,
+		"hub_id": "",
+		"state_name": "Empty Slot",
+		"saved_at_unix": 0.0,
+		"formatted_time": "--",
+		"level": 1,
+		"states_liberated": 0,
+		"presidents_unlocked": 0,
+		"scrap_parts": 0,
+	}
+	if not FileAccess.file_exists(path):
+		return empty_meta
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return empty_meta
+	var parsed: Variant = JSON.parse_string(f.get_as_text())
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return empty_meta
+	var d := parsed as Dictionary
+	var saved_unix := float(d.get("saved_at_unix", 0.0))
+	if saved_unix <= 0.0:
+		saved_unix = float(FileAccess.get_modified_time(path))
+	var ps := _normalize_player_state(d.get("player_state", {}))
+	var hub_id := str(ps.get("hub_id", "nyc_spire"))
+	var st_v: Variant = d.get("skill_tree", {})
+	var level := maxi(1, int((st_v as Dictionary).get("level", 1))) if st_v is Dictionary else 1
+	var mis_v: Variant = d.get("missions", {})
+	var states_lib := 0
+	if mis_v is Dictionary and (mis_v as Dictionary).get("completed_hubs") is Array:
+		states_lib = ((mis_v as Dictionary).get("completed_hubs") as Array).size()
+	var pres_count := 0
+	var sk_v: Variant = d.get("sidekick", {})
+	if sk_v is Dictionary and (sk_v as Dictionary).get("unlocked") is Array:
+		for uid in ((sk_v as Dictionary).get("unlocked") as Array):
+			if SidekickCatalogScript.is_president(str(uid).to_lower().strip_edges()):
+				pres_count += 1
+	var lbl := str(d.get("slot_label", "")).strip_edges()
+	if lbl.is_empty():
+		lbl = default_label
+	return {
+		"slot_id": slot_id,
+		"exists": true,
+		"label": lbl,
+		"hub_id": hub_id,
+		"state_name": get_state_display_name(hub_id),
+		"saved_at_unix": saved_unix,
+		"formatted_time": _format_unix_timestamp(saved_unix),
+		"level": level,
+		"states_liberated": states_lib,
+		"presidents_unlocked": pres_count,
+		"scrap_parts": maxi(0, int(d.get("scrap_parts", 0))),
+	}
+
+
+func list_save_slots() -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for sid in ALL_SLOTS:
+		result.append(_read_slot_summary(sid))
+	return result
+
+
+func _compute_newest_slot_id() -> String:
+	var candidates: Array[String] = [QUICKSAVE_SLOT, AUTOSAVE_SLOT]
+	for sid in MANUAL_SLOTS:
+		candidates.append(sid)
+	candidates.append("profile")
+
+	var best_slot := ""
+	var best_ts := -1.0
+	for sid in candidates:
+		var meta := _read_slot_summary(sid)
+		if not bool(meta.get("exists", false)):
+			continue
+		var ts := float(meta.get("saved_at_unix", 0.0))
+		if ts > best_ts or (is_equal_approx(ts, best_ts) and sid == last_saved_slot):
+			best_ts = ts
+			best_slot = sid
+	return best_slot
+
+
+func get_latest_save_slot() -> String:
+	var newest := _compute_newest_slot_id()
+	if not newest.is_empty():
+		return newest
+	if not last_saved_slot.is_empty() and FileAccess.file_exists(get_slot_path(last_saved_slot)):
+		return last_saved_slot
+	return ""
+
+
+func has_any_save() -> bool:
+	return not get_latest_save_slot().is_empty()
+
+
+func load_latest_save() -> bool:
+	var slot_id := get_latest_save_slot()
+	if slot_id.is_empty():
+		return false
+	return load_from_slot(slot_id)
 
 
 func apply_save_dict(data: Dictionary) -> void:
@@ -370,6 +756,21 @@ func apply_save_dict(data: Dictionary) -> void:
 		overmind_defeated = bool(eg.get("overmind_defeated", false))
 		max_chaos_tier_unlocked = clampi(int(eg.get("max_chaos_tier_unlocked", 5 if overmind_defeated else 0)), 0, 5)
 		chaos_tier = clampi(int(eg.get("chaos_tier", 0)), 0, max_chaos_tier_unlocked)
+
+	# Exact resume player_state (backward compatible when omitted)
+	if data.has("player_state") and data["player_state"] is Dictionary:
+		var normalized_ps := _normalize_player_state(data["player_state"])
+		pending_restore_player_state = normalized_ps.duplicate(true)
+		_last_player_state = normalized_ps.duplicate(true)
+		if not normalized_ps.is_empty():
+			current_hub_id = str(normalized_ps.get("hub_id", current_hub_id))
+	else:
+		pending_restore_player_state = {}
+
+	_apply_runtime_nodes_from_dict(data)
+
+
+func _apply_runtime_nodes_from_dict(data: Dictionary) -> void:
 	var st_v: Variant = data.get("skill_tree", {})
 	if _skill_tree != null and st_v is Dictionary:
 		var st: Dictionary = st_v

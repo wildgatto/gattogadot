@@ -164,7 +164,10 @@ func _ready() -> void:
 	mission_manager.state_100_completed.connect(_on_state_100_completed)
 	mission_manager.campaign_victory_50_states.connect(_on_campaign_victory_50_states)
 	if SaveManager != null:
-		SaveManager.set("_mission_manager", mission_manager)
+		if SaveManager.has_method("bind_mission_manager"):
+			SaveManager.call("bind_mission_manager", mission_manager)
+		else:
+			SaveManager.set("_mission_manager", mission_manager)
 
 	dialogue_ui = DialogueUIScene.instantiate() as DialogueUI
 	dialogue_ui.name = "DialogueUI"
@@ -232,7 +235,9 @@ func _ready() -> void:
 
 	AssetResolver.print_model_diagnostics()
 	_upgrade_megastructure_spire()
-	_load_neon_megacity_plaza()
+	var has_resume_target := SaveManager != null and not SaveManager.pending_restore_player_state.is_empty()
+	if not has_resume_target:
+		_load_neon_megacity_plaza()
 	_sync_hud_from_player()
 	_apply_pending_start_mode()
 
@@ -267,6 +272,18 @@ func _sync_hud_from_player() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("quick_save") or (event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo and (((event as InputEventKey).keycode if (event as InputEventKey).keycode != 0 else (event as InputEventKey).physical_keycode) == KEY_F5)):
+		if not _is_cutscene_playing():
+			_handle_quick_save()
+			if get_viewport():
+				get_viewport().set_input_as_handled()
+		return
+	if event.is_action_pressed("quick_load") or (event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo and (((event as InputEventKey).keycode if (event as InputEventKey).keycode != 0 else (event as InputEventKey).physical_keycode) == KEY_F9)):
+		if not _is_cutscene_playing():
+			_handle_quick_load()
+			if get_viewport():
+				get_viewport().set_input_as_handled()
+		return
 	if event.is_action_pressed("toggle_war_room_map"):
 		_toggle_world_map()
 		if get_viewport():
@@ -336,6 +353,135 @@ func _unhandled_input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 
 
+func _is_cutscene_playing() -> bool:
+	return (
+		(video_cutscene_player != null and bool(video_cutscene_player.get("is_playing")))
+		or (cutscene_director != null and bool(cutscene_director.get("is_playing")))
+	)
+
+
+func _show_hud_toast(message: String, duration: float = 3.2) -> void:
+	if hud != null and hud.has_method("show_toast"):
+		hud.call("show_toast", message, duration)
+	SignalBus.ai_log_message.emit(message)
+
+
+func _handle_quick_save() -> void:
+	if SaveManager == null or not SaveManager.has_method("save_to_slot"):
+		return
+	SaveManager.current_hub_id = _active_hub_id
+	var ok := bool(SaveManager.call("save_to_slot", "quicksave", "Quick Save"))
+	var state_label := str(SaveManager.call("get_state_display_name", _active_hub_id)) if SaveManager.has_method("get_state_display_name") else _active_hub_id
+	if ok:
+		_show_hud_toast("Quick Saved — %s" % state_label, 3.0)
+	else:
+		_show_hud_toast("Quick Save failed", 3.0)
+
+
+func _handle_quick_load() -> void:
+	if not restore_from_save_slot("quicksave"):
+		_show_hud_toast("No Quick Save found", 3.0)
+
+
+func _trigger_autosave() -> void:
+	if SaveManager == null or not SaveManager.has_method("save_to_slot"):
+		return
+	SaveManager.current_hub_id = _active_hub_id
+	SaveManager.call("save_to_slot", "autosave", "Auto Save")
+
+
+func _force_dismount_player_vehicles() -> void:
+	if not is_inside_tree() or player == null:
+		return
+	for v in get_tree().get_nodes_in_group("vehicles"):
+		if v != null and is_instance_valid(v) and v.get("_rider") == player and v.has_method("force_dismount"):
+			v.call("force_dismount")
+
+
+func restore_from_save_slot(slot_id: String) -> bool:
+	if SaveManager == null or not SaveManager.has_method("load_from_slot"):
+		return false
+	var path := str(SaveManager.call("get_slot_path", slot_id)) if SaveManager.has_method("get_slot_path") else ""
+	if path.is_empty() or not FileAccess.file_exists(path):
+		return false
+	if not bool(SaveManager.call("load_from_slot", slot_id)):
+		_show_hud_toast("Failed to load save", 3.0)
+		return false
+	var slot_name := str(SaveManager.call("get_slot_display_name", slot_id)) if SaveManager.has_method("get_slot_display_name") else slot_id
+	if SaveManager.has_method("bind_mission_manager") and mission_manager != null:
+		SaveManager.call("bind_mission_manager", mission_manager)
+	if codex_achievements != null and codex_achievements.has_method("sync_from_save"):
+		codex_achievements.call("sync_from_save", false)
+	if SaveManager.has_method("get_selected_sidekick"):
+		set_active_sidekick(str(SaveManager.call("get_selected_sidekick")), false)
+	if pause_menu != null and pause_menu.visible:
+		pause_menu.close_pause()
+	_close_overlay_set()
+	var state: Dictionary = SaveManager.pending_restore_player_state.duplicate(true)
+	SaveManager.pending_restore_player_state = {}
+	if not state.is_empty():
+		_restore_player_state_from_dict(state, "Loaded: %s" % slot_name)
+	else:
+		_sync_hud_from_player()
+		_update_minimap_and_ticker()
+		get_tree().paused = false
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		_show_hud_toast("Loaded: %s" % slot_name, 3.0)
+	return true
+
+
+func _restore_player_state_from_dict(state: Dictionary, toast_text: String = "") -> void:
+	_force_dismount_player_vehicles()
+	_release_tutorial_aggro_pause()
+	if tutorial_hud != null and tutorial_hud.has_method("stop_tutorial"):
+		tutorial_hud.call("stop_tutorial")
+	var saved_hub_id := str(state.get("hub_id", "nyc_spire")).strip_edges()
+	if saved_hub_id.is_empty():
+		saved_hub_id = "nyc_spire"
+	if saved_hub_id == "scrapyard_hub" or saved_hub_id == "harvester_gauntlet":
+		enter_scrapyard_hub(false)
+	elif saved_hub_id == "nyc_spire":
+		_perform_fast_travel("nyc_spire", Vector2.ZERO, false)
+	elif not USWorldMap.get_hub(saved_hub_id).is_empty():
+		_perform_fast_travel(saved_hub_id, Vector2.ZERO, false)
+	else:
+		_perform_fast_travel("nyc_spire", Vector2.ZERO, false)
+		saved_hub_id = "nyc_spire"
+
+	var pos_v: Variant = state.get("position", [])
+	if pos_v is Array and (pos_v as Array).size() >= 3:
+		var pa := pos_v as Array
+		var target_pos := Vector3(float(pa[0]), float(pa[1]), float(pa[2]))
+		if saved_hub_id != "nyc_spire" and saved_hub_id != "scrapyard_hub" and saved_hub_id != "harvester_gauntlet":
+			var hub: Dictionary = USWorldMap.get_hub(saved_hub_id)
+			var hub_wp: Vector2 = hub.get("world_pos", Vector2.ZERO) as Vector2
+			var sampled_h := USWorldMap.get_height(hub_wp.x + target_pos.x, hub_wp.y + target_pos.z)
+			target_pos.y = maxf(target_pos.y, sampled_h + 0.5)
+		else:
+			target_pos.y = maxf(target_pos.y, 0.5)
+		_warp_player_and_sidekick_safely(target_pos)
+
+	if player != null and is_instance_valid(player):
+		player.rotation.y = float(state.get("yaw", player.rotation.y))
+		var hc = player.get("health_component")
+		if hc != null:
+			if state.has("hp"):
+				hc.current_health = clampf(float(state.get("hp", hc.max_health)), 1.0, hc.max_health)
+			if state.has("shield"):
+				hc.current_shield = clampf(float(state.get("shield", hc.max_shield)), 0.0, hc.max_shield)
+		if player.has_method("reset_spawn_invulnerability"):
+			player.call("reset_spawn_invulnerability", 2.0)
+
+	if SaveManager != null:
+		SaveManager.current_hub_id = _active_hub_id
+	_sync_hud_from_player()
+	_update_minimap_and_ticker()
+	get_tree().paused = false
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if not toast_text.is_empty():
+		_show_hud_toast(toast_text, 3.0)
+
+
 func is_overlay_open() -> bool:
 	return (
 		(video_cutscene_player != null and bool(video_cutscene_player.get("is_playing")))
@@ -384,14 +530,14 @@ func _spawn_active_sidekick() -> void:
 	set_active_sidekick(sid)
 
 
-func set_active_sidekick(sidekick_id: String) -> void:
+func set_active_sidekick(sidekick_id: String, persist: bool = true) -> void:
 	var clean_id := sidekick_id.to_lower().strip_edges()
 	if SaveManager != null and SaveManager.has_method("is_sidekick_unlocked"):
 		if not bool(SaveManager.call("is_sidekick_unlocked", clean_id)):
 			clean_id = str(SaveManager.call("get_selected_sidekick")) if SaveManager.has_method("get_selected_sidekick") else "scrapjaw"
 	if SaveManager != null and SaveManager.has_method("set_selected_sidekick"):
 		SaveManager.call("set_selected_sidekick", clean_id)
-		if SaveManager.has_method("save_profile"):
+		if persist and SaveManager.has_method("save_profile"):
 			SaveManager.call("save_profile")
 	if active_sidekick != null and is_instance_valid(active_sidekick):
 		if active_sidekick.has_method("apply_archetype"):
@@ -455,21 +601,31 @@ func _apply_pending_start_mode() -> void:
 	if SaveManager == null:
 		return
 	var mode: String = str(SaveManager.pending_start_mode)
+	var restore_state: Dictionary = SaveManager.pending_restore_player_state.duplicate(true)
 	SaveManager.pending_start_mode = "normal"
 	SaveManager.pending_starting_hub_id = ""
-	if mode == "state_select":
+	SaveManager.pending_restore_player_state = {}
+	if mode == "resume" or not restore_state.is_empty():
+		if not restore_state.is_empty():
+			_restore_player_state_from_dict(restore_state, "")
+		else:
+			if SaveManager != null:
+				SaveManager.current_hub_id = _active_hub_id
+			_sync_hud_from_player()
+			_update_minimap_and_ticker()
+	elif mode == "state_select":
 		_open_starting_state_selector()
 	elif mode == "tutorial":
 		_start_boot_camp_tutorial()
 	elif mode == "scrapyard_hub":
-		enter_scrapyard_hub()
+		enter_scrapyard_hub(false)
 	elif mode == "harvester_gauntlet":
 		enter_harvester_gauntlet()
 	else:
 		_play_campaign_intro_cutscene()
 
 
-func enter_scrapyard_hub() -> void:
+func enter_scrapyard_hub(trigger_autosave: bool = true) -> void:
 	_release_tutorial_aggro_pause()
 	if tutorial_hud != null and tutorial_hud.has_method("stop_tutorial"):
 		tutorial_hud.call("stop_tutorial")
@@ -482,6 +638,8 @@ func enter_scrapyard_hub() -> void:
 	_clear_world()
 	_active_mode = "scrapyard_hub"
 	_active_hub_id = "scrapyard_hub"
+	if SaveManager != null:
+		SaveManager.current_hub_id = _active_hub_id
 	_active_region_banner = "THE SCRAPYARD GARAGE // HOME BASE"
 	_apply_sunset_atmosphere()
 
@@ -518,6 +676,8 @@ func enter_scrapyard_hub() -> void:
 		_sync_hud_from_player()
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	_update_minimap_and_ticker()
+	if trigger_autosave:
+		_trigger_autosave()
 	SignalBus.sector_loaded.emit("The Scrapyard Garage", "scrapyard_hub", 1001, "scrapyard_garage")
 	SignalBus.ai_log_message.emit("[OVERRIDE] Welcome home to The Scrapyard Garage.")
 
@@ -535,6 +695,8 @@ func enter_harvester_gauntlet() -> void:
 	_clear_world()
 	_active_mode = "harvester_gauntlet"
 	_active_hub_id = "harvester_gauntlet"
+	if SaveManager != null:
+		SaveManager.current_hub_id = _active_hub_id
 	_active_region_banner = "HARVESTER GAUNTLET // ENDLESS ARENA"
 	_apply_sunset_atmosphere()
 
@@ -677,7 +839,7 @@ func _warp_player_and_sidekick_safely(spawn_pos: Vector3) -> void:
 			(active_sidekick as CharacterBody3D).velocity = Vector3.ZERO
 
 
-func _perform_fast_travel(hub_id: String, landmark_offset_xz: Vector2) -> void:
+func _perform_fast_travel(hub_id: String, landmark_offset_xz: Vector2, trigger_autosave: bool = true) -> void:
 	_release_tutorial_aggro_pause()
 	if tutorial_hud != null and tutorial_hud.has_method("stop_tutorial"):
 		tutorial_hud.call("stop_tutorial")
@@ -685,6 +847,8 @@ func _perform_fast_travel(hub_id: String, landmark_offset_xz: Vector2) -> void:
 		player.call("reset_spawn_invulnerability", 3.0)
 	if hub_id == "nyc_spire":
 		_active_hub_id = "nyc_spire"
+		if SaveManager != null:
+			SaveManager.current_hub_id = _active_hub_id
 		_active_region_banner = "BREACH PLAZA // INTERCEPT CONVOY"
 		_load_neon_megacity_plaza()
 		var plaza_spawn := Vector3(landmark_offset_xz.x, 1.5, landmark_offset_xz.y)
@@ -695,6 +859,8 @@ func _perform_fast_travel(hub_id: String, landmark_offset_xz: Vector2) -> void:
 		_close_overlay_set()
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		_update_minimap_and_ticker()
+		if trigger_autosave:
+			_trigger_autosave()
 		return
 
 	var hub: Dictionary = USWorldMap.get_hub(hub_id)
@@ -703,6 +869,8 @@ func _perform_fast_travel(hub_id: String, landmark_offset_xz: Vector2) -> void:
 		return
 
 	_active_hub_id = hub_id
+	if SaveManager != null:
+		SaveManager.current_hub_id = _active_hub_id
 	_clear_world()
 
 	var gen := SectorGenerator.new()
@@ -738,6 +906,8 @@ func _perform_fast_travel(hub_id: String, landmark_offset_xz: Vector2) -> void:
 	_close_overlay_set()
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	_update_minimap_and_ticker()
+	if trigger_autosave:
+		_trigger_autosave()
 	if comms_banner != null and comms_banner.has_method("play_corp_pa"):
 		comms_banner.call("play_corp_pa", str(hub.get("megacorp", "OmniSynergy")), hub_id)
 	SignalBus.sector_loaded.emit(str(hub.get("name", hub_id)), hub_id, 7001, biome_id)
@@ -819,6 +989,7 @@ func _on_gov_mission_stage_advanced(_hub_id: String, new_stage: int, _stage_titl
 	if not hud_text.is_empty():
 		_active_region_banner = hud_text
 		_update_minimap_and_ticker()
+	_trigger_autosave()
 	if new_stage == 3:
 		var played_harv := false
 		if SaveManager != null and SaveManager.has_method("has_played_cutscene"):
@@ -886,6 +1057,7 @@ func preview_current_state_100_reel() -> void:
 
 
 func _on_sidekick_unlocked_cutscene(sidekick_data: Dictionary) -> void:
+	_trigger_autosave()
 	if cutscene_director == null or not cutscene_director.has_method("play_president_drop_pod"):
 		return
 	var land_pos := player.global_position + (-player.global_transform.basis.z * 7.5) if player != null else Vector3.ZERO
