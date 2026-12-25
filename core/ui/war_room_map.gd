@@ -17,6 +17,7 @@ signal scrapyard_hub_requested()
 signal market_requested()
 signal heist_board_requested()
 signal gatto_feed_requested()
+signal tactical_siege_requested(hub_id: String)
 
 const STATE_GEOGRAPHY_PATH: String = "res://packs/base_campaign/data/state_geography.json"
 const GOVERNORS_PATH: String = "res://packs/base_campaign/data/governors.json"
@@ -881,6 +882,20 @@ func _build_ui() -> void:
 	_travel_btn.custom_minimum_size = Vector2(0.0, 40.0)
 	_travel_btn.pressed.connect(_on_travel_pressed)
 	insp_vbox.add_child(_travel_btn)
+
+	var siege_btn := Button.new()
+	siege_btn.name = "TacticalSiegeButton"
+	siege_btn.text = "Tactical Siege (RTS)"
+	siege_btn.custom_minimum_size = Vector2(0.0, 36.0)
+	siege_btn.add_theme_color_override("font_color", COL_CYAN)
+	siege_btn.pressed.connect(func() -> void:
+		var target_hub := selected_hub_id
+		if starting_state_mode:
+			set_starting_state_mode(false)
+		set_open(false)
+		tactical_siege_requested.emit(target_hub)
+	)
+	insp_vbox.add_child(siege_btn)
 
 	_quick_start_btn = Button.new()
 	_quick_start_btn.text = "QUICK START (NY — STARTER)"

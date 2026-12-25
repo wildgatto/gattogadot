@@ -45,6 +45,7 @@ const ReconDroneScript = preload("res://core/player/recon_drone.gd")
 const PhotoModeScript = preload("res://core/ui/photo_mode.gd")
 const ScrapyardHubScript = preload("res://core/world/scrapyard_hub.gd")
 const HarvesterGauntletScript = preload("res://core/modes/harvester_gauntlet.gd")
+const TacticalSiegeArenaScript = preload("res://core/modes/rts_siege/tactical_siege_arena.gd")
 const TrafficManagerScript = preload("res://core/world/traffic_manager.gd")
 const StreetEncountersScript = preload("res://core/world/street_encounters.gd")
 const NpcCrowdManagerScript = preload("res://core/npcs/npc_crowd_manager.gd")
@@ -120,9 +121,10 @@ var _convoy_ref: Node3D = null
 var _showcase_tier: int = 0
 var _active_showcase_parent: Node3D = null
 var _active_showcase_node: Node3D = null
-var _active_mode: String = "world" # "world" | "scrapyard_hub" | "harvester_gauntlet"
+var _active_mode: String = "world" # "world" | "scrapyard_hub" | "harvester_gauntlet" | "tactical_siege"
 var _active_hub_node: Node3D = null
 var _active_gauntlet_node: Node3D = null
+var _active_siege_node: Node3D = null
 var _war_room_from_main_menu: bool = false
 
 
@@ -177,6 +179,8 @@ func _ready() -> void:
 		world_map_ui.connect("heist_board_requested", open_heist_planning_board)
 	if world_map_ui.has_signal("gatto_feed_requested"):
 		world_map_ui.connect("gatto_feed_requested", _toggle_gatto_feed)
+	if world_map_ui.has_signal("tactical_siege_requested"):
+		world_map_ui.connect("tactical_siege_requested", enter_tactical_siege)
 	if world_map_ui.has_signal("map_toggled"):
 		world_map_ui.connect("map_toggled", _on_world_map_toggled)
 
@@ -497,7 +501,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		if get_viewport():
 			get_viewport().set_input_as_handled()
 	elif code == KEY_V:
-		if recon_drone != null and recon_drone.has_method("toggle_deploy"):
+		if _active_mode == "tactical_siege" and _active_siege_node != null and is_instance_valid(_active_siege_node) and _active_siege_node.has_method("toggle_view_mode"):
+			_active_siege_node.call("toggle_view_mode")
+		elif recon_drone != null and recon_drone.has_method("toggle_deploy"):
 			recon_drone.call("toggle_deploy")
 		if get_viewport():
 			get_viewport().set_input_as_handled()
@@ -530,6 +536,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		if get_viewport():
 			get_viewport().set_input_as_handled()
 	elif code == KEY_ESCAPE:
+		if _active_mode == "tactical_siege" and _active_siege_node != null and is_instance_valid(_active_siege_node) and _active_siege_node.has_method("handle_escape"):
+			if bool(_active_siege_node.call("handle_escape")):
+				if get_viewport():
+					get_viewport().set_input_as_handled()
+				return
 		if _is_world_map_open() and _war_room_from_main_menu:
 			_war_room_from_main_menu = false
 			if world_map_ui != null and world_map_ui.has_method("set_return_to_menu_mode"):
@@ -694,6 +705,7 @@ func is_overlay_open() -> bool:
 		or (npc_interaction_bar != null and npc_interaction_bar.visible)
 		or (_active_hub_node != null and is_instance_valid(_active_hub_node) and _active_hub_node.has_method("is_popup_open") and bool(_active_hub_node.call("is_popup_open")))
 		or (_active_gauntlet_node != null and is_instance_valid(_active_gauntlet_node) and _active_gauntlet_node.has_method("is_overlay_open") and bool(_active_gauntlet_node.call("is_overlay_open")))
+		or (_active_siege_node != null and is_instance_valid(_active_siege_node) and _active_siege_node.has_method("is_overlay_open") and bool(_active_siege_node.call("is_overlay_open")))
 		or _is_world_map_open()
 		or (workbench_ui != null and workbench_ui.visible)
 		or (skill_tree_ui != null and skill_tree_ui.visible)
@@ -861,6 +873,8 @@ func _apply_pending_start_mode() -> void:
 		enter_scrapyard_hub(false)
 	elif mode == "harvester_gauntlet":
 		enter_harvester_gauntlet()
+	elif mode == "tactical_siege":
+		enter_tactical_siege("")
 	elif mode == "resume":
 		if not restore_state.is_empty():
 			_restore_player_state_from_dict(restore_state, "")
@@ -1031,6 +1045,79 @@ func enter_harvester_gauntlet() -> void:
 	_update_minimap_and_ticker()
 	SignalBus.sector_loaded.emit("Harvester Gauntlet", "harvester_gauntlet", 2002, "harvester_gauntlet")
 	SignalBus.ai_log_message.emit("[OVERRIDE] Harvester Gauntlet armed. Select mutators to deploy.")
+
+
+func enter_tactical_siege(hub_id: String = "") -> void:
+	_war_room_from_main_menu = false
+	if world_map_ui != null and world_map_ui.has_method("set_return_to_menu_mode"):
+		world_map_ui.call("set_return_to_menu_mode", false)
+	_release_tutorial_aggro_pause()
+	if tutorial_hud != null and tutorial_hud.has_method("stop_tutorial"):
+		tutorial_hud.call("stop_tutorial")
+	_close_overlay_set()
+	if cutscene_director != null and cutscene_director.has_method("abort_cutscene"):
+		cutscene_director.call("abort_cutscene", true)
+	if video_cutscene_player != null and bool(video_cutscene_player.get("is_playing")) and video_cutscene_player.has_method("stop_video"):
+		video_cutscene_player.call("stop_video")
+
+	_clear_world()
+	if traffic_manager != null and is_instance_valid(traffic_manager) and traffic_manager.has_method("clear_all"):
+		traffic_manager.call("clear_all")
+	if street_encounters != null and is_instance_valid(street_encounters) and street_encounters.has_method("clear_all"):
+		street_encounters.call("clear_all")
+	if npc_crowd_manager != null and is_instance_valid(npc_crowd_manager) and npc_crowd_manager.has_method("clear_all"):
+		npc_crowd_manager.call("clear_all")
+	if npc_interaction_bar != null and npc_interaction_bar.has_method("close_bar"):
+		npc_interaction_bar.call("close_bar")
+	if pirate_radio != null and is_instance_valid(pirate_radio) and pirate_radio.has_method("cleanup"):
+		pirate_radio.call("cleanup")
+	InteriorActivitiesScript.cleanup_overlays(get_tree())
+	_active_mode = "tactical_siege"
+	_active_hub_id = "tactical_siege"
+	if SaveManager != null:
+		SaveManager.current_hub_id = _active_hub_id
+	var hub_label := hub_id.to_upper() if not hub_id.is_empty() else "GLOBAL SECTOR"
+	_active_region_banner = "TACTICAL SIEGE // %s" % hub_label
+	if atmosphere_weather_manager != null and atmosphere_weather_manager.has_method("set_suspended"):
+		atmosphere_weather_manager.call("set_suspended", true)
+	_apply_sunset_atmosphere()
+
+	var anchor := get_node_or_null("MegastructureAnchor") as Node3D
+	if anchor != null:
+		anchor.visible = false
+
+	var siege := TacticalSiegeArenaScript.new() as Node3D
+	siege.name = "TacticalSiegeArena"
+	if siege.has_method("bind_player"):
+		siege.call("bind_player", player)
+	if not hub_id.is_empty() and siege.has_method("set_theme_hub"):
+		siege.call("set_theme_hub", hub_id)
+	if siege.has_signal("exit_siege_requested"):
+		siege.connect("exit_siege_requested", _on_exit_tactical_siege)
+	world_container.add_child(siege)
+	_active_siege_node = siege
+
+	var sp: Vector3 = siege.get("spawn_point") if siege.get("spawn_point") is Vector3 else Vector3(0.0, 1.4, 34.0)
+	_warp_player_and_sidekick_safely(sp)
+	if player != null and player.get("health_component") != null:
+		var hc = player.health_component
+		hc.current_health = hc.max_health
+		hc.current_shield = hc.max_shield
+		_sync_hud_from_player()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_update_minimap_and_ticker()
+	SignalBus.sector_loaded.emit("Tactical Siege", "tactical_siege", 3003, "tactical_siege")
+	SignalBus.ai_log_message.emit("[OVERRIDE] Tactical Siege armed. [1]-[6] Build, [R] Rally, [V] Ground Combat.")
+
+
+func _on_exit_tactical_siege() -> void:
+	if player != null and is_instance_valid(player):
+		var pcam := player.get("camera") as Camera3D
+		if pcam == null:
+			pcam = player.get_node_or_null("Head/Camera3D") as Camera3D
+		if pcam != null:
+			pcam.current = true
+	enter_scrapyard_hub(false)
 
 
 func open_hub_workbench() -> void:
@@ -2135,6 +2222,9 @@ func _clear_world() -> void:
 	if _active_gauntlet_node != null and is_instance_valid(_active_gauntlet_node) and _active_gauntlet_node.has_method("cleanup"):
 		_active_gauntlet_node.call("cleanup")
 	_active_gauntlet_node = null
+	if _active_siege_node != null and is_instance_valid(_active_siege_node) and _active_siege_node.has_method("cleanup"):
+		_active_siege_node.call("cleanup")
+	_active_siege_node = null
 	_active_showcase_node = null
 	_active_showcase_parent = null
 	_active_mode = "world"
