@@ -66,6 +66,8 @@ var _right_muzzle_light: OmniLight3D = null
 var _afterburner_l: MeshInstance3D = null
 var _afterburner_r: MeshInstance3D = null
 var _thruster_pods: Array[Node3D] = []
+var _headlight_spot: SpotLight3D = null
+var _headlight_lens_mat: StandardMaterial3D = null
 
 var _hud_layer: CanvasLayer = null
 var _alt_label: Label = null
@@ -81,9 +83,11 @@ func _ready() -> void:
 	current_hull = max_hull
 	_ensure_collision_and_nodes()
 	_build_visuals()
+	_build_headlights()
 	_build_cockpit_rig()
 	_build_cockpit_hud()
 	_ensure_proximity_area()
+	_sync_night_lights_from_manager()
 
 
 func _ensure_collision_and_nodes() -> void:
@@ -293,6 +297,57 @@ func _build_muzzle_lights() -> void:
 	_right_muzzle_light.light_energy = 0.0
 	_right_muzzle_light.omni_range = 7.5
 	_visual_root.add_child(_right_muzzle_light)
+
+
+func _build_headlights() -> void:
+	_headlight_lens_mat = StandardMaterial3D.new()
+	_headlight_lens_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_headlight_lens_mat.albedo_color = Color(0.86, 0.96, 1.0)
+	_headlight_lens_mat.emission_enabled = true
+	_headlight_lens_mat.emission = Color(0.72, 0.94, 1.0)
+	_headlight_lens_mat.emission_energy_multiplier = 1.2
+
+	var lens := MeshInstance3D.new()
+	lens.name = "VTOLHeadlightLens"
+	var lm := BoxMesh.new()
+	lm.size = Vector3(0.62, 0.12, 0.08)
+	lm.material = _headlight_lens_mat
+	lens.mesh = lm
+	lens.position = Vector3(0.0, 0.56, -3.38)
+	lens.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_visual_root.add_child(lens)
+
+	_headlight_spot = SpotLight3D.new()
+	_headlight_spot.name = "VTOLHeadlightSpot"
+	_headlight_spot.position = Vector3(0.0, 0.56, -3.44)
+	_headlight_spot.rotation_degrees = Vector3(-12.0, 0.0, 0.0)
+	_headlight_spot.light_color = Color(0.84, 0.95, 1.0)
+	_headlight_spot.light_energy = 6.2
+	_headlight_spot.spot_range = 58.0
+	_headlight_spot.spot_angle = 38.0
+	_headlight_spot.spot_attenuation = 1.15
+	_headlight_spot.shadow_enabled = CombatJuice.is_high_quality()
+	_headlight_spot.visible = false
+	_visual_root.add_child(_headlight_spot)
+
+
+func _sync_night_lights_from_manager() -> void:
+	if not is_inside_tree() or get_tree() == null:
+		return
+	var mgr := get_tree().get_first_node_in_group("atmosphere_weather_manager")
+	if mgr != null and mgr.has_method("is_night"):
+		var active_night := bool(mgr.call("is_night"))
+		if mgr.has_method("is_suspended") and bool(mgr.call("is_suspended")):
+			active_night = false
+		set_night_lights(active_night, CombatJuice.is_high_quality())
+
+
+func set_night_lights(is_night: bool, is_high_quality: bool) -> void:
+	if _headlight_lens_mat != null:
+		_headlight_lens_mat.emission_energy_multiplier = 4.6 if is_night else 1.0
+	if _headlight_spot != null:
+		_headlight_spot.shadow_enabled = is_high_quality
+		_headlight_spot.visible = is_night and is_high_quality
 
 
 func _build_cockpit_rig() -> void:

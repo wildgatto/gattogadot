@@ -206,6 +206,8 @@ var _gatto_ticker_panel: PanelContainer = null
 var _gatto_ticker_label: Label = null
 var _gatto_ticker_timer: float = 0.0
 var _gatto_ticker_enabled: bool = true
+var _atmosphere_panel: PanelContainer = null
+var _atmosphere_label: Label = null
 
 @onready var _boss_backdrop: PanelContainer = get_node_or_null("%BossBackdrop") as PanelContainer
 @onready var _boss_name_label: Label = get_node_or_null("%BossNameLabel") as Label
@@ -1572,6 +1574,29 @@ func _build_phase4_overlays() -> void:
 	_gatto_ticker_label.modulate = Color(0.88, 1.0, 0.95)
 	_gatto_ticker_panel.add_child(_gatto_ticker_label)
 
+	# Compact Time + Weather readout beside TacticalMinimap (top-left)
+	_atmosphere_panel = PanelContainer.new()
+	_atmosphere_panel.name = "AtmosphereReadout"
+	_atmosphere_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_atmosphere_panel.offset_left = 178.0
+	_atmosphere_panel.offset_right = 342.0
+	_atmosphere_panel.offset_top = 20.0
+	_atmosphere_panel.offset_bottom = 50.0
+	var asb := _make_panel_style(Color(0.24, 0.86, 1.0, 0.62))
+	asb.bg_color = Color(0.04, 0.07, 0.12, 0.72)
+	asb.set_content_margin_all(5)
+	_atmosphere_panel.add_theme_stylebox_override("panel", asb)
+	_atmosphere_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_atmosphere_panel)
+
+	_atmosphere_label = Label.new()
+	_atmosphere_label.text = "16:30 // CLEAR"
+	_atmosphere_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_atmosphere_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_atmosphere_label.add_theme_font_size_override("font_size", 11)
+	_atmosphere_label.modulate = Color(0.92, 0.96, 1.0, 0.92)
+	_atmosphere_panel.add_child(_atmosphere_label)
+
 
 func update_radio_hud(is_visible_now: bool, station_name: String, subtitle: String, accent_color: Color = Color(0.22, 0.94, 1.0)) -> void:
 	if _radio_pill_panel == null:
@@ -1623,3 +1648,30 @@ func set_gatto_feed_ticker_enabled(enabled: bool) -> void:
 	if not enabled and _gatto_ticker_panel != null:
 		_gatto_ticker_timer = 0.0
 		_gatto_ticker_panel.visible = false
+
+
+func set_atmosphere_readout_visible(show: bool) -> void:
+	if _atmosphere_panel != null:
+		_atmosphere_panel.visible = show
+
+
+func update_atmosphere_readout(time_str: String, weather_label: String, is_night: bool, is_visible_now: bool = true) -> void:
+	if _atmosphere_panel == null or _atmosphere_label == null:
+		return
+	_atmosphere_panel.visible = is_visible_now
+	if not is_visible_now:
+		return
+	var clean_weather := weather_label.to_upper().strip_edges()
+	_atmosphere_label.text = "%s // %s" % [time_str, clean_weather]
+	var accent := Color(0.32, 0.78, 1.0, 0.72) if is_night else Color(1.0, 0.80, 0.42, 0.68)
+	if clean_weather in ["RAIN", "STORM"]:
+		accent = Color(0.36, 0.76, 1.0, 0.82)
+	elif clean_weather == "DUST":
+		accent = Color(1.0, 0.64, 0.28, 0.82)
+	elif clean_weather == "SNOW":
+		accent = Color(0.78, 0.92, 1.0, 0.82)
+	var asb := _make_panel_style(accent)
+	asb.bg_color = Color(0.04, 0.07, 0.12, 0.72)
+	asb.set_content_margin_all(5)
+	_atmosphere_panel.add_theme_stylebox_override("panel", asb)
+	_atmosphere_label.modulate = Color(0.84, 0.94, 1.0, 0.95) if is_night else Color(0.98, 0.94, 0.86, 0.95)

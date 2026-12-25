@@ -24,10 +24,14 @@ var ollama_banter_enabled: bool = false
 var ollama_endpoint: String = "http://localhost:11434"
 var ollama_model: String = "gemma4:12b"
 var gatto_feed_ticker_enabled: bool = true
+var time_of_day_mode: String = "dynamic"  # "dynamic" | "daylight" | "golden_sunset" | "neon_night"
+var dynamic_weather_enabled: bool = true
 
 var _root: Control = null
 var _preset_btn: OptionButton = null
 var _display_btn: OptionButton = null
+var _time_mode_btn: OptionButton = null
+var _weather_cb: CheckBox = null
 var _master_slider: HSlider = null
 var _music_enabled_cb: CheckBox = null
 var _music_slider: HSlider = null
@@ -145,6 +149,42 @@ func _build_ui() -> void:
 	)
 	disp_row.add_child(_display_btn)
 	body.add_child(disp_row)
+
+	# Time of Day mode
+	var tod_row := _make_row("Time of Day")
+	_time_mode_btn = OptionButton.new()
+	_time_mode_btn.add_item("Dynamic Cycle", 0)
+	_time_mode_btn.add_item("Daylight", 1)
+	_time_mode_btn.add_item("Golden Sunset", 2)
+	_time_mode_btn.add_item("Neon Night", 3)
+	_time_mode_btn.custom_minimum_size = Vector2(220, 0)
+	_time_mode_btn.item_selected.connect(func(idx: int) -> void:
+		match idx:
+			1:
+				time_of_day_mode = "daylight"
+			2:
+				time_of_day_mode = "golden_sunset"
+			3:
+				time_of_day_mode = "neon_night"
+			_:
+				time_of_day_mode = "dynamic"
+		apply_atmosphere_settings()
+	)
+	tod_row.add_child(_time_mode_btn)
+	body.add_child(tod_row)
+
+	# Dynamic Weather toggle
+	var weather_row := _make_row("Dynamic Weather")
+	_weather_cb = CheckBox.new()
+	_weather_cb.button_pressed = dynamic_weather_enabled
+	_weather_cb.text = "On" if dynamic_weather_enabled else "Off"
+	_weather_cb.toggled.connect(func(pressed: bool) -> void:
+		dynamic_weather_enabled = pressed
+		_weather_cb.text = "On" if pressed else "Off"
+		apply_atmosphere_settings()
+	)
+	weather_row.add_child(_weather_cb)
+	body.add_child(weather_row)
 
 	# Audio sliders
 	_master_slider = _add_slider_row(body, "Master Volume", 0.0, 1.0, 0.05, master_vol, func(v: float) -> void:
@@ -387,6 +427,19 @@ func _sync_widgets() -> void:
 		_preset_btn.selected = 0 if graphics_preset == "high" else 1
 	if _display_btn:
 		_display_btn.selected = clampi(display_mode, 0, 2)
+	if _time_mode_btn:
+		match time_of_day_mode:
+			"daylight":
+				_time_mode_btn.selected = 1
+			"golden_sunset":
+				_time_mode_btn.selected = 2
+			"neon_night":
+				_time_mode_btn.selected = 3
+			_:
+				_time_mode_btn.selected = 0
+	if _weather_cb:
+		_weather_cb.button_pressed = dynamic_weather_enabled
+		_weather_cb.text = "On" if dynamic_weather_enabled else "Off"
 	if _master_slider:
 		_master_slider.value = master_vol
 	if _music_enabled_cb:
@@ -467,6 +520,19 @@ func apply_all() -> void:
 	apply_chaos_settings()
 	apply_ai_banter_settings()
 	apply_hud_settings()
+	apply_atmosphere_settings()
+
+
+func apply_atmosphere_settings() -> void:
+	if not is_inside_tree():
+		return
+	var mgr := get_tree().get_first_node_in_group("atmosphere_weather_manager")
+	if mgr == null:
+		return
+	if mgr.has_method("set_time_mode"):
+		mgr.call("set_time_mode", time_of_day_mode)
+	if mgr.has_method("set_dynamic_weather_enabled"):
+		mgr.call("set_dynamic_weather_enabled", dynamic_weather_enabled)
 
 
 func apply_hud_settings() -> void:
@@ -533,6 +599,9 @@ func apply_graphics_preset() -> void:
 			var mi := water_node as MeshInstance3D
 			if mi.material_override is ShaderMaterial:
 				(mi.material_override as ShaderMaterial).set_shader_parameter("reflections_enabled", 1.0 if is_high else 0.0)
+	var atm_mgr := get_tree().get_first_node_in_group("atmosphere_weather_manager")
+	if atm_mgr != null and atm_mgr.has_method("apply_quality_preset"):
+		atm_mgr.call("apply_quality_preset", is_high)
 
 
 func apply_display_mode() -> void:
@@ -588,6 +657,8 @@ func save_settings() -> void:
 	cfg.set_value("ai", "ollama_endpoint", ollama_endpoint.strip_edges() if not ollama_endpoint.strip_edges().is_empty() else "http://localhost:11434")
 	cfg.set_value("ai", "ollama_model", ollama_model.strip_edges() if not ollama_model.strip_edges().is_empty() else "gemma4:12b")
 	cfg.set_value("hud", "gatto_feed_ticker_enabled", gatto_feed_ticker_enabled)
+	cfg.set_value("atmosphere", "time_of_day_mode", time_of_day_mode)
+	cfg.set_value("atmosphere", "dynamic_weather_enabled", dynamic_weather_enabled)
 	cfg.save(SETTINGS_PATH)
 
 
@@ -610,7 +681,11 @@ func load_settings() -> void:
 	ollama_endpoint = str(cfg.get_value("ai", "ollama_endpoint", "http://localhost:11434"))
 	ollama_model = str(cfg.get_value("ai", "ollama_model", "gemma4:12b"))
 	gatto_feed_ticker_enabled = bool(cfg.get_value("hud", "gatto_feed_ticker_enabled", true))
+	var saved_tod := str(cfg.get_value("atmosphere", "time_of_day_mode", "dynamic")).strip_edges().to_lower()
+	time_of_day_mode = saved_tod if saved_tod in ["dynamic", "daylight", "golden_sunset", "neon_night"] else "dynamic"
+	dynamic_weather_enabled = bool(cfg.get_value("atmosphere", "dynamic_weather_enabled", true))
 	apply_sandbox_settings()
 	apply_chaos_settings()
 	apply_ai_banter_settings()
 	apply_hud_settings()
+	apply_atmosphere_settings()

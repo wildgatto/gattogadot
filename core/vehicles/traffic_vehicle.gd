@@ -123,6 +123,8 @@ var _lightbar_right: MeshInstance3D = null
 var _badge_label: Label3D = null
 var _wheels: Array[Node3D] = []
 var _front_wheel_pivots: Array[Node3D] = []
+var _headlight_spot: SpotLight3D = null
+var _headlight_lens_mats: Array[StandardMaterial3D] = []
 var _paint_color: Color = Color(0.20, 0.56, 0.84)
 var _accent_color: Color = Color(1.0, 0.58, 0.14)
 var _collider_size: Vector3 = Vector3(2.2, 1.55, 4.4)
@@ -244,7 +246,9 @@ func _ready() -> void:
 	health = max_health
 	_ensure_nodes()
 	_build_visuals()
+	_build_night_headlights()
 	_build_damage_particles()
+	_sync_night_lights_from_manager()
 	if _stalled and _smoke_particles != null:
 		_smoke_active = true
 		_smoke_particles.emitting = true
@@ -550,6 +554,66 @@ func _attach_corp_badge(y_pos: float) -> void:
 	_badge_label.outline_size = 6
 	_badge_label.position = Vector3(0.0, y_pos, 0.0)
 	_chassis_pivot.add_child(_badge_label)
+
+
+func _build_night_headlights() -> void:
+	_headlight_lens_mats.clear()
+	var front_z := -_collider_size.z * 0.5 - 0.04
+	var lens_y := 0.94 if archetype == Archetype.HAULER else 0.72
+	var lens_x := 0.84 if archetype == Archetype.HAULER else (0.0 if use_hover_bike_variant else 0.68)
+	var positions: Array[Vector3] = [Vector3(0.0, lens_y, front_z)] if use_hover_bike_variant else [
+		Vector3(-lens_x, lens_y, front_z),
+		Vector3(lens_x, lens_y, front_z),
+	]
+	for lp in positions:
+		var lm := StandardMaterial3D.new()
+		lm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		lm.albedo_color = Color(1.0, 0.96, 0.84)
+		lm.emission_enabled = true
+		lm.emission = Color(1.0, 0.94, 0.78)
+		lm.emission_energy_multiplier = 1.4
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.42 if not use_hover_bike_variant else 0.52, 0.12, 0.06)
+		bm.material = lm
+		mi.mesh = bm
+		mi.position = lp
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_chassis_pivot.add_child(mi)
+		_headlight_lens_mats.append(lm)
+
+	_headlight_spot = SpotLight3D.new()
+	_headlight_spot.name = "TrafficHeadlightSpot"
+	_headlight_spot.position = Vector3(0.0, lens_y + 0.05, front_z - 0.08)
+	_headlight_spot.rotation_degrees = Vector3(-9.0, 0.0, 0.0)
+	_headlight_spot.light_color = Color(1.0, 0.94, 0.80)
+	_headlight_spot.light_energy = 3.8
+	_headlight_spot.spot_range = 28.0 if archetype != Archetype.HAULER else 34.0
+	_headlight_spot.spot_angle = 32.0
+	_headlight_spot.spot_attenuation = 1.35
+	_headlight_spot.shadow_enabled = false  # Keep AI traffic lightweight on all presets
+	_headlight_spot.visible = false
+	_chassis_pivot.add_child(_headlight_spot)
+
+
+func _sync_night_lights_from_manager() -> void:
+	if not is_inside_tree() or get_tree() == null:
+		return
+	var mgr := get_tree().get_first_node_in_group("atmosphere_weather_manager")
+	if mgr != null and mgr.has_method("is_night"):
+		var active_night := bool(mgr.call("is_night"))
+		if mgr.has_method("is_suspended") and bool(mgr.call("is_suspended")):
+			active_night = false
+		set_night_lights(active_night, CombatJuice.is_high_quality())
+
+
+func set_night_lights(is_night: bool, is_high_quality: bool) -> void:
+	for lm in _headlight_lens_mats:
+		if lm != null:
+			lm.emission_energy_multiplier = 4.4 if is_night else 1.1
+	if _headlight_spot != null and is_instance_valid(_headlight_spot):
+		_headlight_spot.shadow_enabled = false
+		_headlight_spot.visible = is_night and is_high_quality
 
 
 func _build_damage_particles() -> void:

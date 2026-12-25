@@ -53,6 +53,7 @@ const OllamaBanterClientScript = preload("res://core/ai/ollama_banter_client.gd"
 const PirateRadioScript = preload("res://core/audio/pirate_radio.gd")
 const GattoFeedUIScript = preload("res://core/ui/gatto_feed_ui.gd")
 const InteriorActivitiesScript = preload("res://core/world/interior_activities.gd")
+const AtmosphereWeatherManagerScript = preload("res://core/world/atmosphere_weather_manager.gd")
 const SUNSET_HDRI_PATH := "res://packs/base_campaign/assets/environments/hdri/industrial_sunset_puresky_2k.exr"
 const CLEAR_SKY_HDRI_PATH := "res://packs/base_campaign/assets/environments/hdri/syferfontein_0d_clear_puresky_2k.exr"
 const URBAN_FACADE_SHADER: Shader = preload("res://core/visuals/urban_facade.gdshader")
@@ -102,6 +103,7 @@ var npc_interaction_bar: CanvasLayer = null
 var ollama_banter_client: Node = null
 var pirate_radio: Node = null
 var gatto_feed_ui: CanvasLayer = null
+var atmosphere_weather_manager: Node3D = null
 var _tutorial_aggro_pause_node: Node = null
 var _active_governor: GovernorNPC = null
 var _active_zones: Dictionary = {}
@@ -352,6 +354,12 @@ func _ready() -> void:
 		gatto_feed_ui.connect("ticker_headline_posted", func(headline: String, accent_col: Color) -> void:
 			hud.call("show_gatto_feed_ticker", headline, accent_col)
 		)
+
+	atmosphere_weather_manager = AtmosphereWeatherManagerScript.new() as Node3D
+	atmosphere_weather_manager.name = "AtmosphereWeatherManager"
+	add_child(atmosphere_weather_manager)
+	if atmosphere_weather_manager.has_method("bind_scene_refs"):
+		atmosphere_weather_manager.call("bind_scene_refs", world_env, sun, player, hud)
 
 	AssetResolver.print_model_diagnostics()
 	_upgrade_megastructure_spire()
@@ -866,6 +874,8 @@ func enter_scrapyard_hub(trigger_autosave: bool = true) -> void:
 	if SaveManager != null:
 		SaveManager.current_hub_id = _active_hub_id
 	_active_region_banner = "THE SCRAPYARD GARAGE // HOME BASE"
+	if atmosphere_weather_manager != null and atmosphere_weather_manager.has_method("set_suspended"):
+		atmosphere_weather_manager.call("set_suspended", true)
 	_apply_sunset_atmosphere()
 
 	var anchor := get_node_or_null("MegastructureAnchor") as Node3D
@@ -945,6 +955,8 @@ func enter_harvester_gauntlet() -> void:
 	if SaveManager != null:
 		SaveManager.current_hub_id = _active_hub_id
 	_active_region_banner = "HARVESTER GAUNTLET // ENDLESS ARENA"
+	if atmosphere_weather_manager != null and atmosphere_weather_manager.has_method("set_suspended"):
+		atmosphere_weather_manager.call("set_suspended", true)
 	_apply_gauntlet_atmosphere()
 
 	var anchor := get_node_or_null("MegastructureAnchor") as Node3D
@@ -1200,6 +1212,8 @@ func _perform_fast_travel(hub_id: String, landmark_offset_xz: Vector2, trigger_a
 	if street_encounters != null and is_instance_valid(street_encounters) and street_encounters.has_method("start_for_hub"):
 		street_encounters.call("start_for_hub", hub_id, state_road_loops, state_corp, spawn_pos.y - 1.5)
 	var state_code := str(hub.get("state_code", hub.get("state", "")))
+	if atmosphere_weather_manager != null and atmosphere_weather_manager.has_method("set_hub_context"):
+		atmosphere_weather_manager.call("set_hub_context", hub_id, biome, state_code)
 	if npc_crowd_manager != null and is_instance_valid(npc_crowd_manager) and npc_crowd_manager.has_method("start_for_hub"):
 		npc_crowd_manager.call("start_for_hub", hub_id, state_code, biome_id, state_road_loops, spawn_pos.y - 1.5)
 	if active_sidekick != null and is_instance_valid(active_sidekick) and active_sidekick.has_method("notify_state_arrival"):
@@ -1708,6 +1722,8 @@ func _load_neon_megacity_plaza() -> void:
 	}
 	_spawn_governor_for_hub(plaza, "nyc_spire", Vector3(2.8, 0.0, -3.6))
 	_reposition_megastructure_for_state("nyc_spire", 0.0)
+	if atmosphere_weather_manager != null and atmosphere_weather_manager.has_method("set_hub_context"):
+		atmosphere_weather_manager.call("set_hub_context", "nyc_spire", ContentRegistry.get_biome("neon_megacity_ruins"), "NY")
 	if corporate_heat_manager != null and corporate_heat_manager.has_method("set_active_state"):
 		corporate_heat_manager.call("set_active_state", "nyc_spire", "NY")
 	if safehouse_manager != null:
@@ -2076,6 +2092,8 @@ func _load_registered_map(map_def: MapDefinition) -> void:
 			world_container.add_child(instance)
 	var biome: BiomeProfile = ContentRegistry.get_biome(map_def.default_biome_id)
 	_apply_biome_atmosphere(biome)
+	if atmosphere_weather_manager != null and atmosphere_weather_manager.has_method("set_hub_context"):
+		atmosphere_weather_manager.call("set_hub_context", map_def.map_id, biome, "")
 	player.global_position = map_def.spawn_point
 	player.velocity = Vector3.ZERO
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -2091,6 +2109,8 @@ func _load_procedural_sector(seed_value: int, biome_id: String) -> void:
 	world_container.add_child(gen)
 	var spawn_pos: Vector3 = gen.generate_sector(seed_value, biome)
 	_apply_biome_atmosphere(biome)
+	if atmosphere_weather_manager != null and atmosphere_weather_manager.has_method("set_hub_context"):
+		atmosphere_weather_manager.call("set_hub_context", biome_id, biome, "")
 	player.global_position = spawn_pos
 	player.velocity = Vector3.ZERO
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -2105,6 +2125,8 @@ func _load_dungeon_sector(seed_value: int) -> void:
 	gen.name = "VaultDungeon_%d" % seed_value
 	world_container.add_child(gen)
 	var spawn_pos: Vector3 = gen.generate_dungeon(seed_value, 2)
+	if atmosphere_weather_manager != null and atmosphere_weather_manager.has_method("set_suspended"):
+		atmosphere_weather_manager.call("set_suspended", true)
 	player.global_position = spawn_pos
 	player.velocity = Vector3.ZERO
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
