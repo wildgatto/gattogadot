@@ -678,7 +678,6 @@ func _apply_pending_start_mode() -> void:
 
 
 func _open_war_room_on_start() -> void:
-	_war_room_from_main_menu = true
 	if tutorial_hud != null and tutorial_hud.has_method("stop_tutorial"):
 		tutorial_hud.call("stop_tutorial")
 	if _tutorial_aggro_pause_node == null:
@@ -687,6 +686,7 @@ func _open_war_room_on_start() -> void:
 		_tutorial_aggro_pause_node.add_to_group("tutorial_aggro_paused")
 		add_child(_tutorial_aggro_pause_node)
 	_close_overlay_set()
+	_war_room_from_main_menu = true
 	if world_map_ui != null:
 		if world_map_ui.has_method("set_starting_state_mode"):
 			world_map_ui.call("set_starting_state_mode", false)
