@@ -1512,7 +1512,7 @@ func _check_interactable() -> void:
 	var best_dist: float = 5.5
 	var my_pos := global_position
 
-	var groups := ["hover_bike", "loot_crate", "governor_npc", "interactables"]
+	var groups := ["hover_bike", "traffic_vehicles", "loot_crate", "governor_npc", "interactables"]
 	for g in groups:
 		for n in get_tree().get_nodes_in_group(g):
 			if not (n is Node3D) or not is_instance_valid(n):
@@ -1555,6 +1555,8 @@ func _refresh_prompt() -> void:
 		return
 	if _current_interactable.is_in_group("hover_bike"):
 		interaction_prompt_changed.emit("[E] RIDE HOVER BIKE")
+	elif _current_interactable.is_in_group("traffic_vehicles") and _current_interactable.has_method("get_interaction_prompt"):
+		interaction_prompt_changed.emit(str(_current_interactable.call("get_interaction_prompt")))
 	elif _current_interactable.is_in_group("loot_crate") or _current_interactable.is_in_group("loot_crates"):
 		interaction_prompt_changed.emit("[E] OPEN LOOT CRATE")
 	elif _current_interactable.is_in_group("governor_npc") or _current_interactable.is_in_group("governors"):

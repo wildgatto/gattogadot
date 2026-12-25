@@ -617,3 +617,78 @@ static func create_drop_pad_texture() -> ImageTexture:
 	draw_rect.call(218, 245, 76, 22, amber_col)
 
 	return ImageTexture.create_from_image(img)
+
+
+## Builds deterministic looping road waypoint networks for ambient traffic and street encounters.
+## Generates an outer scenic highway loop and an inner district avenue loop sampled cleanly
+## above terrain and water height, avoiding the central drop pad and primary landmark footprint.
+static func build_road_network(hub_id: String, geo: Dictionary, anchor_y: float = 0.0) -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(hub_id + "_road_net_v1")
+
+	var has_water := bool(geo.get("has_water", false))
+	var water_y := anchor_y + float(geo.get("water_level", -0.5))
+	var min_road_y := water_y + 0.45 if has_water else -9999.0
+
+	var landmark_xz := Vector2(0.0, -48.0)
+	var raw_lms: Variant = geo.get("landmarks", [])
+	if raw_lms is Array and not (raw_lms as Array).is_empty():
+		var first_lm: Variant = (raw_lms as Array)[0]
+		if first_lm is Dictionary:
+			var off: Variant = (first_lm as Dictionary).get("offset", [0.0, -48.0])
+			if off is Array and (off as Array).size() >= 2:
+				landmark_xz = Vector2(float(off[0]), float(off[1]))
+
+	var outer_loop: Array[Vector3] = []
+	var outer_count := 20
+	var outer_rx := rng.randf_range(78.0, 96.0)
+	var outer_rz := rng.randf_range(76.0, 94.0)
+	var outer_phase := rng.randf_range(0.0, TAU)
+	var outer_wobble := rng.randf_range(4.0, 10.0)
+	var outer_center := Vector2(rng.randf_range(-6.0, 6.0), rng.randf_range(-16.0, -6.0))
+	for i in range(outer_count):
+		var a := (TAU * float(i)) / float(outer_count)
+		var radial_mod := 1.0 + sin(a * 2.0 + outer_phase) * (outer_wobble / maxf(outer_rx, 1.0))
+		var px := clampf(outer_center.x + cos(a) * outer_rx * radial_mod, -185.0, 185.0)
+		var pz := clampf(outer_center.y + sin(a) * outer_rz * radial_mod, -185.0, 185.0)
+		var pt := Vector2(px, pz)
+		if pt.distance_to(landmark_xz) < 18.0:
+			var push_dir := (pt - landmark_xz).normalized()
+			if push_dir.length_squared() < 0.01:
+				push_dir = Vector2(0.0, -1.0)
+			pt = landmark_xz + push_dir * 18.0
+		var py := TerrainBuilder.sample_terrain_height(pt.x, pt.y, hub_id)
+		if has_water:
+			py = maxf(py, min_road_y)
+		outer_loop.append(Vector3(pt.x, py, pt.y))
+
+	var inner_loop: Array[Vector3] = []
+	var inner_count := 16
+	var inner_rx := rng.randf_range(36.0, 46.0)
+	var inner_rz := rng.randf_range(34.0, 44.0)
+	var inner_center := Vector2(rng.randf_range(-3.0, 3.0), rng.randf_range(-10.0, -4.0))
+	for i in range(inner_count):
+		var a := (TAU * float(i)) / float(inner_count)
+		var pt := Vector2(inner_center.x + cos(a) * inner_rx, inner_center.y + sin(a) * inner_rz)
+		# Keep inner avenue loop clear of the Arrival Pad plateau.
+		if pt.length() < 22.0:
+			pt = pt.normalized() * 22.0 if pt.length_squared() > 0.01 else Vector2(22.0, 0.0)
+		# Route cleanly past the primary landmark at (0, -48).
+		if pt.distance_to(landmark_xz) < 15.0:
+			var ldir := (pt - landmark_xz).normalized()
+			if ldir.length_squared() < 0.01:
+				ldir = Vector2(0.0, 1.0)
+			pt = landmark_xz + ldir * 15.0
+		var py := TerrainBuilder.sample_terrain_height(pt.x, pt.y, hub_id)
+		if has_water:
+			py = maxf(py, min_road_y)
+		inner_loop.append(Vector3(pt.x, py, pt.y))
+
+	var loops: Array[Array] = [outer_loop, inner_loop]
+	var flat_waypoints: Array[Vector3] = []
+	for wp in outer_loop:
+		flat_waypoints.append(wp)
+	return {
+		"road_loops": loops,
+		"road_waypoints": flat_waypoints,
+	}
