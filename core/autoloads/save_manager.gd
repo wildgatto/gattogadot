@@ -46,6 +46,7 @@ var chaos_tier: int = 0
 var max_chaos_tier_unlocked: int = 0
 var pending_start_mode: String = "normal" # "normal" | "tutorial" | "state_select"
 var pending_starting_hub_id: String = ""
+var seen_cold_open: bool = false
 var selected_sidekick: String = "scrapjaw"
 var unlocked_sidekicks: Array[String] = ["scrapjaw", "patch9", "bastionx"]
 var defended_landmark_ids: Array[String] = []
@@ -86,6 +87,7 @@ func build_save_dict() -> Dictionary:
 	var data: Dictionary = {
 		"version": SAVE_VERSION,
 		"saved_at_unix": Time.get_unix_time_from_system(),
+		"seen_cold_open": seen_cold_open,
 		"skill_tree": {},
 		"loadout": {"active_slot": 0, "slots": []},
 		"campaign": {},
@@ -173,6 +175,7 @@ func load_profile(path: String = SAVE_PATH) -> bool:
 
 
 func apply_save_dict(data: Dictionary) -> void:
+	seen_cold_open = bool(data.get("seen_cold_open", seen_cold_open))
 	var wb_v: Variant = data.get("workbench", {})
 	if wb_v is Dictionary:
 		var parts_v: Variant = (wb_v as Dictionary).get("salvaged_parts", {})

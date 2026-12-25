@@ -20,6 +20,9 @@ const HoverBikeScene: PackedScene = preload("res://core/vehicles/hover_bike.tscn
 const VehicleSelectorUIScript = preload("res://core/vehicles/vehicle_selector_ui.gd")
 const VehiclePadScript = preload("res://core/vehicles/vehicle_pad.gd")
 const SidekickAIScript = preload("res://core/companions/sidekick_ai.gd")
+const CutsceneDirectorScript = preload("res://core/cutscenes/cutscene_director.gd")
+const ChaosEventsManagerScript = preload("res://core/world/chaos_events.gd")
+const WackyGadgetsScript = preload("res://core/combat/wacky_gadgets.gd")
 const LootPickupScene: PackedScene = preload("res://core/combat/loot_pickup.tscn")
 const LootCrateScript = preload("res://core/world/loot_crate.gd")
 const UplinkZoneScript = preload("res://core/narrative/uplink_zone.gd")
@@ -62,6 +65,9 @@ var recon_drone: Node3D = null
 var photo_mode: CanvasLayer = null
 var vehicle_selector_ui: CanvasLayer = null
 var active_sidekick: Node3D = null
+var cutscene_director: Node = null
+var chaos_events: Node = null
+var wacky_gadgets: Node = null
 var _tutorial_aggro_pause_node: Node = null
 var _active_governor: GovernorNPC = null
 var _active_zones: Dictionary = {}
@@ -134,6 +140,8 @@ func _ready() -> void:
 	add_child(mission_manager)
 	mission_manager.mission_state_changed.connect(_on_gov_mission_state_changed)
 	mission_manager.stage_advanced.connect(_on_gov_mission_stage_advanced)
+	mission_manager.sidekick_unlocked.connect(_on_sidekick_unlocked_cutscene)
+	mission_manager.mission_completed.connect(_on_gov_mission_completed_cutscene)
 	if SaveManager != null:
 		SaveManager.set("_mission_manager", mission_manager)
 
@@ -179,6 +187,18 @@ func _ready() -> void:
 		vehicle_selector_ui.connect("vehicle_selected", _on_vehicle_selected)
 
 	_spawn_active_sidekick()
+
+	cutscene_director = CutsceneDirectorScript.new()
+	cutscene_director.name = "CutsceneDirector"
+	add_child(cutscene_director)
+
+	chaos_events = ChaosEventsManagerScript.new()
+	chaos_events.name = "ChaosEventsManager"
+	add_child(chaos_events)
+
+	wacky_gadgets = WackyGadgetsScript.new()
+	wacky_gadgets.name = "WackyGadgets"
+	add_child(wacky_gadgets)
 
 	AssetResolver.print_model_diagnostics()
 	_upgrade_megastructure_spire()
@@ -250,6 +270,16 @@ func _unhandled_input(event: InputEvent) -> void:
 			photo_mode.call("toggle_photo_mode")
 		if get_viewport():
 			get_viewport().set_input_as_handled()
+	elif code == KEY_T:
+		if not is_overlay_open() and wacky_gadgets != null and wacky_gadgets.has_method("throw_active_gadget"):
+			wacky_gadgets.call("throw_active_gadget")
+			if get_viewport():
+				get_viewport().set_input_as_handled()
+	elif code == KEY_Z:
+		if not is_overlay_open() and wacky_gadgets != null and wacky_gadgets.has_method("cycle_gadget"):
+			wacky_gadgets.call("cycle_gadget")
+			if get_viewport():
+				get_viewport().set_input_as_handled()
 	elif code == KEY_F8:
 		if AudioManager != null and AudioManager.has_method("toggle_music_mute"):
 			var muted := bool(AudioManager.toggle_music_mute())
@@ -277,7 +307,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func is_overlay_open() -> bool:
 	return (
-		(pause_menu != null and pause_menu.visible)
+		(cutscene_director != null and bool(cutscene_director.get("is_playing")))
+		or (pause_menu != null and pause_menu.visible)
 		or (vehicle_selector_ui != null and vehicle_selector_ui.visible)
 		or _is_world_map_open()
 		or (workbench_ui != null and workbench_ui.visible)
@@ -394,6 +425,8 @@ func _apply_pending_start_mode() -> void:
 		_open_starting_state_selector()
 	elif mode == "tutorial":
 		_start_boot_camp_tutorial()
+	elif cutscene_director != null and cutscene_director.has_method("play_cold_open"):
+		cutscene_director.call("play_cold_open", false)
 
 
 func _start_boot_camp_tutorial() -> void:
@@ -512,6 +545,10 @@ func _spawn_governor_for_hub(parent: Node3D, hub_id: String, pos: Vector3) -> vo
 	npc.set_mission_state(mission_manager.get_hub_mission_state(hub_id))
 	npc.interacted.connect(_on_governor_interacted)
 	_active_governor = npc
+	if cutscene_director != null and cutscene_director.has_method("play_boss_intro"):
+		var gname := str(gdata.get("name", "STATE GOVERNOR"))
+		var gtitle := str(gdata.get("title", "Regional Executive Proxy"))
+		cutscene_director.call("play_boss_intro", npc, gname, gtitle, "", "gov_%s" % hub_id)
 
 
 func _on_governor_interacted(gov_data: Dictionary, _npc: GovernorNPC) -> void:
@@ -555,10 +592,34 @@ func _on_gov_mission_state_changed(_hub_id: String, state: String, hud_text: Str
 		_active_governor.set_mission_state(state)
 
 
-func _on_gov_mission_stage_advanced(_hub_id: String, _new_stage: int, _stage_title: String, hud_text: String) -> void:
+func _on_gov_mission_stage_advanced(_hub_id: String, new_stage: int, _stage_title: String, hud_text: String) -> void:
 	if not hud_text.is_empty():
 		_active_region_banner = hud_text
 		_update_minimap_and_ticker()
+	if new_stage == 3 and cutscene_director != null and cutscene_director.has_method("play_boss_intro"):
+		var boss_node := get_tree().get_first_node_in_group("bosses") as Node3D
+		if boss_node == null:
+			boss_node = get_tree().get_first_node_in_group("evil_ai_harvesters") as Node3D
+		if boss_node != null:
+			var bname := str(boss_node.call("get_display_name")) if boss_node.has_method("get_display_name") else "Evil AI Harvester"
+			cutscene_director.call("play_boss_intro", boss_node, bname, "Chief Compliance Harvester", "", "stage3_%s" % _hub_id)
+
+
+func _on_sidekick_unlocked_cutscene(sidekick_data: Dictionary) -> void:
+	if cutscene_director == null or not cutscene_director.has_method("play_president_drop_pod"):
+		return
+	var land_pos := player.global_position + (-player.global_transform.basis.z * 7.5) if player != null else Vector3.ZERO
+	cutscene_director.call("play_president_drop_pod", sidekick_data, land_pos)
+
+
+func _on_gov_mission_completed_cutscene(hub_id: String, _mission_id: String, _xp: int, _credits: int) -> void:
+	if cutscene_director == null or not cutscene_director.has_method("play_state_liberation_reel"):
+		return
+	var hub: Dictionary = USWorldMap.get_hub(hub_id)
+	var state_name := str(hub.get("name", hub_id))
+	var corp_name := str(hub.get("megacorp", "OmniSynergy Dynamics"))
+	var center := _active_governor.global_position if (_active_governor != null and is_instance_valid(_active_governor)) else (player.global_position if player != null else Vector3.ZERO)
+	cutscene_director.call("play_state_liberation_reel", center, state_name, corp_name)
 
 
 func _update_minimap_and_ticker() -> void:

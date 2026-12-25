@@ -39,6 +39,12 @@ func interact(actor: Node = null) -> String:
 		player = get_tree().get_first_node_in_group("player")
 
 	_restore_ammo_and_shields(player)
+	if is_inside_tree():
+		var chaos_mgr := get_tree().get_first_node_in_group("chaos_events")
+		if chaos_mgr != null and chaos_mgr.has_method("try_trigger_mimic"):
+			if bool(chaos_mgr.call("try_trigger_mimic", global_position, get_parent())):
+				cache_opened.emit(self, "AMBUSH! Vending Kiosk turned into a Mimic-Bot!")
+				return "AMBUSH! Vending Kiosk turned into a Mimic-Bot!"
 	var reward_summary := _grant_bonus_reward()
 	var am := get_node_or_null("/root/AudioManager")
 	if am != null and am.has_method("play_recharge_chime"):

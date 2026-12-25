@@ -38,6 +38,8 @@ const HOVER_BIKE_SCENE: PackedScene = preload("res://core/vehicles/hover_bike.ts
 const FRONTIER_ROVER_SCRIPT: Script = preload("res://core/vehicles/frontier_rover.gd")
 const VTOL_SKIMMER_SCRIPT: Script = preload("res://core/vehicles/vtol_skimmer.gd")
 const SHIELD_SYSTEM_SCRIPT: Script = preload("res://core/combat/shield_system.gd")
+const WeaponPersonalityScript = preload("res://core/combat/weapon_personality.gd")
+const WackyGadgetsScript = preload("res://core/combat/wacky_gadgets.gd")
 const LOADOUT_SIZE := 4
 const HITSCAN_SPREAD_DEG := 1.2
 const CRIT_MULTIPLIER := 2.0
@@ -77,6 +79,10 @@ var _ammo_in_mag: Array[int] = []
 var _active_slot: int = 0
 var _fire_cd_timer: float = 0.0
 var _reload_timer: float = -1.0  # -1 = not reloading
+var _temp_fire_rate_bonus: float = 0.0
+var _temp_fire_rate_timer: float = 0.0
+var _consecutive_misses: int = 0
+var _low_ammo_warned_slot: int = -1
 var _shot_rng := RandomNumberGenerator.new()
 var _spawn_invuln_timer: float = 3.0
 var _is_mantling: bool = false
@@ -237,10 +243,19 @@ func _is_reloading() -> bool:
 
 func _tick_combat(delta: float) -> void:
 	_fire_cd_timer = maxf(0.0, _fire_cd_timer - delta)
+	if _temp_fire_rate_timer > 0.0:
+		_temp_fire_rate_timer = maxf(0.0, _temp_fire_rate_timer - delta)
+		if _temp_fire_rate_timer <= 0.0:
+			_temp_fire_rate_bonus = 0.0
 	if _reload_timer >= 0.0:
 		_reload_timer -= delta
 		if _reload_timer <= 0.0:
 			_finish_reload()
+
+
+func apply_temp_fire_rate_buff(bonus_ratio: float, duration: float) -> void:
+	_temp_fire_rate_bonus = maxf(_temp_fire_rate_bonus, bonus_ratio)
+	_temp_fire_rate_timer = maxf(_temp_fire_rate_timer, duration)
 
 
 func _try_fire() -> void:
@@ -251,8 +266,12 @@ func _try_fire() -> void:
 		SignalBus.ai_log_message.emit("[OVERRIDE] Magazine dry. Press R to reload.")
 		_fire_cd_timer = 0.2
 		return
-	_fire_cd_timer = 1.0 / maxf(weapon.fire_rate * (1.0 + _get_sidekick_perk_bonus("fire_rate_mult", 0.0)), 0.5)
+	_fire_cd_timer = 1.0 / maxf(weapon.fire_rate * (1.0 + _get_sidekick_perk_bonus("fire_rate_mult", 0.0) + _temp_fire_rate_bonus), 0.5)
 	_ammo_in_mag[_active_slot] -= 1
+	if _ammo_in_mag[_active_slot] > 0 and _ammo_in_mag[_active_slot] <= maxi(2, int(floor(float(weapon.magazine_size) * 0.2))):
+		if _low_ammo_warned_slot != _active_slot and not weapon.personality_chip.is_empty():
+			_low_ammo_warned_slot = _active_slot
+			WeaponPersonalityScript.try_speak(get_tree(), weapon.personality_chip, "low_ammo")
 	if _weapon_vm:
 		_weapon_vm.fire()
 	_spawn_muzzle_flash(weapon)
@@ -285,6 +304,10 @@ func _fire_hitscan(weapon: ProceduralWeaponData) -> void:
 	query.exclude = [get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	if hit.is_empty():
+		_consecutive_misses += 1
+		if _consecutive_misses >= 3 and not weapon.personality_chip.is_empty():
+			_consecutive_misses = 0
+			WeaponPersonalityScript.try_speak(get_tree(), weapon.personality_chip, "miss_streak")
 		return
 	var hit_pos: Vector3 = hit.get("position")
 	var is_crit := _shot_rng.randf() < clampf(weapon.crit_chance + _get_sidekick_perk_bonus("crit_chance_add", 0.0), 0.0, 0.95)
@@ -319,13 +342,24 @@ func _apply_hitscan_damage(target: Node, weapon: ProceduralWeaponData, is_crit: 
 	var node := target
 	while node != null:
 		if node.has_method("receive_hit"):
+			_consecutive_misses = 0
 			var hc_target: Variant = node.get("health")
 			if hc_target is Node:
 				if float((hc_target as Node).get("current_armor")) > 0.0:
 					amount *= (1.0 + _get_sidekick_perk_bonus("armor_shred", 0.0))
 				if float((hc_target as Node).get("current_shield")) > 0.0:
 					amount *= (1.0 + _get_sidekick_perk_bonus("shield_shred", 0.0))
+			if bool(node.get_meta("disco_vuln", false)):
+				is_crit = true
+				amount *= 2.0
+			if not weapon.mutator_id.is_empty() and node is Node3D and node != self:
+				var mut_scale := 2.2 if weapon.mutator_id == "cranial_inflation" else 0.55
+				WackyGadgetsScript.apply_head_scale_mutator(node as Node3D, mut_scale, true)
 			node.call("receive_hit", amount, weapon.element, is_crit, hit_pos)
+			if is_crit and not weapon.personality_chip.is_empty():
+				var killed := bool(node.get("_dead")) if node.get("_dead") != null else false
+				if killed:
+					WeaponPersonalityScript.try_speak(get_tree(), weapon.personality_chip, "crit_kill")
 			# Sidekick combat proc perks (non-stacking, computed live from active sidekick)
 			var kb_mult := _get_sidekick_perk_bonus("knockback_mult", 0.0)
 			if kb_mult > 0.0 and node is CharacterBody3D and node != self:
@@ -377,6 +411,8 @@ func _start_reload() -> void:
 	if _ammo_in_mag[_active_slot] >= weapon.magazine_size:
 		return
 	_reload_timer = maxf(weapon.reload_time * _get_skill_bonus("reload_mult", 1.0) * maxf(0.4, 1.0 + _get_sidekick_perk_bonus("reload_mult", 0.0)), 0.1)
+	if not weapon.personality_chip.is_empty():
+		WeaponPersonalityScript.try_speak(get_tree(), weapon.personality_chip, "reload")
 	if _weapon_vm:
 		_weapon_vm.set_reloading(true)
 	SignalBus.ai_log_message.emit("[OVERRIDE] Reloading %s ..." % weapon.display_name)
@@ -389,6 +425,7 @@ func _finish_reload() -> void:
 	if weapon == null:
 		return
 	_ammo_in_mag[_active_slot] = weapon.magazine_size
+	_low_ammo_warned_slot = -1
 	if _weapon_vm:
 		_weapon_vm.set_reloading(false)
 	_emit_loadout()

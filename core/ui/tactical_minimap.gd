@@ -19,6 +19,7 @@ const COLOR_BIKE := Color(0.18, 0.95, 1.0)
 const COLOR_LANDMARK := Color(1.0, 0.82, 0.20)
 const COLOR_TERMINAL := Color(1.0, 0.62, 0.16)
 const COLOR_CACHE := Color(0.24, 0.94, 0.48)
+const COLOR_PINATA := Color(1.0, 0.86, 0.14)
 
 var _blips: Array[Dictionary] = []
 var _pulse_time: float = 0.0
@@ -28,6 +29,8 @@ var _pulse_time: float = 0.0
 static func classify_node(node: Node) -> String:
 	if node == null:
 		return ""
+	if node.is_in_group("pinata_trucks"):
+		return "pinata"
 	if node.is_in_group("evil_ai_harvesters"):
 		return "harvester"
 	if node.is_in_group("hover_bike"):
@@ -58,6 +61,7 @@ static func get_blip_color(category: String) -> Color:
 		"landmark": return COLOR_LANDMARK
 		"terminal": return COLOR_TERMINAL
 		"cache": return COLOR_CACHE
+		"pinata": return COLOR_PINATA
 		"convoy": return COLOR_CONVOY
 		"objective": return COLOR_OBJECTIVE
 		_: return Color.WHITE
@@ -85,7 +89,7 @@ func _refresh_blips() -> void:
 
 	var seen: Dictionary = {}
 	for grp in [
-		"evil_ai_harvesters", "enemies", "subverted_allies", "hover_bike",
+		"pinata_trucks", "evil_ai_harvesters", "enemies", "subverted_allies", "hover_bike",
 		"hackable_terminals", "supply_caches", "loot_crate", "governor_npc",
 		"governors", "landmarks", "convoy_haulers", "uplink_zones", "relay_towers", "objectives"
 	]:
@@ -132,6 +136,16 @@ func _draw() -> void:
 		var cat := str(b["cat"])
 		var col := get_blip_color(cat)
 		match cat:
+			"pinata":
+				var pd := 6.5 * pulse
+				var diamond_p := PackedVector2Array([
+					pos + Vector2(0.0, -pd),
+					pos + Vector2(pd, 0.0),
+					pos + Vector2(0.0, pd),
+					pos + Vector2(-pd, 0.0),
+				])
+				draw_colored_polygon(diamond_p, col)
+				draw_arc(pos, 7.2 * pulse, 0.0, TAU, 10, Color(1.0, 0.28, 0.72, 0.9), 1.5)
 			"harvester":
 				var d := 6.2 * pulse
 				var diamond := PackedVector2Array([

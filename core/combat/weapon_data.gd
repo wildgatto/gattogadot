@@ -19,6 +19,10 @@ var rarity: Rarity = Rarity.COMMON
 var parts: Dictionary = {}
 ## quirk ids applied by corp quirks (may be empty)
 var quirk_ids: Array[String] = []
+## optional sentient weapon personality chip id (rolled on Rare+ drops)
+var personality_chip: String = ""
+## optional fun mutator id ("cranial_inflation" | "micro_chassis")
+var mutator_id: String = ""
 
 ## Derived combat stats (post part-sum and quirk multipliers).
 var damage: float = 0.0
@@ -60,6 +64,8 @@ func to_dict() -> Dictionary:
 		"element": ELEMENT_NAMES[element] if element >= 0 and element < ELEMENT_NAMES.size() else "KINETIC",
 		"parts": parts_out,
 		"quirks": quirk_ids.duplicate(),
+		"personality_chip": personality_chip,
+		"mutator_id": mutator_id,
 		"damage": damage,
 		"fire_rate": fire_rate,
 		"magazine_size": magazine_size,

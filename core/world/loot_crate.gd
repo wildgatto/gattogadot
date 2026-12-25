@@ -43,6 +43,12 @@ func interact(_actor: Node = null) -> String:
 	_play_open_animation()
 	_spawn_sparks()
 	_play_chime_sfx()
+	if is_inside_tree():
+		var chaos_mgr := get_tree().get_first_node_in_group("chaos_events")
+		if chaos_mgr != null and chaos_mgr.has_method("try_trigger_mimic"):
+			if bool(chaos_mgr.call("try_trigger_mimic", global_position, get_parent())):
+				opened.emit(self)
+				return "AMBUSH! Supply Crate turned into a Mimic-Bot!"
 	_launch_loot_pickup()
 	opened.emit(self)
 	return "Loot Crate opened!"

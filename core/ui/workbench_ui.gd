@@ -5,6 +5,7 @@ const LegendaryDatabaseScript = preload("res://core/loot/legendary_database.gd")
 const LegendaryPerkVFXScript = preload("res://core/loot/legendary_perk_vfx.gd")
 const MegacorpMarketScript = preload("res://core/economy/megacorp_market.gd")
 const ShieldSystemScript = preload("res://core/combat/shield_system.gd")
+const WeaponPersonalityScript = preload("res://core/combat/weapon_personality.gd")
 
 ## M5/M11: Interactive weapon & Hover-Bike workbench UI (toggle with B).
 ## Includes live 3D weapon preview SubViewport, owned Legendary equip slots,
@@ -286,7 +287,13 @@ func refresh() -> void:
 	var scrap_count := int(sm_hdr.get("scrap_parts")) if (sm_hdr != null and sm_hdr.get("scrap_parts") != null) else 0
 	if _summary_label != null:
 		var part_count := workbench.get_total_part_count() if workbench != null else 0
-		_summary_label.text = "WORKBENCH  |  SCRAP: %d  |  PARTS: %d  |  TAB: %s" % [scrap_count, part_count, active_tab.to_upper()]
+		var extra_tag := ""
+		if active_weapon != null:
+			if not active_weapon.personality_chip.is_empty():
+				extra_tag += "  |  CHIP: %s" % WeaponPersonalityScript.get_chip_display_name(active_weapon.personality_chip)
+			if not active_weapon.mutator_id.is_empty():
+				extra_tag += "  |  MOD: %s" % active_weapon.mutator_id.replace("_", " ").capitalize()
+		_summary_label.text = "WORKBENCH  |  SCRAP: %d  |  PARTS: %d  |  TAB: %s%s" % [scrap_count, part_count, active_tab.to_upper(), extra_tag]
 	if _parts_label != null and workbench != null:
 		var lines: Array[String] = []
 		for slot_id in WeaponWorkbench.PART_SLOTS:

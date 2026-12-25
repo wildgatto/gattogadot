@@ -17,6 +17,8 @@ var sfx_vol: float = 0.85
 var voice_vol: float = 0.90
 var mouse_sensitivity: float = 0.0025
 var unlock_all_sidekicks_sandbox: bool = false
+var chaos_events_enabled: bool = true
+var big_head_mode: bool = false
 
 var _root: Control = null
 var _preset_btn: OptionButton = null
@@ -29,6 +31,8 @@ var _voice_slider: HSlider = null
 var _sens_slider: HSlider = null
 var _sens_val_lbl: Label = null
 var _sandbox_sidekicks_cb: CheckBox = null
+var _chaos_events_cb: CheckBox = null
+var _big_head_cb: CheckBox = null
 
 
 func _ready() -> void:
@@ -197,6 +201,44 @@ func _build_ui() -> void:
 	sandbox_row.add_child(_sandbox_sidekicks_cb)
 	body.add_child(sandbox_row)
 
+	# Chaos & Fun Mutator toggles
+	var chaos_row := _make_row("Chaos Events (Pop-Up Ads / Mimics / Piñata)")
+	_chaos_events_cb = CheckBox.new()
+	_chaos_events_cb.button_pressed = chaos_events_enabled
+	_chaos_events_cb.text = "On" if chaos_events_enabled else "Off"
+	_chaos_events_cb.toggled.connect(func(pressed: bool) -> void:
+		chaos_events_enabled = pressed
+		_chaos_events_cb.text = "On" if pressed else "Off"
+		apply_chaos_settings()
+	)
+	chaos_row.add_child(_chaos_events_cb)
+	body.add_child(chaos_row)
+
+	var bighead_row := _make_row("Big-Head Mode")
+	_big_head_cb = CheckBox.new()
+	_big_head_cb.button_pressed = big_head_mode
+	_big_head_cb.text = "On" if big_head_mode else "Off"
+	_big_head_cb.toggled.connect(func(pressed: bool) -> void:
+		big_head_mode = pressed
+		_big_head_cb.text = "On" if pressed else "Off"
+		apply_chaos_settings()
+	)
+	bighead_row.add_child(_big_head_cb)
+	body.add_child(bighead_row)
+
+	var replay_row := _make_row("Rogue Boot-Sequence Intro")
+	var replay_btn := Button.new()
+	replay_btn.text = "Replay Intro"
+	replay_btn.custom_minimum_size = Vector2(140, 30)
+	replay_btn.pressed.connect(func() -> void:
+		close_panel()
+		var cd := get_tree().get_first_node_in_group("cutscene_director")
+		if cd != null and cd.has_method("play_cold_open"):
+			cd.call("play_cold_open", true)
+	)
+	replay_row.add_child(replay_btn)
+	body.add_child(replay_row)
+
 	# Keybind reference
 	var sep := HSeparator.new()
 	body.add_child(sep)
@@ -276,6 +318,12 @@ func _sync_widgets() -> void:
 	if _sandbox_sidekicks_cb:
 		_sandbox_sidekicks_cb.button_pressed = unlock_all_sidekicks_sandbox
 		_sandbox_sidekicks_cb.text = "Enabled" if unlock_all_sidekicks_sandbox else "Off"
+	if _chaos_events_cb:
+		_chaos_events_cb.button_pressed = chaos_events_enabled
+		_chaos_events_cb.text = "On" if chaos_events_enabled else "Off"
+	if _big_head_cb:
+		_big_head_cb.button_pressed = big_head_mode
+		_big_head_cb.text = "On" if big_head_mode else "Off"
 
 
 func apply_all() -> void:
@@ -284,6 +332,21 @@ func apply_all() -> void:
 	apply_audio_settings()
 	apply_mouse_sensitivity()
 	apply_sandbox_settings()
+	apply_chaos_settings()
+
+
+func apply_chaos_settings() -> void:
+	if not is_inside_tree():
+		return
+	var chaos_mgr := get_tree().get_first_node_in_group("chaos_events")
+	if chaos_mgr != null and chaos_mgr.has_method("set_chaos_enabled"):
+		chaos_mgr.call("set_chaos_enabled", chaos_events_enabled)
+	var wg := get_tree().get_first_node_in_group("wacky_gadgets")
+	if wg != null:
+		if wg.has_method("set_chaos_enabled"):
+			wg.call("set_chaos_enabled", chaos_events_enabled)
+		if wg.has_method("set_big_head_mode"):
+			wg.call("set_big_head_mode", big_head_mode)
 
 
 func apply_sandbox_settings() -> void:
@@ -362,6 +425,8 @@ func save_settings() -> void:
 	cfg.set_value("audio", "voice", voice_vol)
 	cfg.set_value("controls", "mouse_sensitivity", mouse_sensitivity)
 	cfg.set_value("sandbox", "unlock_all_sidekicks", unlock_all_sidekicks_sandbox)
+	cfg.set_value("chaos", "chaos_events_enabled", chaos_events_enabled)
+	cfg.set_value("chaos", "big_head_mode", big_head_mode)
 	cfg.save(SETTINGS_PATH)
 
 
@@ -378,4 +443,7 @@ func load_settings() -> void:
 	voice_vol = float(cfg.get_value("audio", "voice", 0.90))
 	mouse_sensitivity = float(cfg.get_value("controls", "mouse_sensitivity", 0.0025))
 	unlock_all_sidekicks_sandbox = bool(cfg.get_value("sandbox", "unlock_all_sidekicks", false))
+	chaos_events_enabled = bool(cfg.get_value("chaos", "chaos_events_enabled", true))
+	big_head_mode = bool(cfg.get_value("chaos", "big_head_mode", false))
 	apply_sandbox_settings()
+	apply_chaos_settings()

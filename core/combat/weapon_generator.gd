@@ -13,6 +13,7 @@ extends RefCounted
 
 const DEFAULT_TABLE_PATH := "res://packs/base_campaign/loot/weapon_parts.json"
 const TABLE_ID := "base:weapon_parts"
+const WeaponPersonalityScript = preload("res://core/combat/weapon_personality.gd")
 
 ## Base weapon profile before part deltas (kinetic sidearm-ish baseline).
 const BASE_DAMAGE := 10.0
@@ -88,6 +89,9 @@ static func generate(rng: RandomNumberGenerator = null) -> ProceduralWeaponData:
 	_apply_part_deltas(weapon)
 	_roll_quirk(rng, weapon, table)
 	_apply_quirk_effects(weapon, table)
+	weapon.personality_chip = WeaponPersonalityScript.roll_chip_for_rarity(int(weapon.rarity), rng)
+	if int(weapon.rarity) >= int(ProceduralWeaponData.Rarity.RARE) and rng.randf() < 0.12:
+		weapon.mutator_id = "cranial_inflation" if rng.randf() < 0.5 else "micro_chassis"
 	return weapon
 static func _roll_rarity(rng: RandomNumberGenerator, table: Dictionary) -> int:
 	var weights: Array = table.get("rarity_weights", RARITY_WEIGHTS)

@@ -83,8 +83,8 @@ func _build_ui() -> void:
 	panel.set_anchors_preset(Control.PRESET_CENTER)
 	panel.offset_left = -225.0
 	panel.offset_right = 225.0
-	panel.offset_top = -280.0
-	panel.offset_bottom = 280.0
+	panel.offset_top = -305.0
+	panel.offset_bottom = 305.0
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.06, 0.09, 0.14, 0.96)
 	sb.border_color = Color(0.18, 0.85, 1.0, 0.80)
@@ -127,6 +127,14 @@ func _build_ui() -> void:
 			_mod_ui.open_panel()
 	)
 	vbox.add_child(mods_btn)
+
+	var intro_btn := _make_btn("Replay Intro", func() -> void:
+		close_pause()
+		var cd := get_tree().get_first_node_in_group("cutscene_director")
+		if cd != null and cd.has_method("play_cold_open"):
+			cd.call("play_cold_open", true)
+	)
+	vbox.add_child(intro_btn)
 
 	var sk_label := Label.new()
 	sk_label.text = "COMBAT SIDEKICK"
