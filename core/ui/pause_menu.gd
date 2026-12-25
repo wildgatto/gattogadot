@@ -18,6 +18,7 @@ const SidekickSelectorUIScript = preload("res://core/ui/sidekick_selector_ui.gd"
 const SidekickCatalogScript = preload("res://core/companions/sidekick_catalog.gd")
 const CodexPanelScript = preload("res://core/ui/codex_panel.gd")
 const SaveLoadPanelScript = preload("res://core/ui/save_load_panel.gd")
+const CombatVFX = preload("res://core/combat/combat_vfx.gd")
 const MAIN_MENU_SCENE_PATH: String = "res://core/ui/main_menu.tscn"
 
 var _settings: CanvasLayer = null
@@ -135,6 +136,7 @@ func _build_codex_overlay() -> void:
 
 
 func open_pause() -> void:
+	CombatVFX.restore_time_scale()
 	visible = true
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -146,6 +148,7 @@ func open_pause() -> void:
 
 
 func close_pause() -> void:
+	CombatVFX.restore_time_scale()
 	_disarm_reset_confirm()
 	if _settings != null and _settings.visible:
 		_settings.close_panel()
@@ -475,6 +478,8 @@ func _on_load_slot_requested(slot_id: String) -> void:
 
 
 func _on_main_menu() -> void:
+	CombatVFX.restore_time_scale()
+	CombatVFX.clear_pools()
 	var sm := get_node_or_null("/root/SaveManager")
 	if sm != null and sm.has_method("save_to_slot"):
 		sm.call("save_to_slot", "autosave", "Auto Save")

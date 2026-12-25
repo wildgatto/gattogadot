@@ -56,6 +56,7 @@ var _cover_target: Vector3 = Vector3.ZERO
 # Elemental Primer & Combo Reaction state
 var _primer_element: int = -1
 var _primer_timer: float = 0.0
+const CombatVFX = preload("res://core/combat/combat_vfx.gd")
 const PRIMER_DURATION: float = 5.0
 var _stun_timer: float = 0.0
 var _toxic_decay_timer: float = 0.0
@@ -79,6 +80,7 @@ var _all_meshes: Array[MeshInstance3D] = []
 var _visual_root: Node3D = null
 var _flash_mat: StandardMaterial3D = null
 var _ally_mat: StandardMaterial3D = null
+var _last_hit_element: int = 0
 
 
 func _ready() -> void:
@@ -460,14 +462,21 @@ func receive_hit(amount: float, element: int, is_crit: bool, hit_pos: Vector3) -
 	_spawn_aggro_delay = 0.0
 	if element == DamageTypes.Element.SHOCK:
 		_shocked = true
+	_last_hit_element = element
 	var final_amount := amount * (1.25 if _toxic_decay_timer > 0.0 else 1.0)
 	health.apply_damage(final_amount, element as DamageTypes.Element, null)
-	_damage_number(hit_pos, final_amount, element, is_crit)
+	_damage_number(hit_pos, final_amount, element, is_crit, false)
 	if not _dead:
 		_process_elemental_primer(element, hit_pos, final_amount)
 	if _flash_mat:
+		var elem_name := CombatVFX.element_name_from_index(element)
+		var elem_col := CombatVFX.get_element_color(elem_name)
+		var pulse_col := Color(1.0, 0.90, 0.45) if is_crit else Color.WHITE.lerp(elem_col, 0.38 if element != DamageTypes.Element.KINETIC else 0.12)
+		_flash_mat.albedo_color = pulse_col
+		_flash_mat.emission = pulse_col
+		_flash_mat.emission_energy_multiplier = 4.5 if is_crit else 3.4
 		_apply_override_material(_flash_mat)
-		_flash_timer = 0.09
+		_flash_timer = 0.085
 	return _dead
 
 
@@ -489,7 +498,7 @@ func _tick_elemental_states(delta: float) -> void:
 			var dot_dmg := maxf(6.0, max_bio * 0.035)
 			health.apply_damage(dot_dmg, DamageTypes.Element.CORROSIVE, null)
 			if is_inside_tree():
-				_damage_number(global_position + Vector3(0.0, body_height * 0.7, 0.0), dot_dmg, DamageTypes.Element.CORROSIVE, false)
+				_damage_number(global_position + Vector3(0.0, body_height * 0.7, 0.0), dot_dmg, DamageTypes.Element.CORROSIVE, false, true)
 		if _toxic_decay_timer <= 0.0:
 			_toxic_decay_timer = 0.0
 			_toxic_decay_tick = 0.0
@@ -791,23 +800,21 @@ func _fire_at_target(damage_mult: float = 1.0) -> void:
 				bolt.queue_free()
 			if is_instance_valid(target_ref) and target_ref.has_method("receive_damage"):
 				if target_ref.global_position.distance_to(dest) < 3.2:
-					target_ref.receive_damage(dmg, WeaponData.Element.KINETIC)
+					target_ref.receive_damage(dmg, WeaponData.Element.KINETIC, origin)
 		)
 	elif _target.has_method("receive_damage"):
-		_target.receive_damage(attack_damage * damage_mult, WeaponData.Element.KINETIC)
+		_target.receive_damage(attack_damage * damage_mult, WeaponData.Element.KINETIC, origin)
 
 
 func is_aggroed() -> bool:
 	return not _dead and faction == "HOSTILE" and (_aggro_forced or _target != null)
 
 
-func _damage_number(hit_pos: Vector3, amount: float, element: int = 0, is_crit: bool = false) -> void:
+func _damage_number(hit_pos: Vector3, amount: float, element: int = 0, is_crit: bool = false, is_status_tick: bool = false) -> void:
 	var hud := get_tree().get_first_node_in_group("combat_hud")
 	if hud != null and hud.has_method("spawn_floating_damage"):
-		var elem_name := "KINETIC"
-		if element >= 0 and element < ProceduralWeaponData.ELEMENT_NAMES.size():
-			elem_name = ProceduralWeaponData.ELEMENT_NAMES[element]
-		hud.call("spawn_floating_damage", hit_pos, amount, is_crit, elem_name)
+		var elem_name := CombatVFX.element_name_from_index(element)
+		hud.call("spawn_floating_damage", hit_pos, amount, is_crit, elem_name, is_status_tick)
 		return
 	var parent := get_tree().current_scene
 	if parent == null:
@@ -834,7 +841,11 @@ func _on_died(_owner: Node, _killer: Node) -> void:
 		return
 	_dead = true
 	var boss_flag := bool(get("is_boss")) if get("is_boss") != null else false
-	ShatterExplosionFX.spawn(self, global_position + Vector3(0.0, body_height * 0.5, 0.0), body_color, boss_flag, body_radius)
+	var burst_pos := global_position + Vector3(0.0, body_height * 0.5, 0.0)
+	ShatterExplosionFX.spawn(self, burst_pos, body_color, boss_flag, body_radius)
+	if get_tree() != null and get_tree().current_scene != null:
+		var kill_elem := CombatVFX.element_name_from_index(_last_hit_element)
+		CombatVFX.spawn_kill_burst(get_tree().current_scene, burst_pos, kill_elem, boss_flag, maxf(body_radius * 2.0, 0.9))
 	_spawn_loot_drop()
 	var sm := get_node_or_null("/root/SaveManager")
 	if sm != null:

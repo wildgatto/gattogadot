@@ -199,4 +199,4 @@ func _apply_aoe_damage(blast_pos: Vector3) -> void:
 		var pdist := blast_pos.distance_to((player as Node3D).global_position)
 		if pdist <= explosion_radius * 0.65 and player.has_method("receive_damage"):
 			var pdmg := lerpf(24.0, 6.0, pdist / maxf(explosion_radius * 0.65, 0.1))
-			player.call("receive_damage", pdmg, WeaponData.Element.INCENDIARY)
+			player.call("receive_damage", pdmg, WeaponData.Element.INCENDIARY, blast_pos)

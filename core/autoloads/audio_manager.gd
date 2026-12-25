@@ -219,21 +219,33 @@ func play_vo_wacky_disco_beacon() -> bool:
 	return play_vo_wacky("disco_beacon")
 
 
-func _play_tone(freq_start: float, freq_end: float, duration: float, volume: float = 0.35, noise_mix: float = 0.08) -> void:
+const PITCH_JITTER_MIN: float = 0.92
+const PITCH_JITTER_MAX: float = 1.08
+
+
+func _random_pitch_jitter() -> float:
+	return randf_range(PITCH_JITTER_MIN, PITCH_JITTER_MAX)
+
+
+func _play_tone(freq_start: float, freq_end: float, duration: float, volume: float = 0.35, noise_mix: float = 0.08, pitch_jitter: float = 1.0) -> void:
 	if not _enabled or _players.is_empty():
 		return
 	var player := _players[_next_player]
 	_next_player = (_next_player + 1) % _players.size()
 	player.stop()
+	player.pitch_scale = 1.0
 	player.play()
 	var pb := player.get_stream_playback() as AudioStreamGeneratorPlayback
 	if pb == null:
 		return
+	var jitter := maxf(pitch_jitter, 0.25)
+	var f0 := freq_start * jitter
+	var f1 := freq_end * jitter
 	var frames := mini(int(duration * MIX_RATE), pb.get_frames_available())
 	var phase := 0.0
 	for i in range(frames):
 		var t := float(i) / maxf(1.0, float(frames))
-		var freq := lerpf(freq_start, freq_end, t)
+		var freq := lerpf(f0, f1, t)
 		var env := (1.0 - t) * (1.0 - t)
 		phase += TAU * freq / MIX_RATE
 		var sample := sin(phase) * (1.0 - noise_mix) + randf_range(-1.0, 1.0) * noise_mix
@@ -243,7 +255,24 @@ func _play_tone(freq_start: float, freq_end: float, duration: float, volume: flo
 
 func play_weapon_fire(element: int = 0) -> void:
 	var base := 320.0 + float(element % 6) * 75.0
-	_play_tone(base, 75.0, 0.11, 0.30, 0.28)
+	_play_tone(base, 75.0, 0.11, 0.30, 0.28, _random_pitch_jitter())
+
+
+func play_hit_impact(element: int = 0, is_crit: bool = false) -> void:
+	var base := 460.0 + float(element % 6) * 45.0
+	if is_crit:
+		_play_tone(base * 1.45, 220.0, 0.09, 0.26, 0.22, _random_pitch_jitter())
+	else:
+		_play_tone(base, 130.0, 0.065, 0.18, 0.34, _random_pitch_jitter())
+
+
+func play_hitmarker(is_crit: bool = false, is_kill: bool = false) -> void:
+	if is_kill:
+		_play_tone(980.0 if is_crit else 760.0, 1480.0 if is_crit else 1080.0, 0.11, 0.24, 0.04, _random_pitch_jitter())
+	elif is_crit:
+		_play_tone(1040.0, 620.0, 0.06, 0.22, 0.05, _random_pitch_jitter())
+	else:
+		_play_tone(820.0, 460.0, 0.04, 0.14, 0.06, _random_pitch_jitter())
 
 
 func play_reload() -> void:
@@ -278,15 +307,16 @@ func play_mission_complete() -> void:
 func play_corp_weapon_fire(corp_name: String, element: int = 0) -> void:
 	var key := corp_name.to_lower()
 	var elem_offset := float(element % 6) * 45.0
+	var jitter := _random_pitch_jitter()
 	if "omni" in key:
 		# OmniSynergy Dynamics: crisp plasma pulse
-		_play_tone(640.0 + elem_offset, 190.0, 0.10, 0.28, 0.14)
+		_play_tone(640.0 + elem_offset, 190.0, 0.10, 0.28, 0.14, jitter)
 	elif "vektor" in key:
 		# VektorCore: kinetic punch
-		_play_tone(290.0 + elem_offset, 68.0, 0.12, 0.34, 0.38)
+		_play_tone(290.0 + elem_offset, 68.0, 0.12, 0.34, 0.38, jitter)
 	elif "null" in key:
 		# NullForge: heavy rail / sub-bass thump
-		_play_tone(180.0 + elem_offset * 0.5, 42.0, 0.18, 0.38, 0.22)
+		_play_tone(180.0 + elem_offset * 0.5, 42.0, 0.18, 0.38, 0.22, jitter)
 	else:
 		play_weapon_fire(element)
 

@@ -48,6 +48,7 @@ const VTOL_SKIMMER_SCRIPT: Script = preload("res://core/vehicles/vtol_skimmer.gd
 const SHIELD_SYSTEM_SCRIPT: Script = preload("res://core/combat/shield_system.gd")
 const WeaponPersonalityScript = preload("res://core/combat/weapon_personality.gd")
 const WackyGadgetsScript = preload("res://core/combat/wacky_gadgets.gd")
+const CombatVFX = preload("res://core/combat/combat_vfx.gd")
 const LOADOUT_SIZE := 4
 const HITSCAN_SPREAD_DEG := 1.2
 const CRIT_MULTIPLIER := 2.0
@@ -142,6 +143,15 @@ var _base_capsule_height: float = 1.8
 var _base_col_y: float = 0.0
 var _player_airtime_sec: float = 0.0
 
+# Gunplay juice: spring-damped camera recoil + FOV kick
+var _cam_recoil_pitch: float = 0.0
+var _cam_recoil_pitch_vel: float = 0.0
+var _cam_recoil_yaw: float = 0.0
+var _cam_recoil_yaw_vel: float = 0.0
+var _fov_kick: float = 0.0
+var _fov_motion_offset: float = 0.0
+var _is_ads_active: bool = false
+
 
 func _ready() -> void:
 	add_to_group("player")
@@ -159,6 +169,8 @@ func _ready() -> void:
 	if health_component:
 		health_component.health_changed.connect(_on_vitals_changed)
 		health_component.shield_changed.connect(_on_vitals_changed)
+		if health_component.has_signal("died"):
+			health_component.died.connect(_on_player_died)
 		_on_vitals_changed(0.0, 0.0)
 	_setup_outline_pass()
 	_setup_weapon_viewmodel()
@@ -171,6 +183,76 @@ func _ready() -> void:
 	if interact_ray != null:
 		interact_ray.target_position = Vector3(0.0, 0.0, -(BASE_INTERACT_RANGE + _effective_arm_length))
 		interact_ray.enabled = true
+
+
+func _exit_tree() -> void:
+	CombatVFX.restore_time_scale()
+
+
+func _on_player_died() -> void:
+	CombatVFX.restore_time_scale()
+
+
+func _get_weapon_recoil_profile(weapon: ProceduralWeaponData) -> Dictionary:
+	if weapon == null:
+		return {"vm_kick": 1.0, "cam_pitch": 0.018, "cam_yaw": 0.008, "fov_kick": 0.8, "flash_scale": 1.0, "tracer_thick": 0.022, "class": "rifle"}
+	var lower_name := weapon.display_name.to_lower()
+	if "launcher" in lower_name or "rocket" in lower_name or "mortar" in lower_name or "cannon" in lower_name:
+		return {"vm_kick": 1.75, "cam_pitch": 0.052, "cam_yaw": 0.020, "fov_kick": 4.2, "flash_scale": 1.65, "tracer_thick": 0.042, "class": "launcher"}
+	if "sniper" in lower_name or "rail" in lower_name or (weapon.effective_range >= 48.0 and weapon.fire_rate <= 2.6):
+		return {"vm_kick": 1.55, "cam_pitch": 0.044, "cam_yaw": 0.014, "fov_kick": 3.4, "flash_scale": 1.4, "tracer_thick": 0.032, "class": "sniper"}
+	if "shotgun" in lower_name or "scatter" in lower_name or (weapon.damage >= 34.0 and weapon.fire_rate <= 3.0):
+		return {"vm_kick": 1.65, "cam_pitch": 0.048, "cam_yaw": 0.024, "fov_kick": 3.8, "flash_scale": 1.5, "tracer_thick": 0.034, "class": "shotgun"}
+	if "smg" in lower_name or "carbine" in lower_name or weapon.fire_rate >= 7.8:
+		return {"vm_kick": 0.72, "cam_pitch": 0.010, "cam_yaw": 0.007, "fov_kick": 0.45, "flash_scale": 0.85, "tracer_thick": 0.018, "class": "smg"}
+	return {"vm_kick": 1.05, "cam_pitch": 0.020, "cam_yaw": 0.009, "fov_kick": 1.1, "flash_scale": 1.05, "tracer_thick": 0.024, "class": "rifle"}
+
+
+func _apply_shot_recoil(weapon: ProceduralWeaponData) -> void:
+	var profile := _get_weapon_recoil_profile(weapon)
+	var ads_mult := 0.58 if _is_ads_active else 1.0
+	var pitch_kick := float(profile["cam_pitch"]) * ads_mult
+	var yaw_kick := _shot_rng.randf_range(-1.0, 1.0) * float(profile["cam_yaw"]) * ads_mult
+	_cam_recoil_pitch_vel += pitch_kick * 14.5
+	_cam_recoil_yaw_vel += yaw_kick * 12.5
+	_fov_kick = minf(_fov_kick + float(profile["fov_kick"]) * (0.65 if _is_ads_active else 1.0), 6.5)
+
+
+func _tick_camera_recoil_and_fov(delta: float, is_ads: bool) -> void:
+	var dt := minf(delta, 0.05)
+	var p_acc := -125.0 * _cam_recoil_pitch - 19.0 * _cam_recoil_pitch_vel
+	_cam_recoil_pitch_vel += p_acc * dt
+	_cam_recoil_pitch = clampf(_cam_recoil_pitch + _cam_recoil_pitch_vel * dt, -0.025, 0.14)
+
+	var y_acc := -115.0 * _cam_recoil_yaw - 18.0 * _cam_recoil_yaw_vel
+	_cam_recoil_yaw_vel += y_acc * dt
+	_cam_recoil_yaw = clampf(_cam_recoil_yaw + _cam_recoil_yaw_vel * dt, -0.08, 0.08)
+
+	_fov_kick = move_toward(_fov_kick, 0.0, 16.0 * dt)
+	var target_motion_fov := 0.0
+	if not is_ads:
+		var horiz_speed := Vector2(velocity.x, velocity.z).length()
+		if _dash_timer > 0.0:
+			target_motion_fov = 7.5
+		elif _is_sliding:
+			target_motion_fov = 8.5
+		elif Input.is_action_pressed("sprint") and horiz_speed > walk_speed * 0.9:
+			target_motion_fov = 5.2
+	_fov_motion_offset = lerpf(_fov_motion_offset, target_motion_fov, clampf(dt * 9.5, 0.0, 1.0))
+
+	if camera != null:
+		camera.rotation.x = _cam_recoil_pitch
+		camera.rotation.y = _cam_recoil_yaw
+
+
+func _get_muzzle_world_position() -> Vector3:
+	if _camera_mode != CameraMode.FIRST_PERSON and _body_visual != null and is_instance_valid(_body_visual):
+		return _body_visual.get_muzzle_global_position()
+	if _weapon_vm != null and is_instance_valid(_weapon_vm) and _weapon_vm.has_method("get_muzzle_global_position"):
+		return _weapon_vm.get_muzzle_global_position()
+	if camera != null:
+		return camera.global_position + (-camera.global_transform.basis.z * 0.72) + (camera.global_transform.basis.x * 0.24) - (camera.global_transform.basis.y * 0.14)
+	return global_position + Vector3(0.0, 1.4, 0.0)
 
 
 func _setup_outline_pass() -> void:
@@ -351,7 +433,7 @@ func _update_camera_rig(delta: float, is_ads: bool, snap: bool = false) -> void:
 	if _current_cam_offset.length_squared() < 0.000016 and target_offset == Vector3.ZERO:
 		_current_cam_offset = Vector3.ZERO
 
-	camera.fov = lerpf(camera.fov, target_fov, ads_w)
+	camera.fov = lerpf(camera.fov, target_fov + _fov_motion_offset + _fov_kick, ads_w)
 
 	var safe_offset := _current_cam_offset
 	var resolved_len := _current_arm_length
@@ -522,10 +604,22 @@ func _try_fire() -> void:
 		if _low_ammo_warned_slot != _active_slot and not weapon.personality_chip.is_empty():
 			_low_ammo_warned_slot = _active_slot
 			WeaponPersonalityScript.try_speak(get_tree(), weapon.personality_chip, "low_ammo")
+	var profile := _get_weapon_recoil_profile(weapon)
 	if _weapon_vm:
-		_weapon_vm.fire()
+		_weapon_vm.fire(float(profile["vm_kick"]), _is_ads_active)
 	if _body_visual:
 		_body_visual.trigger_weapon_fire()
+	_apply_shot_recoil(weapon)
+	var hud_node := get_tree().get_first_node_in_group("combat_hud")
+	if hud_node != null and hud_node.has_method("pulse_reticle"):
+		hud_node.call("pulse_reticle", 0.35 * float(profile["vm_kick"]) * (0.65 if _is_ads_active else 1.0))
+	var am := get_node_or_null("/root/AudioManager")
+	if am != null:
+		var receiver_mfg := str(weapon.get_part("receiver").get("manufacturer", ""))
+		if not receiver_mfg.is_empty() and am.has_method("play_corp_weapon_fire"):
+			am.call("play_corp_weapon_fire", receiver_mfg, int(weapon.element))
+		elif am.has_method("play_weapon_fire"):
+			am.call("play_weapon_fire", int(weapon.element))
 	_spawn_muzzle_flash(weapon)
 	_fire_hitscan(weapon)
 	if _ammo_in_mag[_active_slot] == 0:
@@ -537,23 +631,26 @@ func _try_fire() -> void:
 func _spawn_muzzle_flash(weapon: ProceduralWeaponData) -> void:
 	if camera == null or get_tree() == null or get_tree().current_scene == null:
 		return
-	var elem_name := "KINETIC"
-	if weapon != null and weapon.element >= 0 and weapon.element < ProceduralWeaponData.ELEMENT_NAMES.size():
-		elem_name = ProceduralWeaponData.ELEMENT_NAMES[weapon.element]
-	var flash_col: Color = CombatJuice.get_element_color(elem_name)
-	var flash_pos := Vector3.ZERO
-	if _camera_mode != CameraMode.FIRST_PERSON and _body_visual != null and is_instance_valid(_body_visual):
-		flash_pos = _body_visual.get_muzzle_global_position()
-	else:
-		flash_pos = camera.global_position + (-camera.global_transform.basis.z * 0.72) + (camera.global_transform.basis.x * 0.24) - (camera.global_transform.basis.y * 0.14)
-	CombatJuice.spawn_muzzle_flash(get_tree().current_scene, flash_pos, flash_col, 0.055)
+	var elem_name := CombatVFX.element_name_from_index(int(weapon.element) if weapon != null else 0)
+	var profile := _get_weapon_recoil_profile(weapon)
+	var flash_pos := _get_muzzle_world_position()
+	var fwd := -camera.global_transform.basis.z
+	CombatVFX.spawn_muzzle_flash(
+		get_tree().current_scene,
+		flash_pos,
+		fwd,
+		elem_name,
+		float(profile["flash_scale"]),
+		0.055,
+		true
+	)
 
 
 func _fire_hitscan(weapon: ProceduralWeaponData) -> void:
 	if camera == null:
 		return
 	var origin := camera.global_position
-	var spread := deg_to_rad(HITSCAN_SPREAD_DEG)
+	var spread := deg_to_rad(HITSCAN_SPREAD_DEG * (0.52 if _is_ads_active else 1.0))
 	var jitter := Vector3(_shot_rng.randf_range(-spread, spread), _shot_rng.randf_range(-spread, spread), 0.0)
 	var dir: Vector3 = (camera.global_transform.basis * (Vector3(0.0, 0.0, -1.0) + jitter)).normalized()
 	var max_range := maxf(weapon.effective_range, 5.0)
@@ -561,16 +658,17 @@ func _fire_hitscan(weapon: ProceduralWeaponData) -> void:
 	query.exclude = [get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	var aim_point: Vector3 = hit.get("position") as Vector3 if not hit.is_empty() else (origin + dir * max_range)
-	if _camera_mode != CameraMode.FIRST_PERSON and _body_visual != null and is_instance_valid(_body_visual) and get_tree() != null and get_tree().current_scene != null:
-		var elem_name := "KINETIC"
-		if weapon != null and weapon.element >= 0 and weapon.element < ProceduralWeaponData.ELEMENT_NAMES.size():
-			elem_name = ProceduralWeaponData.ELEMENT_NAMES[weapon.element]
-		CombatJuice.spawn_bullet_tracer(
+	var elem_name := CombatVFX.element_name_from_index(int(weapon.element) if weapon != null else 0)
+	var profile := _get_weapon_recoil_profile(weapon)
+	if get_tree() != null and get_tree().current_scene != null:
+		var muzzle_pos := _get_muzzle_world_position()
+		CombatVFX.spawn_bullet_tracer(
 			get_tree().current_scene,
-			_body_visual.get_muzzle_global_position(),
+			muzzle_pos,
 			aim_point,
 			elem_name,
-			0.08
+			0.075,
+			float(profile["tracer_thick"])
 		)
 	if hit.is_empty():
 		_consecutive_misses += 1
@@ -578,8 +676,15 @@ func _fire_hitscan(weapon: ProceduralWeaponData) -> void:
 			_consecutive_misses = 0
 			WeaponPersonalityScript.try_speak(get_tree(), weapon.personality_chip, "miss_streak")
 		return
+	var hit_normal: Vector3 = hit.get("normal") as Vector3 if hit.has("normal") else -dir
 	var is_crit := _shot_rng.randf() < clampf(weapon.crit_chance + _get_sidekick_perk_bonus("crit_chance_add", 0.0), 0.0, 0.95)
-	_apply_hitscan_damage(hit.get("collider") as Node, weapon, is_crit, aim_point)
+	var hit_enemy := _apply_hitscan_damage(hit.get("collider") as Node, weapon, is_crit, aim_point, hit_normal, dir)
+	if not hit_enemy and get_tree() != null and get_tree().current_scene != null:
+		CombatVFX.spawn_hit_sparks(get_tree().current_scene, aim_point, hit_normal, elem_name, false)
+		CombatVFX.spawn_impact_puff(get_tree().current_scene, aim_point, hit_normal, elem_name)
+		var am := get_node_or_null("/root/AudioManager")
+		if am != null and am.has_method("play_hit_impact"):
+			am.call("play_hit_impact", int(weapon.element), false)
 
 
 func _get_skill_bonus(stat_key: String, default_val: float) -> float:
@@ -601,12 +706,13 @@ func _get_sidekick_perk_bonus(stat_key: String, default_val: float = 0.0) -> flo
 	return default_val
 
 
-func _apply_hitscan_damage(target: Node, weapon: ProceduralWeaponData, is_crit: bool, hit_pos: Vector3) -> void:
+func _apply_hitscan_damage(target: Node, weapon: ProceduralWeaponData, is_crit: bool, hit_pos: Vector3, hit_normal: Vector3 = Vector3.UP, shot_dir: Vector3 = Vector3.FORWARD) -> bool:
 	var dmg_mult := _get_skill_bonus("damage_mult", 1.0) * (1.0 + _get_sidekick_perk_bonus("damage_mult", 0.0))
 	if _shield_system != null and _shield_system.has_method("process_outgoing_shot_multiplier"):
 		dmg_mult *= float(_shield_system.call("process_outgoing_shot_multiplier"))
 	var crit_mult := CRIT_MULTIPLIER + _get_skill_bonus("crit_mult_add", 0.0) + _get_sidekick_perk_bonus("crit_mult_add", 0.0)
 	var amount := weapon.damage * dmg_mult * (crit_mult if is_crit else 1.0)
+	var elem_name := CombatVFX.element_name_from_index(int(weapon.element))
 	var node := target
 	while node != null:
 		if node.has_method("receive_hit"):
@@ -623,39 +729,57 @@ func _apply_hitscan_damage(target: Node, weapon: ProceduralWeaponData, is_crit: 
 			if not weapon.mutator_id.is_empty() and node is Node3D and node != self:
 				var mut_scale := 2.2 if weapon.mutator_id == "cranial_inflation" else 0.55
 				WackyGadgetsScript.apply_head_scale_mutator(node as Node3D, mut_scale, true)
-			node.call("receive_hit", amount, weapon.element, is_crit, hit_pos)
+			var was_dead := bool(node.get("_dead")) if node.get("_dead") != null else false
+			var is_boss := (bool(node.get("is_boss")) if node.get("is_boss") != null else false) or node.is_in_group("bosses")
+			var hit_res: Variant = node.call("receive_hit", amount, weapon.element, is_crit, hit_pos)
+			var is_dead_now := (bool(hit_res) if hit_res is bool else false) or (bool(node.get("_dead")) if node.get("_dead") != null else false)
+			var killed := is_dead_now and not was_dead
+			var is_boss_kill := killed and is_boss
+			if get_tree() != null and get_tree().current_scene != null:
+				CombatVFX.spawn_hit_sparks(get_tree().current_scene, hit_pos, hit_normal, elem_name, is_crit)
+				CombatVFX.spawn_impact_puff(get_tree().current_scene, hit_pos, hit_normal, elem_name)
+			if node is CharacterBody3D and node != self and not is_dead_now:
+				var kb_base := 3.6 if is_crit else 1.8
+				var kb_mult := 1.0 + _get_sidekick_perk_bonus("knockback_mult", 0.0) * 1.8
+				if is_boss:
+					kb_base *= 0.18
+				var push := Vector3(shot_dir.x, 0.0, shot_dir.z)
+				if push.length_squared() < 0.001:
+					push = (node as Node3D).global_position - global_position
+					push.y = 0.0
+				if push.length_squared() > 0.001:
+					(node as CharacterBody3D).velocity += push.normalized() * kb_base * kb_mult
 			if is_crit and get_tree() != null:
 				var codex := get_tree().get_first_node_in_group("codex_achievements")
 				if codex != null and codex.has_method("record_crit_damage"):
 					codex.call("record_crit_damage", amount)
-			if is_crit and not weapon.personality_chip.is_empty():
-				var killed := bool(node.get("_dead")) if node.get("_dead") != null else false
-				if killed:
-					WeaponPersonalityScript.try_speak(get_tree(), weapon.personality_chip, "crit_kill")
-			# Sidekick combat proc perks (non-stacking, computed live from active sidekick)
-			var kb_mult := _get_sidekick_perk_bonus("knockback_mult", 0.0)
-			if kb_mult > 0.0 and node is CharacterBody3D and node != self:
-				var push := ((node as Node3D).global_position - global_position)
-				push.y = 0.0
-				if push.length_squared() > 0.001:
-					(node as CharacterBody3D).velocity += push.normalized() * 6.5 * kb_mult
+			if is_crit and killed and not weapon.personality_chip.is_empty():
+				WeaponPersonalityScript.try_speak(get_tree(), weapon.personality_chip, "crit_kill")
+			if (is_crit and killed) or is_boss_kill:
+				CombatVFX.trigger_hitstop(get_tree(), 0.035, 0.25)
 			var stagger_chance := _get_sidekick_perk_bonus("sonic_stagger_chance", 0.0)
 			if stagger_chance > 0.0 and node.get("_stun_timer") != null and _shot_rng.randf() < stagger_chance:
 				node.set("_stun_timer", maxf(float(node.get("_stun_timer")), 1.2))
 			var chain_chance := _get_sidekick_perk_bonus("chain_lightning_chance", 0.0)
 			if chain_chance > 0.0 and node is Node3D and _shot_rng.randf() < chain_chance:
 				_trigger_sidekick_chain_shock(node as Node3D, amount * 0.45)
+			var am := get_node_or_null("/root/AudioManager")
+			if am != null:
+				if am.has_method("play_hit_impact"):
+					am.call("play_hit_impact", int(weapon.element), is_crit)
+				if am.has_method("play_hitmarker"):
+					am.call("play_hitmarker", is_crit, killed)
 			var hud_node := get_tree().get_first_node_in_group("combat_hud")
 			if hud_node != null:
 				if hud_node.has_method("show_hitmarker"):
-					var elem_name := "KINETIC"
-					if weapon.element >= 0 and weapon.element < ProceduralWeaponData.ELEMENT_NAMES.size():
-						elem_name = ProceduralWeaponData.ELEMENT_NAMES[weapon.element]
-					hud_node.call("show_hitmarker", is_crit, elem_name)
+					hud_node.call("show_hitmarker", is_crit, elem_name, killed, is_boss_kill)
+				if hud_node.has_method("pulse_reticle"):
+					hud_node.call("pulse_reticle", 0.95 if (is_crit or killed) else 0.45)
 				if hud_node.has_method("show_target_gauge"):
 					hud_node.call("show_target_gauge", node)
-			return
+			return true
 		node = node.get_parent()
+	return false
 
 
 func _trigger_sidekick_chain_shock(origin_enemy: Node3D, arc_damage: float) -> void:
@@ -882,7 +1006,11 @@ func _physics_process(delta: float) -> void:
 		var air_mgr := get_tree().get_first_node_in_group("air_support_manager")
 		if air_mgr != null and air_mgr.has_method("is_targeting"):
 			air_targeting = bool(air_mgr.call("is_targeting"))
+	if _is_any_overlay_open():
+		CombatVFX.restore_time_scale()
 	var is_ads := not air_targeting and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_action_pressed("alt_fire")
+	_is_ads_active = is_ads
+	_tick_camera_recoil_and_fov(delta, is_ads)
 	_update_camera_rig(delta, is_ads, false)
 	if not air_targeting and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_action_pressed("fire"):
 		_try_fire()
@@ -1420,7 +1548,7 @@ func reset_spawn_invulnerability(duration: float = 3.0) -> void:
 	_spawn_invuln_timer = maxf(_spawn_invuln_timer, duration)
 
 
-func receive_damage(amount: float, element: WeaponData.Element = WeaponData.Element.KINETIC) -> void:
+func receive_damage(amount: float, element: WeaponData.Element = WeaponData.Element.KINETIC, source_pos: Variant = null) -> void:
 	if _spawn_invuln_timer > 0.0:
 		return
 	var final_amount := amount * maxf(0.3, 1.0 - clampf(_get_sidekick_perk_bonus("damage_reduction", 0.0), 0.0, 0.5))
@@ -1428,11 +1556,22 @@ func receive_damage(amount: float, element: WeaponData.Element = WeaponData.Elem
 		final_amount = float(_shield_system.call("process_incoming_damage", final_amount, int(element)))
 	if final_amount <= 0.0:
 		return
+	var shield_before := health_component.current_shield if health_component else 0.0
+	var hp_before := health_component.current_health if health_component else 0.0
 	if health_component:
 		# The player's $HealthComponent is the legacy scripts/health_component.gd
 		# (4-arg apply_damage, WeaponData.Element enum); RADIATION has no legacy
 		# counterpart, so clamp to the representable range.
 		health_component.apply_damage(final_amount, clampi(int(element), 0, 4) as WeaponData.Element, false, Vector3.ZERO)
+	var hit_shield := health_component != null and health_component.current_shield < shield_before - 0.01
+	var hit_hp := health_component != null and health_component.current_health < hp_before - 0.01
+	if get_tree() != null:
+		var hud_node := get_tree().get_first_node_in_group("combat_hud")
+		if hud_node != null:
+			if source_pos is Vector3 and hud_node.has_method("show_damage_from_world"):
+				hud_node.call("show_damage_from_world", source_pos as Vector3, hit_shield, hit_hp)
+			elif hud_node.has_method("pulse_damage_vignette"):
+				hud_node.call("pulse_damage_vignette", hit_shield, hit_hp, clampf(final_amount / 25.0, 0.45, 1.0))
 
 
 func apply_cosmetic(cosmetic: Dictionary) -> void:
@@ -1469,6 +1608,7 @@ func notify_skin_equipped(display_name: String) -> void:
 
 
 func reset_after_fast_travel(spawn_pos: Vector3) -> void:
+	CombatVFX.restore_time_scale()
 	_is_grappling = false
 	_is_mantling = false
 	_is_climbing_ladder = false
@@ -1476,6 +1616,12 @@ func reset_after_fast_travel(spawn_pos: Vector3) -> void:
 		_end_slide(true)
 	_slide_carry_vel = Vector3.ZERO
 	_player_airtime_sec = 0.0
+	_cam_recoil_pitch = 0.0
+	_cam_recoil_pitch_vel = 0.0
+	_cam_recoil_yaw = 0.0
+	_cam_recoil_yaw_vel = 0.0
+	_fov_kick = 0.0
+	_fov_motion_offset = 0.0
 	velocity = Vector3.ZERO
 	if is_inside_tree():
 		global_position = spawn_pos

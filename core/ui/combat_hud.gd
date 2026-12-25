@@ -8,15 +8,103 @@ extends CanvasLayer
 ## - Top-Right mission objective tracker + OMNI stock ticker
 
 const SidekickCatalogScript = preload("res://core/companions/sidekick_catalog.gd")
+const CombatVFX = preload("res://core/combat/combat_vfx.gd")
 
 const ELEMENT_COLORS: Dictionary = {
-	"KINETIC": Color(0.92, 0.92, 0.96),
+	"KINETIC": Color(0.97, 0.98, 1.0),
 	"INCENDIARY": Color(1.0, 0.45, 0.12),
-	"SHOCK": Color(0.18, 0.90, 1.0),
-	"CORROSIVE": Color(0.55, 1.0, 0.2),
-	"CRYO": Color(0.70, 0.95, 1.0),
-	"RADIATION": Color(0.95, 0.25, 0.85),
+	"SHOCK": Color(0.20, 0.68, 1.0),
+	"CORROSIVE": Color(0.46, 1.0, 0.18),
+	"CRYO": Color(0.76, 0.94, 1.0),
+	"RADIATION": Color(0.12, 0.96, 0.92),
+	"PLASMA": Color(0.12, 0.96, 0.92),
 }
+
+
+## Lightweight custom CanvasItem overlay for reticle expansion, double-ring gold
+## crit/boss-kill hitmarkers, radial directional damage arcs, and HP/Shield vignette pulses.
+class _CombatFeedbackOverlay extends Control:
+	var hud: CombatHUD = null
+
+	func _draw() -> void:
+		if hud == null:
+			return
+		var rect_size := size
+		var center := rect_size * 0.5
+
+		# 1. Screen-edge vignette pulses (Red = HP, Cyan = Shield)
+		if hud._hp_vignette_alpha > 0.005:
+			_draw_edge_vignette(rect_size, Color(1.0, 0.16, 0.14), hud._hp_vignette_alpha * 0.42)
+		if hud._shield_vignette_alpha > 0.005:
+			_draw_edge_vignette(rect_size, Color(0.14, 0.88, 1.0), hud._shield_vignette_alpha * 0.36)
+
+		# 2. Dynamic expanding reticle ticks around center dot
+		var gap := 7.0 + hud._reticle_expand * 16.0
+		var tick_len := 7.5 + hud._reticle_expand * 3.5
+		var ret_col := Color(0.92, 0.98, 1.0, 0.84)
+		var ret_shadow := Color(0.0, 0.0, 0.0, 0.48)
+		var dirs: Array[Vector2] = [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]
+		for d in dirs:
+			var p0 := center + d * gap
+			var p1 := center + d * (gap + tick_len)
+			draw_line(p0, p1, ret_shadow, 4.0)
+			draw_line(p0, p1, ret_col, 2.0)
+
+		# 3. Crisp hitmarker X + double-ring gold burst on crit/boss kills
+		if hud._hitmarker_timer > 0.0:
+			var frac := clampf(hud._hitmarker_timer / maxf(hud._hitmarker_duration, 0.01), 0.0, 1.0)
+			var progress := 1.0 - frac
+			var gold := Color(1.0, 0.82, 0.16, frac)
+			var base_col := gold if (hud._hitmarker_crit or hud._hitmarker_double_ring) else Color(hud._hitmarker_color.r, hud._hitmarker_color.g, hud._hitmarker_color.b, frac)
+			var inner_r := lerpf(6.0, 9.0, progress) + (4.0 if hud._hitmarker_crit else 0.0)
+			var outer_r := inner_r + (11.0 if hud._hitmarker_double_ring else (8.0 if hud._hitmarker_crit else 5.5))
+			var width := 3.2 if hud._hitmarker_double_ring else (2.6 if hud._hitmarker_crit else 2.0)
+			for i in range(4):
+				var ang := PI * 0.25 + float(i) * PI * 0.5
+				var dir := Vector2(cos(ang), sin(ang))
+				draw_line(center + dir * inner_r, center + dir * outer_r, Color(0.0, 0.0, 0.0, frac * 0.55), width + 2.0)
+				draw_line(center + dir * inner_r, center + dir * outer_r, base_col, width)
+			if hud._hitmarker_double_ring:
+				var r1 := lerpf(16.0, 42.0, 1.0 - pow(1.0 - progress, 2.0))
+				var r2 := lerpf(24.0, 62.0 if hud._hitmarker_boss_kill else 54.0, 1.0 - pow(1.0 - progress, 2.2))
+				draw_arc(center, r1, 0.0, TAU, 36, Color(1.0, 0.88, 0.28, frac), 3.0)
+				draw_arc(center, r2, 0.0, TAU, 40, Color(1.0, 0.66, 0.12, frac * 0.88), 2.2)
+
+		# 4. Radial directional damage indicators pointing toward attacker
+		for arc in hud._damage_arcs:
+			var age := float(arc["age"])
+			var life := maxf(float(arc["life"]), 0.01)
+			var a := clampf(1.0 - (age / life), 0.0, 1.0)
+			# angle_rad == 0 means straight ahead (screen UP = -PI/2 in draw_arc coords)
+			var draw_angle := float(arc["angle"]) - PI * 0.5
+			var arc_col: Color = arc["color"] as Color
+			var col_out := Color(arc_col.r, arc_col.g, arc_col.b, a * 0.95)
+			var radius := 84.0
+			var half_span := 0.34
+			draw_arc(center, radius, draw_angle - half_span, draw_angle + half_span, 18, Color(0.0, 0.0, 0.0, a * 0.45), 9.0)
+			draw_arc(center, radius, draw_angle - half_span, draw_angle + half_span, 18, col_out, 5.5)
+			var tip := center + Vector2(cos(draw_angle), sin(draw_angle)) * (radius + 15.0)
+			var left_pt := center + Vector2(cos(draw_angle - 0.14), sin(draw_angle - 0.14)) * (radius + 3.0)
+			var right_pt := center + Vector2(cos(draw_angle + 0.14), sin(draw_angle + 0.14)) * (radius + 3.0)
+			draw_colored_polygon(PackedVector2Array([tip, left_pt, right_pt]), col_out)
+
+	func _draw_edge_vignette(sz: Vector2, col: Color, alpha: float) -> void:
+		var thickness := minf(sz.x, sz.y) * 0.16
+		var steps := 5
+		for i in range(steps):
+			var t := float(i) / float(steps)
+			var band := thickness / float(steps)
+			var a := alpha * (1.0 - t) * (1.0 - t)
+			var c := Color(col.r, col.g, col.b, a)
+			var off := t * thickness
+			# Top
+			draw_rect(Rect2(0.0, off, sz.x, band), c)
+			# Bottom
+			draw_rect(Rect2(0.0, sz.y - off - band, sz.x, band), c)
+			# Left
+			draw_rect(Rect2(off, 0.0, band, sz.y), c)
+			# Right
+			draw_rect(Rect2(sz.x - off - band, 0.0, band, sz.y), c)
 
 var active_slot: int = 0
 var slots: Array[Dictionary] = [
@@ -42,9 +130,16 @@ var _side_objective_text: String = ""
 var _hitmarker_timer: float = 0.0
 var _hitmarker_duration: float = 0.12
 var _hitmarker_crit: bool = false
+var _hitmarker_double_ring: bool = false
+var _hitmarker_boss_kill: bool = false
 var _hitmarker_color: Color = Color.WHITE
+var _reticle_expand: float = 0.0
+var _hp_vignette_alpha: float = 0.0
+var _shield_vignette_alpha: float = 0.0
 var _damage_arc_timer: float = 0.0
 var _damage_arc_angle: float = 0.0
+var _damage_arcs: Array[Dictionary] = []
+var _feedback_overlay: _CombatFeedbackOverlay = null
 var _hitmarker_label: Label = null
 var _floating_damage_entries: Array[Dictionary] = []
 var _waypoint_labels: Dictionary = {}
@@ -182,20 +277,27 @@ func _process(delta: float) -> void:
 	if _hitmarker_timer > 0.0:
 		_hitmarker_timer = maxf(_hitmarker_timer - delta, 0.0)
 		if _hitmarker_label != null:
-			_hitmarker_label.visible = _hitmarker_timer > 0.0
-			var frac := _hitmarker_timer / maxf(_hitmarker_duration, 0.01)
-			var base_col := Color(1.0, 0.82, 0.16) if _hitmarker_crit else _hitmarker_color
-			_hitmarker_label.modulate = Color(base_col.r, base_col.g, base_col.b, frac)
-			var target_scale := (1.65 if _hitmarker_crit else 1.18) * lerpf(0.92, 1.18, frac)
-			_hitmarker_label.scale = Vector2(target_scale, target_scale)
+			_hitmarker_label.visible = false
+	if _reticle_expand > 0.0:
+		_reticle_expand = maxf(0.0, _reticle_expand - delta * 4.8)
+	if _hp_vignette_alpha > 0.0:
+		_hp_vignette_alpha = maxf(0.0, _hp_vignette_alpha - delta * 2.4)
+	if _shield_vignette_alpha > 0.0:
+		_shield_vignette_alpha = maxf(0.0, _shield_vignette_alpha - delta * 2.8)
+	for i in range(_damage_arcs.size() - 1, -1, -1):
+		var arc: Dictionary = _damage_arcs[i]
+		arc["age"] = float(arc["age"]) + delta
+		if float(arc["age"]) >= float(arc["life"]):
+			_damage_arcs.remove_at(i)
+	if _feedback_overlay != null:
+		_feedback_overlay.queue_redraw()
 	_tick_floating_damage(delta)
 	_update_3d_waypoints()
 	if _damage_arc_timer > 0.0:
 		_damage_arc_timer = maxf(_damage_arc_timer - delta, 0.0)
 		if _damage_arc_label != null:
-			_damage_arc_label.visible = _damage_arc_timer > 0.0
+			_damage_arc_label.visible = false
 			_damage_arc_label.rotation = _damage_arc_angle
-			_damage_arc_label.modulate = Color(1.0, 0.22, 0.18, clampf(_damage_arc_timer / 0.55, 0.0, 1.0))
 	if _target_hide_timer > 0.0:
 		_target_hide_timer = maxf(_target_hide_timer - delta, 0.0)
 		if _target_hide_timer <= 0.0 and _target_backdrop != null:
@@ -251,6 +353,13 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _build_milestone10_overlays() -> void:
+	_feedback_overlay = _CombatFeedbackOverlay.new()
+	_feedback_overlay.name = "CombatFeedbackOverlay"
+	_feedback_overlay.hud = self
+	_feedback_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_feedback_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_feedback_overlay)
+
 	_hitmarker_label = Label.new()
 	_hitmarker_label.name = "HitmarkerLabel"
 	_hitmarker_label.text = "X"
@@ -264,6 +373,7 @@ func _build_milestone10_overlays() -> void:
 	_hitmarker_label.pivot_offset = Vector2(24.0, 24.0)
 	_hitmarker_label.add_theme_font_size_override("font_size", 24)
 	_hitmarker_label.visible = false
+	_hitmarker_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_hitmarker_label)
 
 	_damage_arc_label = Label.new()
@@ -278,6 +388,7 @@ func _build_milestone10_overlays() -> void:
 	_damage_arc_label.offset_bottom = -40.0
 	_damage_arc_label.pivot_offset = Vector2(16.0, 56.0)
 	_damage_arc_label.visible = false
+	_damage_arc_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_damage_arc_label)
 
 	_ability_bar = HBoxContainer.new()
@@ -390,10 +501,10 @@ func _build_milestone10_overlays() -> void:
 	_camera_mode_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_camera_mode_pill)
 
-	# Crisp center crosshair
+	# Crisp center crosshair dot (dynamic ticks drawn by _feedback_overlay)
 	_crosshair_label = Label.new()
 	_crosshair_label.name = "Crosshair"
-	_crosshair_label.text = "+"
+	_crosshair_label.text = "·"
 	_crosshair_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_crosshair_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_crosshair_label.set_anchors_preset(Control.PRESET_CENTER)
@@ -401,8 +512,8 @@ func _build_milestone10_overlays() -> void:
 	_crosshair_label.offset_right = 16.0
 	_crosshair_label.offset_top = -16.0
 	_crosshair_label.offset_bottom = 16.0
-	_crosshair_label.add_theme_font_size_override("font_size", 22)
-	_crosshair_label.modulate = Color(0.90, 0.98, 1.0, 0.88)
+	_crosshair_label.add_theme_font_size_override("font_size", 20)
+	_crosshair_label.modulate = Color(0.92, 0.99, 1.0, 0.92)
 	_crosshair_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_crosshair_label)
 
@@ -924,22 +1035,30 @@ func update_vehicle_hud(mounted: bool, boost_pct: float, jump_pct: float, shield
 		_vehicle_shield_lbl.text = "SHD %d%%" % int(round(clampf(shield_pct, 0.0, 100.0)))
 
 
-func show_hitmarker(is_crit: bool = false, element_name: String = "KINETIC") -> void:
+func pulse_reticle(amount: float = 0.45) -> void:
+	_reticle_expand = clampf(_reticle_expand + amount, 0.0, 1.65)
+	if _feedback_overlay != null:
+		_feedback_overlay.queue_redraw()
+
+
+func show_hitmarker(is_crit: bool = false, element_name: String = "KINETIC", is_kill: bool = false, is_boss_kill: bool = false) -> void:
 	_hitmarker_crit = is_crit
-	_hitmarker_duration = 0.22 if is_crit else 0.13
+	_hitmarker_double_ring = (is_crit and is_kill) or is_boss_kill
+	_hitmarker_boss_kill = is_boss_kill
+	_hitmarker_duration = 0.42 if is_boss_kill else (0.32 if _hitmarker_double_ring else (0.22 if is_crit else 0.13))
 	_hitmarker_timer = _hitmarker_duration
 	_hitmarker_color = ELEMENT_COLORS.get(element_name.to_upper(), Color.WHITE)
-	if _hitmarker_label != null:
-		_hitmarker_label.visible = true
-		_hitmarker_label.text = "✦" if is_crit else "×"
-		var start_col := Color(1.0, 0.82, 0.16, 1.0) if is_crit else Color(_hitmarker_color.r, _hitmarker_color.g, _hitmarker_color.b, 1.0)
-		_hitmarker_label.modulate = start_col
-		var s := 1.85 if is_crit else 1.25
-		_hitmarker_label.scale = Vector2(s, s)
+	if is_kill or is_boss_kill:
+		pulse_reticle(1.15 if is_boss_kill else 0.85)
+	elif is_crit:
+		pulse_reticle(0.55)
+	if _feedback_overlay != null:
+		_feedback_overlay.queue_redraw()
 
 
 ## Projects a 3D hit location to screen space and floats a rising damage number.
-func spawn_floating_damage(world_pos: Vector3, amount: float, is_crit: bool = false, element_name: String = "KINETIC") -> void:
+## White for normal kinetic hits, larger gold/orange pop-scale for CRIT!, element-tinted for elements/status ticks.
+func spawn_floating_damage(world_pos: Vector3, amount: float, is_crit: bool = false, element_name: String = "KINETIC", is_status_tick: bool = false) -> void:
 	var vp := get_viewport()
 	if vp == null:
 		return
@@ -948,22 +1067,37 @@ func spawn_floating_damage(world_pos: Vector3, amount: float, is_crit: bool = fa
 		return
 	var screen_pos := cam.unproject_position(world_pos)
 	var lbl := Label.new()
-	lbl.text = ("%d!" % int(round(amount))) if is_crit else str(int(round(amount)))
+	var dmg_int := maxi(1, int(round(amount)))
+	if is_crit:
+		lbl.text = "%d CRIT!" % dmg_int
+	else:
+		lbl.text = str(dmg_int)
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl.add_theme_font_size_override("font_size", 24 if is_crit else 17)
-	lbl.add_theme_constant_override("outline_size", 4)
-	lbl.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.88))
-	var col: Color = Color(1.0, 0.84, 0.18) if is_crit else ELEMENT_COLORS.get(element_name.to_upper(), Color.WHITE)
+	var font_sz := 26 if is_crit else (14 if is_status_tick else 18)
+	lbl.add_theme_font_size_override("font_size", font_sz)
+	lbl.add_theme_constant_override("outline_size", 5 if is_crit else 3)
+	lbl.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.90))
+	var col: Color
+	if is_crit:
+		col = Color(1.0, 0.78, 0.14)
+	elif is_status_tick or element_name.to_upper() != "KINETIC":
+		col = CombatVFX.get_element_color(element_name)
+	else:
+		col = Color(0.97, 0.98, 1.0)
 	lbl.modulate = col
-	lbl.position = screen_pos + Vector2(randf_range(-18.0, 18.0), -18.0)
+	lbl.pivot_offset = Vector2(36.0 if is_crit else 20.0, 14.0)
+	lbl.scale = Vector2(1.55, 1.55) if is_crit else (Vector2(0.92, 0.92) if is_status_tick else Vector2(1.12, 1.12))
+	lbl.position = screen_pos + Vector2(randf_range(-20.0, 20.0), -22.0 if is_crit else -16.0)
 	add_child(lbl)
 	_floating_damage_entries.append({
 		"label": lbl,
 		"age": 0.0,
-		"lifetime": 0.78 if is_crit else 0.62,
-		"vel": Vector2(randf_range(-24.0, 24.0), -78.0 if is_crit else -62.0),
+		"lifetime": 0.86 if is_crit else (0.58 if is_status_tick else 0.64),
+		"vel": Vector2(randf_range(-26.0, 26.0), -86.0 if is_crit else (-44.0 if is_status_tick else -66.0)),
 		"color": col,
+		"is_crit": is_crit,
+		"is_status": is_status_tick,
 	})
 
 
@@ -981,11 +1115,21 @@ func _tick_floating_damage(delta: float) -> void:
 			_floating_damage_entries.remove_at(i)
 			continue
 		entry["age"] = age
+		var t := clampf(age / lifetime, 0.0, 1.0)
 		var vel: Vector2 = entry["vel"]
 		lbl.position += vel * delta
-		entry["vel"] = Vector2(vel.x * 0.94, vel.y * 0.96)
+		entry["vel"] = Vector2(vel.x * 0.93, vel.y * 0.95)
+		var is_crit := bool(entry.get("is_crit", false))
+		if is_crit:
+			var pop_t := clampf(age / 0.16, 0.0, 1.0)
+			var s := lerpf(1.62, 1.06, 1.0 - pow(1.0 - pop_t, 3.0))
+			lbl.scale = Vector2(s, s)
+		elif not bool(entry.get("is_status", false)):
+			var pop_n := clampf(age / 0.10, 0.0, 1.0)
+			var sn := lerpf(1.16, 0.98, pop_n)
+			lbl.scale = Vector2(sn, sn)
 		var col: Color = entry["color"]
-		var alpha := clampf(1.0 - (age / lifetime), 0.0, 1.0)
+		var alpha := clampf(1.0 - pow(t, 1.8), 0.0, 1.0)
 		lbl.modulate = Color(col.r, col.g, col.b, alpha)
 
 
@@ -1055,12 +1199,51 @@ func _update_3d_waypoints() -> void:
 		lbl.position = screen_pt - Vector2(36.0, 18.0)
 
 
-func show_damage_direction(angle_rad: float) -> void:
+func show_damage_direction(angle_rad: float, is_shield: bool = false) -> void:
 	_damage_arc_angle = angle_rad
-	_damage_arc_timer = 0.55
-	if _damage_arc_label != null:
-		_damage_arc_label.visible = true
-		_damage_arc_label.rotation = angle_rad
+	_damage_arc_timer = 0.65
+	if _damage_arcs.size() >= 4:
+		_damage_arcs.remove_at(0)
+	var arc_col := Color(0.16, 0.90, 1.0) if is_shield else Color(1.0, 0.20, 0.16)
+	_damage_arcs.append({
+		"angle": angle_rad,
+		"age": 0.0,
+		"life": 0.65,
+		"color": arc_col,
+	})
+	if _feedback_overlay != null:
+		_feedback_overlay.queue_redraw()
+
+
+func pulse_damage_vignette(hit_shield: bool, hit_hp: bool, intensity: float = 0.9) -> void:
+	var amp := clampf(intensity, 0.35, 1.0)
+	if hit_hp:
+		_hp_vignette_alpha = maxf(_hp_vignette_alpha, amp)
+	if hit_shield:
+		_shield_vignette_alpha = maxf(_shield_vignette_alpha, amp)
+	if _feedback_overlay != null:
+		_feedback_overlay.queue_redraw()
+
+
+## Computes the attacker angle relative to the active camera forward vector and flashes directional arc + vignette.
+func show_damage_from_world(attacker_pos: Vector3, hit_shield: bool = false, hit_hp: bool = false) -> void:
+	var vp := get_viewport()
+	if vp != null:
+		var cam := vp.get_camera_3d()
+		if cam != null:
+			var to_attacker := attacker_pos - cam.global_position
+			to_attacker.y = 0.0
+			if to_attacker.length_squared() > 0.001:
+				var fwd := -cam.global_transform.basis.z
+				fwd.y = 0.0
+				fwd = fwd.normalized() if fwd.length_squared() > 0.001 else Vector3.FORWARD
+				var right := cam.global_transform.basis.x
+				right.y = 0.0
+				right = right.normalized() if right.length_squared() > 0.001 else Vector3.RIGHT
+				var n_to := to_attacker.normalized()
+				var rel_angle := atan2(n_to.dot(right), n_to.dot(fwd))
+				show_damage_direction(rel_angle, hit_shield and not hit_hp)
+	pulse_damage_vignette(hit_shield, hit_hp, 1.0 if hit_hp else 0.8)
 
 
 func update_ability_cooldown(ability_id: String, remaining: float) -> void:

@@ -185,9 +185,9 @@ static func spawn_destruction_debris(parent: Node3D, world_pos: Vector3, color: 
 	return p
 
 
-static func trigger_hitstop(tree: SceneTree, duration: float = 0.035, time_scale: float = 0.2) -> void:
-	if tree == null or not is_high_quality():
+static func trigger_hitstop(tree: SceneTree, duration: float = 0.035, time_scale: float = 0.25) -> void:
+	if tree == null:
 		return
-	Engine.time_scale = time_scale
-	var timer := tree.create_timer(duration, true, false, true)
-	timer.timeout.connect(func() -> void: Engine.time_scale = 1.0)
+	var vfx_script: GDScript = load("res://core/combat/combat_vfx.gd") as GDScript
+	if vfx_script != null:
+		vfx_script.call("trigger_hitstop", tree, duration, time_scale)

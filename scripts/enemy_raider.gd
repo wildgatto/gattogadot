@@ -2,6 +2,7 @@ class_name EnemyRaider
 extends CharacterBody3D
 
 const LOOT_SCENE = preload("res://scenes/loot_pickup.tscn")
+const CombatVFX = preload("res://core/combat/combat_vfx.gd")
 
 @export var move_speed: float = 4.2
 @export var preferred_range: float = 10.0
@@ -71,13 +72,19 @@ func receive_hit(amount: float, element: WeaponData.Element, is_crit: bool, hit_
 	if _dead:
 		return false
 	var dealt := health.apply_damage(amount, element, is_crit, hit_pos)
-	DamageNumber.spawn(get_tree().current_scene, hit_pos, dealt, element, is_crit)
+	var hud := get_tree().get_first_node_in_group("combat_hud")
+	if hud != null and hud.has_method("spawn_floating_damage"):
+		hud.call("spawn_floating_damage", hit_pos, dealt, is_crit, CombatVFX.element_name_from_index(int(element)), false)
+	else:
+		DamageNumber.spawn(get_tree().current_scene, hit_pos, dealt, element, is_crit)
 	if body_mesh:
+		var elem_col := CombatVFX.get_element_color(CombatVFX.element_name_from_index(int(element)))
+		var pulse_col := Color(1.0, 0.88, 0.35) if is_crit else Color.WHITE.lerp(elem_col, 0.35)
 		var flash := StandardMaterial3D.new()
-		flash.albedo_color = Color(1.0, 0.85, 0.7)
+		flash.albedo_color = pulse_col
 		flash.emission_enabled = true
-		flash.emission = Color(1.0, 0.5, 0.2)
-		flash.emission_energy_multiplier = 2.0
+		flash.emission = pulse_col
+		flash.emission_energy_multiplier = 3.8 if is_crit else 2.8
 		body_mesh.material_override = flash
 		_flash_timer = 0.08
 	return _dead
@@ -85,7 +92,7 @@ func receive_hit(amount: float, element: WeaponData.Element, is_crit: bool, hit_
 
 func _fire_at_target() -> void:
 	if _target and _target.has_method("receive_damage"):
-		_target.receive_damage(attack_damage, WeaponData.Element.KINETIC)
+		_target.receive_damage(attack_damage, WeaponData.Element.KINETIC, global_position)
 
 
 func _update_status_label(_c: float, _m: float) -> void:

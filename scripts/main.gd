@@ -25,6 +25,7 @@ const CutsceneDirectorScript = preload("res://core/cutscenes/cutscene_director.g
 const VideoCutscenePlayerScript = preload("res://core/cutscenes/video_cutscene_player.gd")
 const ChaosEventsManagerScript = preload("res://core/world/chaos_events.gd")
 const WackyGadgetsScript = preload("res://core/combat/wacky_gadgets.gd")
+const CombatVFX = preload("res://core/combat/combat_vfx.gd")
 const AirSupportManagerScript = preload("res://core/combat/air_support_manager.gd")
 const LootPickupScene: PackedScene = preload("res://core/combat/loot_pickup.tscn")
 const LootCrateScript = preload("res://core/world/loot_crate.gd")
@@ -479,6 +480,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 			if get_viewport():
 				get_viewport().set_input_as_handled()
+			CombatVFX.restore_time_scale()
+			CombatVFX.clear_pools()
 			get_tree().change_scene_to_file("res://core/ui/main_menu.tscn")
 		elif (market_terminal_ui != null and market_terminal_ui.visible) or (heist_planning_ui != null and heist_planning_ui.visible) or (gatto_feed_ui != null and gatto_feed_ui.visible) or (safehouse_manager != null and safehouse_manager.is_menu_open()) or (_active_hub_node != null and is_instance_valid(_active_hub_node) and _active_hub_node.has_method("is_popup_open") and bool(_active_hub_node.call("is_popup_open"))) or _is_world_map_open() or (workbench_ui != null and workbench_ui.visible) or (skill_tree_ui != null and skill_tree_ui.visible) or (mod_manager_ui != null and mod_manager_ui.visible):
 			_close_overlay_set()
@@ -712,7 +715,13 @@ func _is_world_map_open() -> bool:
 	return world_map_ui.visible
 
 
+func _exit_tree() -> void:
+	CombatVFX.restore_time_scale()
+	CombatVFX.clear_pools()
+
+
 func _close_overlay_set() -> void:
+	CombatVFX.restore_time_scale()
 	if _active_hub_node != null and is_instance_valid(_active_hub_node) and _active_hub_node.has_method("close_popups"):
 		_active_hub_node.call("close_popups")
 	if world_map_ui != null:
@@ -764,6 +773,8 @@ func _on_world_map_toggled(open_state: bool) -> void:
 		if world_map_ui != null and world_map_ui.has_method("set_return_to_menu_mode"):
 			world_map_ui.call("set_return_to_menu_mode", false)
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		CombatVFX.restore_time_scale()
+		CombatVFX.clear_pools()
 		get_tree().change_scene_to_file("res://core/ui/main_menu.tscn")
 	else:
 		_release_tutorial_aggro_pause()

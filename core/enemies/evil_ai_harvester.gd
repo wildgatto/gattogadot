@@ -382,7 +382,7 @@ func _perform_telegraphed_aoe_slam() -> void:
 		if player != null and is_instance_valid(player) and player.is_inside_tree():
 			var d := Vector2(player.global_position.x - slam_center.x, player.global_position.z - slam_center.z).length()
 			if d <= slam_radius and player.has_method("receive_damage"):
-				player.receive_damage(dmg, WeaponData.Element.INCENDIARY)
+				player.receive_damage(dmg, WeaponData.Element.INCENDIARY, slam_center)
 	)
 
 
@@ -403,7 +403,7 @@ func _perform_telegraphed_beam_attack() -> void:
 		var player := get_tree().get_first_node_in_group("player") as Node3D
 		if player != null and is_instance_valid(player) and player.is_inside_tree():
 			if player.global_position.distance_to(locked_dest) <= 3.6 and player.has_method("receive_damage"):
-				player.receive_damage(dmg, WeaponData.Element.SHOCK)
+				player.receive_damage(dmg, WeaponData.Element.SHOCK, origin)
 	)
 
 
@@ -509,7 +509,7 @@ func _on_died(owner_node: Node, killer: Node) -> void:
 	if behavior == "exploding_canister" and get_tree() != null and is_inside_tree():
 		var player := get_tree().get_first_node_in_group("player") as Node3D
 		if player != null and player.is_inside_tree() and player.global_position.distance_to(global_position) < 6.0 and player.has_method("receive_damage"):
-			player.receive_damage(attack_damage * 1.4, WeaponData.Element.INCENDIARY)
+			player.receive_damage(attack_damage * 1.4, WeaponData.Element.INCENDIARY, global_position)
 	if is_boss:
 		boss_defeated.emit(self)
 		_clear_boss_hud()

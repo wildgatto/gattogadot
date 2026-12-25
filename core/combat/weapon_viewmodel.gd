@@ -13,23 +13,30 @@ const WEAPONS_DIR: String = "res://packs/base_campaign/assets/models/weapons"
 
 ## Element colors indexed by DamageTypes.Element value (matches ProceduralWeaponData.ELEMENT_NAMES).
 const ELEMENT_COLORS: Array[Color] = [
-	Color(1.0, 1.0, 1.0),    # KINETIC
-	Color(1.0, 0.38, 0.15),  # INCENDIARY
-	Color(0.3, 0.82, 1.0),   # SHOCK
-	Color(0.55, 1.0, 0.2),   # CORROSIVE
-	Color(0.72, 0.95, 1.0),  # CRYO
-	Color(0.55, 0.9, 0.35),  # RADIATION
+	Color(1.0, 0.72, 0.24),  # KINETIC (amber)
+	Color(1.0, 0.42, 0.10),  # INCENDIARY
+	Color(0.20, 0.68, 1.0),  # SHOCK (electric blue)
+	Color(0.46, 1.0, 0.18),  # CORROSIVE (toxic green)
+	Color(0.76, 0.94, 1.0),  # CRYO (icy white-blue)
+	Color(0.12, 0.96, 0.92), # RADIATION / PLASMA (cyan)
 ]
 
 var _base_pos: Vector3 = Vector3(0.32, -0.26, -0.52)
 var _sway_offset: Vector2 = Vector2.ZERO
 var _bob_time: float = 0.0
 var _recoil: float = 0.0
+var _recoil_vel: float = 0.0
 var _recoil_pitch: float = 0.0
+var _recoil_pitch_vel: float = 0.0
 var _recoil_roll: float = 0.0
+var _recoil_roll_vel: float = 0.0
 var _strafe_tilt: float = 0.0
 var _muzzle_light: OmniLight3D = null
+var _muzzle_flash_mesh: Node3D = null
+var _muzzle_flash_mat: StandardMaterial3D = null
+var _muzzle_marker: Node3D = null
 var _flash_timer: float = 0.0
+var _flash_duration: float = 0.055
 var _tracer_mesh: MeshInstance3D = null
 var _tracer_mat: StandardMaterial3D = null
 var _tracer_timer: float = 0.0
@@ -91,12 +98,51 @@ func _ready() -> void:
 		_build_robotic_arms()
 	_collect_chassis_mats(self)
 
+	_muzzle_marker = Node3D.new()
+	_muzzle_marker.name = "MuzzleMarker"
+	_muzzle_marker.position = Vector3(0.0, 0.04, -0.46)
+	add_child(_muzzle_marker)
+
 	_muzzle_light = OmniLight3D.new()
-	_muzzle_light.position = Vector3(0.0, 0.04, -0.45)
+	_muzzle_light.position = Vector3(0.0, 0.04, -0.48)
 	_muzzle_light.light_color = element_color
 	_muzzle_light.light_energy = 0.0
 	_muzzle_light.omni_range = 4.5
+	_muzzle_light.shadow_enabled = false
 	add_child(_muzzle_light)
+
+	_muzzle_flash_mesh = Node3D.new()
+	_muzzle_flash_mesh.name = "MuzzleFlashStar"
+	_muzzle_flash_mesh.position = _muzzle_marker.position
+	_muzzle_flash_mat = StandardMaterial3D.new()
+	_muzzle_flash_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_muzzle_flash_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_muzzle_flash_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_muzzle_flash_mat.albedo_color = Color(element_color.r, element_color.g, element_color.b, 0.94)
+	_muzzle_flash_mat.emission_enabled = true
+	_muzzle_flash_mat.emission = element_color
+	_muzzle_flash_mat.emission_energy_multiplier = 4.5
+	var f_core := MeshInstance3D.new()
+	var fc_mesh := BoxMesh.new()
+	fc_mesh.size = Vector3(0.055, 0.055, 0.19)
+	fc_mesh.material = _muzzle_flash_mat
+	f_core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	f_core.mesh = fc_mesh
+	_muzzle_flash_mesh.add_child(f_core)
+	var f_cross_a := MeshInstance3D.new()
+	var fs_mesh := BoxMesh.new()
+	fs_mesh.size = Vector3(0.22, 0.032, 0.032)
+	fs_mesh.material = _muzzle_flash_mat
+	f_cross_a.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	f_cross_a.mesh = fs_mesh
+	_muzzle_flash_mesh.add_child(f_cross_a)
+	var f_cross_b := MeshInstance3D.new()
+	f_cross_b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	f_cross_b.mesh = fs_mesh
+	f_cross_b.rotation.z = PI * 0.5
+	_muzzle_flash_mesh.add_child(f_cross_b)
+	_muzzle_flash_mesh.visible = false
+	add_child(_muzzle_flash_mesh)
 
 	_tracer_mesh = MeshInstance3D.new()
 	var box := BoxMesh.new()
@@ -220,6 +266,9 @@ func set_weapon(weapon: ProceduralWeaponData) -> void:
 	var accent := _cosmetic_visor_color if _visor_override_active else element_color
 	if _muzzle_light:
 		_muzzle_light.light_color = accent
+	if _muzzle_flash_mat:
+		_muzzle_flash_mat.albedo_color = Color(accent.r, accent.g, accent.b, 0.94)
+		_muzzle_flash_mat.emission = accent
 	if _tracer_mat:
 		_tracer_mat.albedo_color = accent
 		_tracer_mat.emission = accent
@@ -261,6 +310,9 @@ func apply_cosmetic(chassis_col: Color, secondary_col: Color, visor_col: Color, 
 		mat.emission_energy_multiplier = eff_emission
 	if _muzzle_light:
 		_muzzle_light.light_color = visor_col
+	if _muzzle_flash_mat:
+		_muzzle_flash_mat.albedo_color = Color(visor_col.r, visor_col.g, visor_col.b, 0.94)
+		_muzzle_flash_mat.emission = visor_col
 	if _tracer_mat:
 		_tracer_mat.albedo_color = visor_col
 		_tracer_mat.emission = visor_col
@@ -314,50 +366,88 @@ func add_sway(rel_motion: Vector2) -> void:
 	_sway_offset.y = clampf(_sway_offset.y + rel_motion.y * 0.0012, -sway_amount, sway_amount)
 
 
-func fire() -> void:
-	_recoil = recoil_kick
-	_recoil_pitch = 0.14
-	_recoil_roll = randf_range(-0.045, 0.045)
-	_flash_timer = 0.06
-	_tracer_timer = 0.045
+func get_muzzle_global_position() -> Vector3:
+	if _muzzle_marker != null and _muzzle_marker.is_inside_tree():
+		return _muzzle_marker.global_position
+	return global_position
+
+
+func fire(kick_scale: float = 1.0, is_ads: bool = false) -> void:
+	var ads_mult := 0.62 if is_ads else 1.0
+	var strength := clampf(kick_scale, 0.45, 2.2) * ads_mult
+	# Spring impulses give snappy kickback with smooth damped recovery.
+	_recoil_vel += (recoil_kick * 14.5) * strength
+	_recoil_pitch_vel += 2.35 * strength
+	_recoil_roll_vel += randf_range(-1.05, 1.05) * strength
+	_recoil = maxf(_recoil, recoil_kick * 0.45 * strength)
+	_recoil_pitch = maxf(_recoil_pitch, 0.05 * strength)
+	_flash_duration = 0.055 if CombatJuice.is_high_quality() else 0.042
+	_flash_timer = _flash_duration
+	_tracer_timer = 0.042
 	if _muzzle_light:
-		_muzzle_light.light_energy = 5.5
+		_muzzle_light.light_energy = (5.0 if CombatJuice.is_high_quality() else 2.5) * clampf(kick_scale, 0.75, 1.5)
+	if _muzzle_flash_mesh:
+		_muzzle_flash_mesh.visible = true
+		_muzzle_flash_mesh.rotation.z = randf_range(0.0, PI)
+		var fscale := clampf(kick_scale, 0.72, 1.65) * randf_range(0.88, 1.18)
+		_muzzle_flash_mesh.scale = Vector3.ONE * fscale
 	if _tracer_mesh:
 		_tracer_mesh.visible = true
 
 
 func _process(delta: float) -> void:
-	_sway_offset = _sway_offset.lerp(Vector2.ZERO, 10.0 * delta)
-	_recoil = move_toward(_recoil, 0.0, 0.72 * delta)
-	_recoil_pitch = move_toward(_recoil_pitch, 0.0, 1.35 * delta)
-	_recoil_roll = move_toward(_recoil_roll, 0.0, 0.65 * delta)
+	var dt := minf(delta, 0.05)
+	_sway_offset = _sway_offset.lerp(Vector2.ZERO, 10.0 * dt)
+
+	# Critically damped-ish spring recovery for snappy, tactile gun kick.
+	var pos_accel := -165.0 * _recoil - 22.0 * _recoil_vel
+	_recoil_vel += pos_accel * dt
+	_recoil = clampf(_recoil + _recoil_vel * dt, -0.025, 0.24)
+
+	var pitch_accel := -145.0 * _recoil_pitch - 20.0 * _recoil_pitch_vel
+	_recoil_pitch_vel += pitch_accel * dt
+	_recoil_pitch = clampf(_recoil_pitch + _recoil_pitch_vel * dt, -0.06, 0.34)
+
+	var roll_accel := -130.0 * _recoil_roll - 18.0 * _recoil_roll_vel
+	_recoil_roll_vel += roll_accel * dt
+	_recoil_roll = clampf(_recoil_roll + _recoil_roll_vel * dt, -0.18, 0.18)
 
 	var move_vec := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var moving := move_vec.length() > 0.1
 	if moving:
-		_bob_time += delta * bob_speed
+		_bob_time += dt * bob_speed
 	else:
-		_bob_time = move_toward(_bob_time, 0.0, delta * 2.0)
+		_bob_time = move_toward(_bob_time, 0.0, dt * 2.0)
 
 	var bob_x := cos(_bob_time) * bob_amount * (1.0 if moving else 0.0)
 	var bob_y := absf(sin(_bob_time)) * bob_amount * (1.0 if moving else 0.0)
-	_strafe_tilt = lerpf(_strafe_tilt, -move_vec.x * 0.065, clampf(delta * 10.0, 0.0, 1.0))
+	_strafe_tilt = lerpf(_strafe_tilt, -move_vec.x * 0.065, clampf(dt * 10.0, 0.0, 1.0))
 
 	var dip_target := 0.12 if _reload_held else 0.0
 	var tilt_target := 1.0 if _reload_held else 0.0
-	_reload_dip = move_toward(_reload_dip, dip_target, 0.75 * delta)
-	_reload_tilt = lerpf(_reload_tilt, tilt_target, clampf(delta * 10.0, 0.0, 1.0))
+	_reload_dip = move_toward(_reload_dip, dip_target, 0.75 * dt)
+	_reload_tilt = lerpf(_reload_tilt, tilt_target, clampf(dt * 10.0, 0.0, 1.0))
 
 	position = _base_pos + Vector3(_sway_offset.x + bob_x, _sway_offset.y - bob_y - _reload_dip, _recoil)
 	rotation.x = _recoil_pitch - _reload_tilt * 0.34
 	rotation.z = _strafe_tilt + _recoil_roll - _reload_tilt * 0.48
 
 	if _flash_timer > 0.0:
-		_flash_timer -= delta
-		if _flash_timer <= 0.0 and _muzzle_light:
-			_muzzle_light.light_energy = 0.0
+		_flash_timer -= dt
+		var frac := clampf(_flash_timer / maxf(_flash_duration, 0.01), 0.0, 1.0)
+		if _muzzle_light:
+			_muzzle_light.light_energy = (5.0 if CombatJuice.is_high_quality() else 2.5) * frac
+		if _muzzle_flash_mat:
+			_muzzle_flash_mat.albedo_color.a = frac * 0.94
+		if _muzzle_flash_mesh:
+			_muzzle_flash_mesh.scale = _muzzle_flash_mesh.scale.lerp(Vector3.ONE * 0.25, clampf(dt * 24.0, 0.0, 1.0))
+		if _flash_timer <= 0.0:
+			if _muzzle_light:
+				_muzzle_light.light_energy = 0.0
+			if _muzzle_flash_mesh:
+				_muzzle_flash_mesh.visible = false
 
 	if _tracer_timer > 0.0:
-		_tracer_timer -= delta
+		_tracer_timer -= dt
 		if _tracer_timer <= 0.0 and _tracer_mesh:
 			_tracer_mesh.visible = false
