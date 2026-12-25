@@ -127,7 +127,17 @@ static func _configure_world_glb_meshes(node: Node, cast_shadows: bool, add_trim
 		var mi := node as MeshInstance3D
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if add_trimesh and mi.mesh != null:
-			mi.create_trimesh_collision()
+			var shape: Shape3D = _trimesh_shape_cache.get(mi.mesh, null) as Shape3D
+			if shape == null:
+				shape = mi.mesh.create_trimesh_shape()
+				if shape != null:
+					_trimesh_shape_cache[mi.mesh] = shape
+			if shape != null:
+				var body := StaticBody3D.new()
+				var cs := CollisionShape3D.new()
+				cs.shape = shape
+				body.add_child(cs)
+				mi.add_child(body)
 
 
 ## Loads the first existing .glb from rel_candidates under AssetResolver.MODELS_ROOT,
@@ -274,6 +284,7 @@ static var _geo_by_hub: Dictionary = {}
 static var _active_geo: Dictionary = {}
 static var _active_anchor_y: float = 0.0
 static var _noise_cache: Dictionary = {}
+static var _trimesh_shape_cache: Dictionary = {}
 
 
 static func _ensure_geo_loaded() -> void:
@@ -1033,8 +1044,27 @@ static func _scatter_glb_batch(
 		var sp: Vector3 = pick_spot.call(min_r, max_r, allow_shallow)
 		var h := rng.randf_range(min_h, max_h)
 		var yaw_deg := rng.randf() * 360.0
-		var node := _try_spawn_world_glb(root, [rel_path], sp, h, yaw_deg, add_trimesh, add_ladder_zone)
+		var use_trimesh := add_trimesh and add_ladder_zone
+		var node := _try_spawn_world_glb(root, [rel_path], sp, h, yaw_deg, use_trimesh, add_ladder_zone)
 		if node != null:
+			if add_trimesh and not use_trimesh:
+				var body := StaticBody3D.new()
+				body.name = "ScatterBoxCollider"
+				var cs := CollisionShape3D.new()
+				var is_tree_or_pole := rel_path.contains("tree") or rel_path.contains("cactus") or rel_path.contains("tower") or rel_path.contains("pillar")
+				if is_tree_or_pole:
+					var cyl := CylinderShape3D.new()
+					cyl.radius = clampf(h * 0.055, 0.35, 1.1)
+					cyl.height = h * 0.85
+					cs.shape = cyl
+					cs.position = Vector3(0.0, cyl.height * 0.5, 0.0)
+				else:
+					var box := BoxShape3D.new()
+					box.size = Vector3(clampf(h * 0.9, 1.0, 7.5), h * 0.85, clampf(h * 0.9, 1.0, 7.5))
+					cs.shape = box
+					cs.position = Vector3(0.0, box.size.y * 0.5, 0.0)
+				body.add_child(cs)
+				node.add_child(body)
 			spawned += 1
 	return spawned
 
@@ -1596,6 +1626,9 @@ static func _build_climbable_structures(root: Node3D, hub_id: String, geo: Dicti
 				)
 				if tower_glb == null:
 					_build_watchtower(root, hub_id, candidate, yaw, state_name)
+				else:
+					var radar := WorldProps.create_radar_terminal(Vector3(0.0, 9.6, 0.0), state_name)
+					tower_glb.add_child(radar)
 			"water_tower":
 				var wt_glb := _try_spawn_world_glb(
 					root, ["props_and_units/prop_water_tower.glb"], wpos, 15.0, yaw_deg, true, true
