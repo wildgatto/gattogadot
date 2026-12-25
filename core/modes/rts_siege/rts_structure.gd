@@ -9,6 +9,17 @@ signal scrap_generated(amount: float)
 signal drone_spawn_requested(structure: RtsStructure, spawn_pos: Vector3)
 
 const StylizedMaterialLibScript = preload("res://core/visuals/stylized_material_lib.gd")
+const GLBModelLoaderScript = preload("res://core/world/glb_model_loader.gd")
+
+const STRUCTURE_GLB_FILES: Dictionary = {
+	"command_core": "rts_command_core.glb",
+	"hive_spire": "rts_evil_hive_spire.glb",
+	"scrap_extractor": "rts_scrap_extractor.glb",
+	"power_core": "rts_power_core.glb",
+	"plasma_turret": "rts_plasma_turret.glb",
+	"cryo_pylon": "rts_cryo_pylon.glb",
+	"drone_bay": "rts_drone_bay.glb",
+}
 
 const STRUCTURE_ORDER: Array[String] = [
 	"scrap_extractor",
@@ -366,6 +377,9 @@ func _build_visual() -> void:
 	_visual_root.name = "VisualRoot"
 	add_child(_visual_root)
 
+	if _try_build_structure_glb(def):
+		return
+
 	match structure_id:
 		"scrap_extractor":
 			_build_extractor_mesh(dark_mat, body_mat)
@@ -383,6 +397,47 @@ func _build_visual() -> void:
 			_build_command_core_mesh(dark_mat, body_mat)
 		"hive_spire":
 			_build_hive_spire_mesh(dark_mat, body_mat)
+
+
+func _try_build_structure_glb(def: Dictionary) -> bool:
+	if not STRUCTURE_GLB_FILES.has(structure_id):
+		return false
+	var glb_file := str(STRUCTURE_GLB_FILES[structure_id])
+	var glb_path := GLBModelLoaderScript.PROPS_AND_UNITS_DIR.path_join(glb_file)
+	if not ResourceLoader.exists(glb_path) and not FileAccess.file_exists(ProjectSettings.globalize_path(glb_path)):
+		return false
+	var model := GLBModelLoaderScript.load_glb(glb_path)
+	if model == null:
+		return false
+	var target_h := float(def.get("height", 3.5))
+	var max_footprint := radius * 2.1
+	model.name = "StructureGLB_%s" % structure_id
+	_visual_root.add_child(model)
+	GLBModelLoaderScript.auto_scale_and_ground_footprint(model, target_h, max_footprint, true)
+	AssetResolver.apply_cel_style(model, _accent_color)
+	StylizedMaterialLibScript.apply_ink_outline_recursive(model, 0.024)
+
+	# Preserve functional gameplay hook nodes when using GLB silhouettes.
+	if structure_id == "plasma_turret":
+		var head_node := model.find_child("TurretHead", true, false)
+		if head_node is Node3D:
+			_turret_head = head_node as Node3D
+		_muzzle_point = Node3D.new()
+		_muzzle_point.position = Vector3(0.0, target_h * 0.72, -radius * 0.95)
+		_visual_root.add_child(_muzzle_point)
+	elif structure_id == "cryo_pylon":
+		_pulse_ring = MeshInstance3D.new()
+		var tm := TorusMesh.new()
+		tm.inner_radius = 1.2
+		tm.outer_radius = 1.45
+		tm.rings = 28
+		tm.ring_segments = 6
+		tm.material = _get_emissive_mat("rts_cryo_ring", Color(0.50, 0.92, 1.0), 1.8, 0.48)
+		_pulse_ring.mesh = tm
+		_pulse_ring.position.y = 0.16
+		_visual_root.add_child(_pulse_ring)
+
+	return true
 
 
 func _add_part(parent: Node3D, mesh: Mesh, pos: Vector3, mat: Material = null, rot_deg: Vector3 = Vector3.ZERO) -> MeshInstance3D:

@@ -10,6 +10,10 @@ extends RefCounted
 ##   d) Corp Data Server Rack       - Smashable or [E]-hackable -> Market Insider Tip + CR
 
 const OVERLAY_GROUP: String = "interior_activity_overlays"
+const GLBModelLoaderScript = preload("res://core/world/glb_model_loader.gd")
+const StylizedMaterialLibScript = preload("res://core/visuals/stylized_material_lib.gd")
+
+const JUKEBOX_GLB_PATH: String = "res://packs/base_campaign/assets/models/props_and_units/prop_jukebox.glb"
 
 const STYLE_TITLES: Dictionary = {
 	"corp_office": "MEGACORP OFFICE",
@@ -470,12 +474,26 @@ class RebelJukebox extends ActivityProp:
 
 	func _ready() -> void:
 		add_to_group("interactables")
-		var wood := _make_mat(Color(0.24, 0.14, 0.10), 0.35, 0.55)
-		var chrome := _make_mat(Color(0.75, 0.78, 0.84), 0.85, 0.28)
-		_glow_mat = _make_emissive(accent_color, 2.8)
-		_add_box(Vector3(0.0, 0.90, 0.0), Vector3(1.0, 1.8, 0.65), wood, true)
-		_add_box(Vector3(0.0, 1.35, 0.34), Vector3(0.72, 0.52, 0.05), _glow_mat, false)
-		_add_box(Vector3(0.0, 0.58, 0.34), Vector3(0.80, 0.68, 0.05), chrome, false)
+		var jukebox_glb := GLBModelLoaderScript.load_glb_if_exists(JUKEBOX_GLB_PATH)
+		if jukebox_glb != null:
+			var col := CollisionShape3D.new()
+			var bs := BoxShape3D.new()
+			bs.size = Vector3(1.0, 1.8, 0.65)
+			col.shape = bs
+			col.position = Vector3(0.0, 0.90, 0.0)
+			add_child(col)
+			jukebox_glb.name = "RebelJukeboxGLB"
+			add_child(jukebox_glb)
+			GLBModelLoaderScript.auto_scale_and_ground_footprint(jukebox_glb, 1.8, 1.15, true)
+			AssetResolver.apply_cel_style(jukebox_glb, accent_color)
+			StylizedMaterialLibScript.apply_ink_outline_recursive(jukebox_glb, 0.016)
+		else:
+			var wood := _make_mat(Color(0.24, 0.14, 0.10), 0.35, 0.55)
+			var chrome := _make_mat(Color(0.75, 0.78, 0.84), 0.85, 0.28)
+			_glow_mat = _make_emissive(accent_color, 2.8)
+			_add_box(Vector3(0.0, 0.90, 0.0), Vector3(1.0, 1.8, 0.65), wood, true)
+			_add_box(Vector3(0.0, 1.35, 0.34), Vector3(0.72, 0.52, 0.05), _glow_mat, false)
+			_add_box(Vector3(0.0, 0.58, 0.34), Vector3(0.80, 0.68, 0.05), chrome, false)
 
 		var lbl := Label3D.new()
 		lbl.text = "REBEL\nJUKEBOX"

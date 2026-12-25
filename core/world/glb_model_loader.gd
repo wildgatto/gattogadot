@@ -8,9 +8,27 @@ extends RefCounted
 const GOVERNORS_DIR: String = "res://packs/base_campaign/assets/models/governors"
 const EVIL_AI_DIR: String = "res://packs/base_campaign/assets/models/evil_ai"
 const LANDMARKS_DIR: String = "res://packs/base_campaign/assets/models/landmarks"
+const PROPS_AND_UNITS_DIR: String = "res://packs/base_campaign/assets/models/props_and_units"
+const VEHICLES_DIR: String = "res://packs/base_campaign/assets/models/vehicles"
+const WEAPONS_DIR: String = "res://packs/base_campaign/assets/models/weapons"
 
 static var _packed_cache: Dictionary = {}
 static var _node_cache: Dictionary = {}
+
+
+static func glb_exists(res_path: String) -> bool:
+	if res_path.is_empty():
+		return false
+	if ResourceLoader.exists(res_path):
+		return true
+	var global_path := ProjectSettings.globalize_path(res_path)
+	return FileAccess.file_exists(global_path) or FileAccess.file_exists(res_path)
+
+
+static func load_glb_if_exists(res_path: String) -> Node3D:
+	if not glb_exists(res_path):
+		return null
+	return load_glb(res_path)
 
 
 static func load_glb(res_path: String) -> Node3D:
@@ -122,3 +140,62 @@ static func auto_scale_and_ground(model: Node3D, target_height: float) -> void:
 		var s := target_height / maxf(raw_h, 0.01)
 		model.scale = Vector3.ONE * s
 		model.position.y = -min_y * s
+
+
+static func auto_scale_and_ground_footprint(
+	model: Node3D,
+	target_height: float,
+	max_footprint_diameter: float = -1.0,
+	center_xz: bool = false
+) -> void:
+	if model == null or target_height <= 0.0:
+		return
+	var min_pt := Vector3(INF, INF, INF)
+	var max_pt := Vector3(-INF, -INF, -INF)
+	var found := false
+	var stack: Array[Node] = [model]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		if cur is MeshInstance3D:
+			var mi := cur as MeshInstance3D
+			if mi.mesh != null:
+				var aabb := mi.mesh.get_aabb()
+				var xf := Transform3D.IDENTITY
+				var p: Node = mi
+				while p != null and p != model:
+					if p is Node3D:
+						xf = (p as Node3D).transform * xf
+					p = p.get_parent()
+				for corner in [
+					aabb.position,
+					aabb.position + Vector3(aabb.size.x, 0.0, 0.0),
+					aabb.position + Vector3(0.0, aabb.size.y, 0.0),
+					aabb.position + Vector3(0.0, 0.0, aabb.size.z),
+					aabb.position + Vector3(aabb.size.x, aabb.size.y, 0.0),
+					aabb.position + Vector3(aabb.size.x, 0.0, aabb.size.z),
+					aabb.position + Vector3(0.0, aabb.size.y, aabb.size.z),
+					aabb.position + aabb.size,
+				]:
+					var wc: Vector3 = xf * corner
+					min_pt.x = minf(min_pt.x, wc.x)
+					min_pt.y = minf(min_pt.y, wc.y)
+					min_pt.z = minf(min_pt.z, wc.z)
+					max_pt.x = maxf(max_pt.x, wc.x)
+					max_pt.y = maxf(max_pt.y, wc.y)
+					max_pt.z = maxf(max_pt.z, wc.z)
+				found = true
+		for ch in cur.get_children():
+			stack.append(ch)
+	if not found or max_pt.y <= min_pt.y:
+		return
+	var raw_size := max_pt - min_pt
+	var s := target_height / maxf(raw_size.y, 0.01)
+	if max_footprint_diameter > 0.0:
+		var raw_horiz := maxf(raw_size.x, raw_size.z)
+		if raw_horiz > 0.01:
+			s = minf(s, max_footprint_diameter / raw_horiz)
+	model.scale = Vector3.ONE * s
+	model.position.y = -min_pt.y * s
+	if center_xz:
+		model.position.x = -((min_pt.x + max_pt.x) * 0.5) * s
+		model.position.z = -((min_pt.z + max_pt.z) * 0.5) * s

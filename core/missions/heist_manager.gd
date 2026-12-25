@@ -25,6 +25,10 @@ const MegacorpMarketScript = preload("res://core/economy/megacorp_market.gd")
 const LootPickupScene: PackedScene = preload("res://core/combat/loot_pickup.tscn")
 const WeaponGeneratorScript = preload("res://core/combat/weapon_generator.gd")
 const WeaponDataScript = preload("res://core/combat/weapon_data.gd")
+const GLBModelLoaderScript = preload("res://core/world/glb_model_loader.gd")
+const StylizedMaterialLibScript = preload("res://core/visuals/stylized_material_lib.gd")
+
+const MEGACORP_VAULT_GLB_PATH: String = "res://packs/base_campaign/assets/models/props_and_units/prop_megacorp_vault.glb"
 
 const HEIST_CATALOG: Array[Dictionary] = [
 	{
@@ -614,22 +618,30 @@ class _HeistProp extends StaticBody3D:
 		glow_mat.emission_energy_multiplier = 3.2
 
 		if kind == "vault":
-			var body := MeshInstance3D.new()
-			var bm := BoxMesh.new()
-			bm.size = Vector3(2.4, 2.6, 2.4)
-			bm.material = hull_mat
-			body.mesh = bm
-			body.position = Vector3(0.0, 1.3, 0.0)
-			add_child(body)
+			var vault_glb := GLBModelLoaderScript.load_glb_if_exists(MEGACORP_VAULT_GLB_PATH)
+			if vault_glb != null:
+				vault_glb.name = "MegacorpVaultGLB"
+				add_child(vault_glb)
+				GLBModelLoaderScript.auto_scale_and_ground_footprint(vault_glb, 2.6, 2.8, true)
+				AssetResolver.apply_cel_style(vault_glb, accent)
+				StylizedMaterialLibScript.apply_ink_outline_recursive(vault_glb, 0.020)
+			else:
+				var body := MeshInstance3D.new()
+				var bm := BoxMesh.new()
+				bm.size = Vector3(2.4, 2.6, 2.4)
+				bm.material = hull_mat
+				body.mesh = bm
+				body.position = Vector3(0.0, 1.3, 0.0)
+				add_child(body)
 
-			var core := MeshInstance3D.new()
-			var sm := SphereMesh.new()
-			sm.radius = 0.72
-			sm.height = 1.44
-			sm.material = glow_mat
-			core.mesh = sm
-			core.position = Vector3(0.0, 1.65, 1.1)
-			add_child(core)
+				var core := MeshInstance3D.new()
+				var sm := SphereMesh.new()
+				sm.radius = 0.72
+				sm.height = 1.44
+				sm.material = glow_mat
+				core.mesh = sm
+				core.position = Vector3(0.0, 1.65, 1.1)
+				add_child(core)
 		elif kind == "beacon":
 			var beam := MeshInstance3D.new()
 			var cm := CylinderMesh.new()

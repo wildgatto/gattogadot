@@ -5,6 +5,22 @@ class_name WeaponViewmodel
 
 const WEAPONS_DIR: String = "res://packs/base_campaign/assets/models/weapons"
 const WeaponModCatalogScript = preload("res://core/combat/weapon_mod_catalog.gd")
+const GLBModelLoaderScript = preload("res://core/world/glb_model_loader.gd")
+const StylizedMaterialLibScript = preload("res://core/visuals/stylized_material_lib.gd")
+
+const ARCHETYPE_GLBS: Dictionary = {
+	"scatter_shotgun": "res://packs/base_campaign/assets/models/weapons/weapon_01_scatter_shotgun.glb",
+	"rail_sniper": "res://packs/base_campaign/assets/models/weapons/weapon_02_rail_sniper.glb",
+	"plasma_launcher": "res://packs/base_campaign/assets/models/weapons/weapon_03_plasma_launcher.glb",
+	"volt_smg": "res://packs/base_campaign/assets/models/weapons/weapon_04_volt_smg.glb",
+}
+const ARCHETYPE_MUZZLE_OFFSETS: Dictionary = {
+	"scatter_shotgun": Vector3(0.0, 0.04, -0.44),
+	"rail_sniper": Vector3(0.0, 0.045, -0.60),
+	"plasma_launcher": Vector3(0.0, 0.05, -0.48),
+	"volt_smg": Vector3(0.0, 0.035, -0.38),
+}
+const DEFAULT_MUZZLE_OFFSET: Vector3 = Vector3(0.0, 0.04, -0.46)
 
 @export var sway_amount: float = 0.04
 @export var bob_speed: float = 9.0
@@ -42,6 +58,9 @@ var _tracer_mesh: MeshInstance3D = null
 var _tracer_mat: StandardMaterial3D = null
 var _tracer_timer: float = 0.0
 var _model_root: Node3D = null
+var _arms_nodes: Array[Node3D] = []
+var _current_archetype: String = ""
+var _current_uses_glb: bool = false
 var _trim_mats: Array[StandardMaterial3D] = []
 var _chassis_mats: Array[Material] = []
 var _secondary_mats: Array[Material] = []
@@ -76,36 +95,47 @@ const EXCLUDED_PART_PATTERNS: Array[String] = [
 	"*Suppressor*",
 	"*Muzzle*",
 	"*Rail*",
+	"weapon_01_*",
+	"weapon_02_*",
+	"weapon_03_*",
+	"weapon_04_*",
 ]
 const TARGET_WEAPON_LENGTH: float = 0.75
 
 
+static func resolve_weapon_archetype(weapon: ProceduralWeaponData) -> String:
+	if weapon == null:
+		return ""
+	var label := ("%s %s" % [weapon.display_name, weapon.weapon_id]).to_lower()
+	if "shotgun" in label or "scatter" in label:
+		return "scatter_shotgun"
+	if "sniper" in label or "rail" in label or str(weapon.installed_mods.get("optic", "")) == "rail_sniper_optic":
+		return "rail_sniper"
+	if "launcher" in label or "plasma" in label or "mortar" in label or str(weapon.installed_mods.get("core", "")) == "core_plasma":
+		return "plasma_launcher"
+	if "smg" in label or "volt" in label:
+		return "volt_smg"
+	# Infer silhouette from generated stats when no explicit archetype keyword is present.
+	if weapon.effective_range >= 42.0:
+		return "rail_sniper"
+	if weapon.damage >= 28.0 and weapon.fire_rate <= 4.5:
+		return "plasma_launcher"
+	if weapon.fire_rate >= 7.8 or (weapon.magazine_size >= 34 and weapon.effective_range <= 32.0):
+		return "volt_smg"
+	if weapon.effective_range <= 22.0 and weapon.damage >= 18.0:
+		return "scatter_shotgun"
+	return ""
+
+
 func _ready() -> void:
 	position = _base_pos
-	var has_glb := not AssetResolver.list_preferred_models(WEAPONS_DIR, PREFERRED_WEAPON_PATTERNS, EXCLUDED_PART_PATTERNS).is_empty()
-	_model_root = AssetResolver.instantiate_preferred_or_fallback(
-		WEAPONS_DIR,
-		PREFERRED_WEAPON_PATTERNS,
-		_build_fallback_blaster,
-		-1.0,
-		element_color,
-		true,
-		EXCLUDED_PART_PATTERNS
-	)
-	_orient_and_scale_weapon(_model_root, TARGET_WEAPON_LENGTH)
-	add_child(_model_root)
-	_collect_emissive_mats(_model_root)
-	if not has_glb:
-		_build_robotic_arms()
-	_collect_chassis_mats(self)
-
 	_muzzle_marker = Node3D.new()
 	_muzzle_marker.name = "MuzzleMarker"
-	_muzzle_marker.position = Vector3(0.0, 0.04, -0.46)
+	_muzzle_marker.position = DEFAULT_MUZZLE_OFFSET
 	add_child(_muzzle_marker)
 
 	_muzzle_light = OmniLight3D.new()
-	_muzzle_light.position = Vector3(0.0, 0.04, -0.48)
+	_muzzle_light.position = DEFAULT_MUZZLE_OFFSET + Vector3(0.0, 0.0, -0.02)
 	_muzzle_light.light_color = element_color
 	_muzzle_light.light_energy = 0.0
 	_muzzle_light.omni_range = 4.5
@@ -159,6 +189,82 @@ func _ready() -> void:
 	_tracer_mesh.visible = false
 	add_child(_tracer_mesh)
 
+	_swap_weapon_model("")
+
+
+func _swap_weapon_model(archetype: String) -> void:
+	_current_archetype = archetype
+	if _model_root != null and is_instance_valid(_model_root):
+		remove_child(_model_root)
+		_model_root.queue_free()
+		_model_root = null
+	for arm in _arms_nodes:
+		if arm != null and is_instance_valid(arm):
+			remove_child(arm)
+			arm.queue_free()
+	_arms_nodes.clear()
+	_trim_mats.clear()
+	_chassis_mats.clear()
+	_secondary_mats.clear()
+
+	var loaded_node: Node3D = null
+	_current_uses_glb = false
+	if ARCHETYPE_GLBS.has(archetype):
+		var arch_path := str(ARCHETYPE_GLBS[archetype])
+		if ResourceLoader.exists(arch_path) or FileAccess.file_exists(ProjectSettings.globalize_path(arch_path)):
+			loaded_node = GLBModelLoaderScript.load_glb(arch_path)
+			if loaded_node != null:
+				_current_uses_glb = true
+				AssetResolver.apply_cel_style(loaded_node, element_color)
+				StylizedMaterialLibScript.apply_ink_outline_recursive(loaded_node, 0.010)
+				AssetResolver.bind_animations(loaded_node)
+
+	if loaded_node == null:
+		var has_glb := not AssetResolver.list_preferred_models(WEAPONS_DIR, PREFERRED_WEAPON_PATTERNS, EXCLUDED_PART_PATTERNS).is_empty()
+		_current_uses_glb = has_glb
+		loaded_node = AssetResolver.instantiate_preferred_or_fallback(
+			WEAPONS_DIR,
+			PREFERRED_WEAPON_PATTERNS,
+			_build_fallback_blaster,
+			-1.0,
+			element_color,
+			true,
+			EXCLUDED_PART_PATTERNS
+		)
+
+	_model_root = loaded_node
+	_orient_and_scale_weapon(_model_root, TARGET_WEAPON_LENGTH)
+	add_child(_model_root)
+	_collect_emissive_mats(_model_root)
+	if not _current_uses_glb:
+		_build_robotic_arms()
+	_collect_chassis_mats(self)
+	_update_muzzle_attachment(archetype)
+
+
+func _update_muzzle_attachment(archetype: String) -> void:
+	var offset: Vector3 = ARCHETYPE_MUZZLE_OFFSETS.get(archetype, DEFAULT_MUZZLE_OFFSET) as Vector3
+	if _model_root != null and is_instance_valid(_model_root):
+		for marker_name in ["MuzzlePoint", "Muzzle", "BarrelTip"]:
+			var found := _model_root.find_child(marker_name, true, false)
+			if found is Node3D:
+				var xf := Transform3D.IDENTITY
+				var cur: Node = found
+				while cur != null and cur != self:
+					if cur is Node3D:
+						xf = (cur as Node3D).transform * xf
+					cur = cur.get_parent()
+				offset = xf.origin
+				break
+	if _muzzle_marker != null:
+		_muzzle_marker.position = offset
+	if _muzzle_flash_mesh != null:
+		_muzzle_flash_mesh.position = offset
+	if _muzzle_light != null:
+		_muzzle_light.position = offset + Vector3(0.0, 0.0, -0.02)
+	if _tracer_mesh != null:
+		_tracer_mesh.position = Vector3(offset.x, offset.y - 0.01, offset.z - 6.0)
+
 
 func _orient_and_scale_weapon(root: Node3D, target_length: float) -> void:
 	if root == null or target_length <= 0.0:
@@ -206,6 +312,7 @@ func _build_robotic_arms() -> void:
 	right_arm.position = Vector3(0.06, -0.09, 0.20)
 	right_arm.rotation_degrees = Vector3(-8.0, 12.0, 0.0)
 	add_child(right_arm)
+	_arms_nodes.append(right_arm)
 
 	var left_arm := MeshInstance3D.new()
 	left_arm.name = "LeftRoboticArm"
@@ -216,6 +323,7 @@ func _build_robotic_arms() -> void:
 	left_arm.position = Vector3(-0.14, -0.10, 0.04)
 	left_arm.rotation_degrees = Vector3(-6.0, -34.0, 0.0)
 	add_child(left_arm)
+	_arms_nodes.append(left_arm)
 
 	var wrist_ring := MeshInstance3D.new()
 	wrist_ring.name = "RightWristGlow"
@@ -225,6 +333,7 @@ func _build_robotic_arms() -> void:
 	wrist_ring.material_override = joint_mat
 	wrist_ring.position = Vector3(0.05, -0.08, 0.08)
 	add_child(wrist_ring)
+	_arms_nodes.append(wrist_ring)
 
 	var left_coil := MeshInstance3D.new()
 	left_coil.name = "LeftShockCoil"
@@ -234,6 +343,7 @@ func _build_robotic_arms() -> void:
 	left_coil.material_override = joint_mat
 	left_coil.position = Vector3(-0.11, -0.09, -0.06)
 	add_child(left_coil)
+	_arms_nodes.append(left_coil)
 
 	var receiver_coil := MeshInstance3D.new()
 	receiver_coil.name = "ReceiverShockCoil"
@@ -243,6 +353,7 @@ func _build_robotic_arms() -> void:
 	receiver_coil.material_override = joint_mat
 	receiver_coil.position = Vector3(-0.02, 0.03, -0.10)
 	add_child(receiver_coil)
+	_arms_nodes.append(receiver_coil)
 
 
 func _build_fallback_blaster() -> Node3D:
@@ -258,12 +369,16 @@ func _build_fallback_blaster() -> Node3D:
 	return root
 
 
-## Recolors muzzle light, tracer, and fallback blaster energy trim to the equipped weapon's element.
+## Recolors muzzle light, tracer, and fallback blaster energy trim to the equipped weapon's element,
+## and swaps to the matching archetype GLB silhouette when available.
 func set_weapon(weapon: ProceduralWeaponData) -> void:
 	_reload_held = false
 	if weapon == null:
 		return
 	element_color = ELEMENT_COLORS[weapon.element] if weapon.element >= 0 and weapon.element < ELEMENT_COLORS.size() else Color.WHITE
+	var archetype := resolve_weapon_archetype(weapon)
+	if archetype != _current_archetype:
+		_swap_weapon_model(archetype)
 	var accent := _cosmetic_visor_color if _visor_override_active else element_color
 	if _muzzle_light:
 		_muzzle_light.light_color = accent

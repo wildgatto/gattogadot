@@ -846,7 +846,13 @@ func _build_vehicle_bay() -> void:
 	add_child(reset_term)
 
 	var chop_term := HubInteractTerminal.new()
-	chop_term.setup("CHOP-SHOP &\nRESPRAY", "[E] Salvage Vouchers / Transponder Respray", Color(1.0, 0.72, 0.16), _open_chop_shop_popup)
+	chop_term.setup(
+		"CHOP-SHOP &\nRESPRAY",
+		"[E] Salvage Vouchers / Transponder Respray",
+		Color(1.0, 0.72, 0.16),
+		_open_chop_shop_popup,
+		"res://packs/base_campaign/assets/models/props_and_units/prop_safehouse_kiosk.glb"
+	)
 	chop_term.position = Vector3(-13.2, 0.0, 4.2)
 	add_child(chop_term)
 
@@ -2184,12 +2190,14 @@ class HubInteractTerminal extends StaticBody3D:
 	var _prompt: String = "[E] Interact"
 	var _accent: Color = Color(0.2, 0.9, 1.0)
 	var _callback: Callable = Callable()
+	var _glb_path: String = ""
 
-	func setup(title_txt: String, prompt_txt: String, accent_col: Color, callback: Callable) -> void:
+	func setup(title_txt: String, prompt_txt: String, accent_col: Color, callback: Callable, glb_path: String = "") -> void:
 		_title = title_txt
 		_prompt = prompt_txt
 		_accent = accent_col
 		_callback = callback
+		_glb_path = glb_path
 
 	func _ready() -> void:
 		add_to_group("interactables")
@@ -2200,56 +2208,68 @@ class HubInteractTerminal extends StaticBody3D:
 		col.position = Vector3(0.0, 0.875, 0.0)
 		add_child(col)
 
-		var hull_mat := StylizedMaterialLibScript.make_gunmetal_material(
-			Color(0.11, 0.14, 0.19), Vector3(1.0, 1.0, 1.0), 0.78, 0.32, false, true, 0.015
-		)
-		var hazard_mat := StylizedMaterialLibScript.make_hazard_material(
-			Color(0.96, 0.68, 0.12), Color(0.08, 0.09, 0.11), Vector3(2.0, 1.0, 1.0), true, 0.012
-		)
-		var screen_mat := StylizedMaterialLibScript.make_emissive_material(_accent, 2.2)
+		var glb_loaded := false
+		if not _glb_path.is_empty():
+			var kiosk_glb := GLBModelLoaderScript.load_glb_if_exists(_glb_path)
+			if kiosk_glb != null:
+				kiosk_glb.name = "TerminalGLB"
+				add_child(kiosk_glb)
+				GLBModelLoaderScript.auto_scale_and_ground_footprint(kiosk_glb, 1.85, 1.35, true)
+				AssetResolver.apply_cel_style(kiosk_glb, _accent)
+				StylizedMaterialLibScript.apply_ink_outline_recursive(kiosk_glb, 0.016)
+				glb_loaded = true
 
-		var base := MeshInstance3D.new()
-		var base_m := BoxMesh.new()
-		base_m.size = Vector3(1.18, 0.16, 0.88)
-		base_m.material = hazard_mat
-		base.mesh = base_m
-		base.position = Vector3(0.0, 0.08, 0.0)
-		add_child(base)
+		if not glb_loaded:
+			var hull_mat := StylizedMaterialLibScript.make_gunmetal_material(
+				Color(0.11, 0.14, 0.19), Vector3(1.0, 1.0, 1.0), 0.78, 0.32, false, true, 0.015
+			)
+			var hazard_mat := StylizedMaterialLibScript.make_hazard_material(
+				Color(0.96, 0.68, 0.12), Color(0.08, 0.09, 0.11), Vector3(2.0, 1.0, 1.0), true, 0.012
+			)
+			var screen_mat := StylizedMaterialLibScript.make_emissive_material(_accent, 2.2)
 
-		var ped := MeshInstance3D.new()
-		var pm := BoxMesh.new()
-		pm.size = Vector3(0.95, 1.25, 0.65)
-		pm.material = hull_mat
-		ped.mesh = pm
-		ped.position = Vector3(0.0, 0.72, 0.0)
-		add_child(ped)
+			var base := MeshInstance3D.new()
+			var base_m := BoxMesh.new()
+			base_m.size = Vector3(1.18, 0.16, 0.88)
+			base_m.material = hazard_mat
+			base.mesh = base_m
+			base.position = Vector3(0.0, 0.08, 0.0)
+			add_child(base)
 
-		for sx in [-0.52, 0.52]:
-			var fin := MeshInstance3D.new()
-			var fm := BoxMesh.new()
-			fm.size = Vector3(0.08, 0.75, 0.38)
-			fm.material = screen_mat
-			fin.mesh = fm
-			fin.position = Vector3(sx, 0.85, 0.12)
-			add_child(fin)
+			var ped := MeshInstance3D.new()
+			var pm := BoxMesh.new()
+			pm.size = Vector3(0.95, 1.25, 0.65)
+			pm.material = hull_mat
+			ped.mesh = pm
+			ped.position = Vector3(0.0, 0.72, 0.0)
+			add_child(ped)
 
-		var bezel := MeshInstance3D.new()
-		var bz := BoxMesh.new()
-		bz.size = Vector3(0.96, 0.64, 0.10)
-		bz.material = hull_mat
-		bezel.mesh = bz
-		bezel.position = Vector3(0.0, 1.50, 0.12)
-		bezel.rotation_degrees = Vector3(-18.0, 0.0, 0.0)
-		add_child(bezel)
+			for sx in [-0.52, 0.52]:
+				var fin := MeshInstance3D.new()
+				var fm := BoxMesh.new()
+				fm.size = Vector3(0.08, 0.75, 0.38)
+				fm.material = screen_mat
+				fin.mesh = fm
+				fin.position = Vector3(sx, 0.85, 0.12)
+				add_child(fin)
 
-		var scr := MeshInstance3D.new()
-		var sm := BoxMesh.new()
-		sm.size = Vector3(0.84, 0.50, 0.06)
-		sm.material = screen_mat
-		scr.mesh = sm
-		scr.position = Vector3(0.0, 1.50, 0.16)
-		scr.rotation_degrees = Vector3(-18.0, 0.0, 0.0)
-		add_child(scr)
+			var bezel := MeshInstance3D.new()
+			var bz := BoxMesh.new()
+			bz.size = Vector3(0.96, 0.64, 0.10)
+			bz.material = hull_mat
+			bezel.mesh = bz
+			bezel.position = Vector3(0.0, 1.50, 0.12)
+			bezel.rotation_degrees = Vector3(-18.0, 0.0, 0.0)
+			add_child(bezel)
+
+			var scr := MeshInstance3D.new()
+			var sm := BoxMesh.new()
+			sm.size = Vector3(0.84, 0.50, 0.06)
+			sm.material = screen_mat
+			scr.mesh = sm
+			scr.position = Vector3(0.0, 1.50, 0.16)
+			scr.rotation_degrees = Vector3(-18.0, 0.0, 0.0)
+			add_child(scr)
 
 		var lbl := Label3D.new()
 		lbl.text = _title

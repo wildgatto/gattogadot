@@ -10,6 +10,8 @@ signal unit_died(unit: RtsUnit, is_enemy: bool, tier: int, world_pos: Vector3)
 const GLBModelLoader = preload("res://core/world/glb_model_loader.gd")
 const StylizedMaterialLibScript = preload("res://core/visuals/stylized_material_lib.gd")
 
+const REBEL_DRONE_GLB: String = "rts_rebel_drone.glb"
+
 const EVIL_AI_TIERS: Array[Dictionary] = [
 	{"tier": 1, "name": "SCRAPPER", "glb": "evil_ai_t1.glb", "hp": 65.0, "shield": 15.0, "speed": 7.6, "range": 4.2, "dmg": 10.0, "cd": 0.95, "height": 2.0, "color": Color(1.0, 0.42, 0.16), "flying": false},
 	{"tier": 2, "name": "BROKER", "glb": "evil_ai_t2.glb", "hp": 95.0, "shield": 35.0, "speed": 6.4, "range": 13.0, "dmg": 11.0, "cd": 1.05, "height": 2.3, "color": Color(0.96, 0.82, 0.18), "flying": false},
@@ -178,6 +180,18 @@ func _ready() -> void:
 
 
 func _build_ally_drone_visual() -> void:
+	var drone_glb_path := GLBModelLoader.PROPS_AND_UNITS_DIR.path_join(REBEL_DRONE_GLB)
+	if ResourceLoader.exists(drone_glb_path) or FileAccess.file_exists(ProjectSettings.globalize_path(drone_glb_path)):
+		var model := GLBModelLoader.load_glb(drone_glb_path)
+		if model != null:
+			model.name = "RebelDroneGLB"
+			_visual_root.add_child(model)
+			GLBModelLoader.auto_scale_and_ground_footprint(model, 1.35, 1.85, true)
+			model.position.y -= 0.55
+			AssetResolver.apply_cel_style(model, accent_color)
+			StylizedMaterialLibScript.apply_ink_outline_recursive(model, 0.022)
+			return
+
 	var hull_mat := _get_ink_mat("rts_drone_hull", Color(0.18, 0.30, 0.44), 0.65)
 	var glow_mat := _get_emissive_mat("rts_drone_glow", accent_color, 2.5)
 

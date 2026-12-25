@@ -17,6 +17,10 @@ signal menu_state_changed(is_open: bool)
 
 const RESPRAY_COST: int = 150
 const FactionReputationScript = preload("res://core/rpg/faction_reputation.gd")
+const GLBModelLoaderScript = preload("res://core/world/glb_model_loader.gd")
+const StylizedMaterialLibScript = preload("res://core/visuals/stylized_material_lib.gd")
+
+const SAFEHOUSE_KIOSK_GLB_PATH: String = "res://packs/base_campaign/assets/models/props_and_units/prop_safehouse_kiosk.glb"
 
 var _respray_btn: Button = null
 
@@ -300,32 +304,40 @@ class _SafehouseTerminal extends StaticBody3D:
 		glow_mat.emission = accent
 		glow_mat.emission_energy_multiplier = 2.8
 
-		var base := MeshInstance3D.new()
-		var bm := CylinderMesh.new()
-		bm.top_radius = 1.0
-		bm.bottom_radius = 1.15
-		bm.height = 0.22
-		bm.radial_segments = 8
-		bm.material = hull_mat
-		base.mesh = bm
-		base.position = Vector3(0.0, 0.11, 0.0)
-		add_child(base)
+		var kiosk_glb := GLBModelLoaderScript.load_glb_if_exists(SAFEHOUSE_KIOSK_GLB_PATH)
+		if kiosk_glb != null:
+			kiosk_glb.name = "SafehouseKioskGLB"
+			add_child(kiosk_glb)
+			GLBModelLoaderScript.auto_scale_and_ground_footprint(kiosk_glb, 2.15, 1.65, true)
+			AssetResolver.apply_cel_style(kiosk_glb, accent)
+			StylizedMaterialLibScript.apply_ink_outline_recursive(kiosk_glb, 0.018)
+		else:
+			var base := MeshInstance3D.new()
+			var bm := CylinderMesh.new()
+			bm.top_radius = 1.0
+			bm.bottom_radius = 1.15
+			bm.height = 0.22
+			bm.radial_segments = 8
+			bm.material = hull_mat
+			base.mesh = bm
+			base.position = Vector3(0.0, 0.11, 0.0)
+			add_child(base)
 
-		var body := MeshInstance3D.new()
-		var pm := BoxMesh.new()
-		pm.size = Vector3(1.1, 1.65, 0.75)
-		pm.material = hull_mat
-		body.mesh = pm
-		body.position = Vector3(0.0, 1.05, 0.0)
-		add_child(body)
+			var body := MeshInstance3D.new()
+			var pm := BoxMesh.new()
+			pm.size = Vector3(1.1, 1.65, 0.75)
+			pm.material = hull_mat
+			body.mesh = pm
+			body.position = Vector3(0.0, 1.05, 0.0)
+			add_child(body)
 
-		var screen := MeshInstance3D.new()
-		var sm := BoxMesh.new()
-		sm.size = Vector3(0.92, 0.62, 0.08)
-		sm.material = glow_mat
-		screen.mesh = sm
-		screen.position = Vector3(0.0, 1.38, 0.38)
-		add_child(screen)
+			var screen := MeshInstance3D.new()
+			var sm := BoxMesh.new()
+			sm.size = Vector3(0.92, 0.62, 0.08)
+			sm.material = glow_mat
+			screen.mesh = sm
+			screen.position = Vector3(0.0, 1.38, 0.38)
+			add_child(screen)
 
 		_beacon_ring = MeshInstance3D.new()
 		var tm := TorusMesh.new()

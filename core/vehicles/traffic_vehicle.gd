@@ -16,11 +16,20 @@ enum Archetype {
 }
 
 const GLBModelLoader = preload("res://core/world/glb_model_loader.gd")
+const StylizedMaterialLibScript = preload("res://core/visuals/stylized_material_lib.gd")
 const EnemyBaseScript = preload("res://core/enemies/enemy_base.gd")
 const LootPickupScene: PackedScene = preload("res://core/combat/loot_pickup.tscn")
 const StateMapBuilderScript = preload("res://core/world/state_map_builder.gd")
 const GamepadInputManagerScript = preload("res://core/input/gamepad_input_manager.gd")
 
+const CIVILIAN_SEDAN_GLB_PATHS: Array[String] = [
+	"res://packs/base_campaign/assets/models/vehicles/veh_civilian_sedan.glb",
+	"res://models/vehicles/veh_civilian_sedan.glb",
+]
+const CORP_CRUISER_GLB_PATHS: Array[String] = [
+	"res://packs/base_campaign/assets/models/vehicles/veh_corp_cruiser.glb",
+	"res://models/vehicles/veh_corp_cruiser.glb",
+]
 const ROVER_GLB_PATHS: Array[String] = [
 	"res://packs/base_campaign/assets/models/vehicles/veh_frontier_rover.glb",
 	"res://models/vehicles/veh_frontier_rover.glb",
@@ -325,6 +334,19 @@ func _build_visuals() -> void:
 				_build_procedural_civilian()
 
 
+func _load_vehicle_glb_from_paths(paths: Array[String], target_height: float, max_footprint: float, accent: Color) -> Node3D:
+	for path in paths:
+		var gpath := ProjectSettings.globalize_path(path)
+		if ResourceLoader.exists(path) or FileAccess.file_exists(gpath) or FileAccess.file_exists(path):
+			var node := GLBModelLoader.load_glb(path)
+			if node != null:
+				GLBModelLoader.auto_scale_and_ground_footprint(node, target_height, max_footprint, true)
+				AssetResolver.apply_cel_style(node, accent)
+				StylizedMaterialLibScript.apply_ink_outline_recursive(node, 0.020)
+				return node
+	return null
+
+
 func _try_load_glb_for_archetype() -> Node3D:
 	if archetype == Archetype.HAULER:
 		var models := AssetResolver.list_models(AssetResolver.DIR_CONVOY_HAULER)
@@ -337,15 +359,10 @@ func _try_load_glb_for_archetype() -> Node3D:
 		return null
 
 	if archetype == Archetype.PATROL:
-		for path in ROVER_GLB_PATHS:
-			var gpath := ProjectSettings.globalize_path(path)
-			if ResourceLoader.exists(path) or FileAccess.file_exists(gpath) or FileAccess.file_exists(path):
-				var node := GLBModelLoader.load_glb(path)
-				if node != null:
-					GLBModelLoader.auto_scale_and_ground(node, 1.95)
-					AssetResolver.apply_cel_style(node, _accent_color)
-					return node
-		return null
+		var cruiser := _load_vehicle_glb_from_paths(CORP_CRUISER_GLB_PATHS, _collider_size.y, _collider_size.z, _accent_color)
+		if cruiser != null:
+			return cruiser
+		return _load_vehicle_glb_from_paths(ROVER_GLB_PATHS, 1.95, _collider_size.z, _accent_color)
 
 	if use_hover_bike_variant:
 		var bike_models := AssetResolver.list_models(AssetResolver.DIR_HOVER_BIKE)
@@ -355,7 +372,9 @@ func _try_load_glb_for_archetype() -> Node3D:
 				GLBModelLoader.auto_scale_and_ground(bnode, 1.25)
 				AssetResolver.apply_cel_style(bnode, _paint_color)
 				return bnode
-	return null
+		return null
+
+	return _load_vehicle_glb_from_paths(CIVILIAN_SEDAN_GLB_PATHS, _collider_size.y, _collider_size.z, _paint_color)
 
 
 func _make_ink_mat(col: Color, metallic: float = 0.28, roughness: float = 0.42) -> StandardMaterial3D:
