@@ -91,6 +91,7 @@ var _active_showcase_node: Node3D = null
 var _active_mode: String = "world" # "world" | "scrapyard_hub" | "harvester_gauntlet"
 var _active_hub_node: Node3D = null
 var _active_gauntlet_node: Node3D = null
+var _war_room_from_main_menu: bool = false
 
 
 func _ready() -> void:
@@ -364,7 +365,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		if get_viewport():
 			get_viewport().set_input_as_handled()
 	elif code == KEY_ESCAPE:
-		if (_active_hub_node != null and is_instance_valid(_active_hub_node) and _active_hub_node.has_method("is_popup_open") and bool(_active_hub_node.call("is_popup_open"))) or _is_world_map_open() or (workbench_ui != null and workbench_ui.visible) or (skill_tree_ui != null and skill_tree_ui.visible) or (mod_manager_ui != null and mod_manager_ui.visible):
+		if _is_world_map_open() and _war_room_from_main_menu:
+			_war_room_from_main_menu = false
+			if world_map_ui != null and world_map_ui.has_method("set_return_to_menu_mode"):
+				world_map_ui.call("set_return_to_menu_mode", false)
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+			if get_viewport():
+				get_viewport().set_input_as_handled()
+			get_tree().change_scene_to_file("res://core/ui/main_menu.tscn")
+		elif (_active_hub_node != null and is_instance_valid(_active_hub_node) and _active_hub_node.has_method("is_popup_open") and bool(_active_hub_node.call("is_popup_open"))) or _is_world_map_open() or (workbench_ui != null and workbench_ui.visible) or (skill_tree_ui != null and skill_tree_ui.visible) or (mod_manager_ui != null and mod_manager_ui.visible):
 			_close_overlay_set()
 			_release_tutorial_aggro_pause()
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -626,6 +635,12 @@ func _toggle_world_map() -> void:
 func _on_world_map_toggled(open_state: bool) -> void:
 	if open_state:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	elif _war_room_from_main_menu:
+		_war_room_from_main_menu = false
+		if world_map_ui != null and world_map_ui.has_method("set_return_to_menu_mode"):
+			world_map_ui.call("set_return_to_menu_mode", false)
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		get_tree().change_scene_to_file("res://core/ui/main_menu.tscn")
 	else:
 		_release_tutorial_aggro_pause()
 		if not is_overlay_open():
@@ -663,6 +678,7 @@ func _apply_pending_start_mode() -> void:
 
 
 func _open_war_room_on_start() -> void:
+	_war_room_from_main_menu = true
 	if tutorial_hud != null and tutorial_hud.has_method("stop_tutorial"):
 		tutorial_hud.call("stop_tutorial")
 	if _tutorial_aggro_pause_node == null:
@@ -674,6 +690,8 @@ func _open_war_room_on_start() -> void:
 	if world_map_ui != null:
 		if world_map_ui.has_method("set_starting_state_mode"):
 			world_map_ui.call("set_starting_state_mode", false)
+		if world_map_ui.has_method("set_return_to_menu_mode"):
+			world_map_ui.call("set_return_to_menu_mode", true)
 		if world_map_ui.has_method("set_top_tab"):
 			world_map_ui.call("set_top_tab", "map")
 		if world_map_ui.has_method("set_open"):
@@ -684,6 +702,9 @@ func _open_war_room_on_start() -> void:
 
 
 func enter_scrapyard_hub(trigger_autosave: bool = true) -> void:
+	_war_room_from_main_menu = false
+	if world_map_ui != null and world_map_ui.has_method("set_return_to_menu_mode"):
+		world_map_ui.call("set_return_to_menu_mode", false)
 	_release_tutorial_aggro_pause()
 	if tutorial_hud != null and tutorial_hud.has_method("stop_tutorial"):
 		tutorial_hud.call("stop_tutorial")
@@ -741,6 +762,9 @@ func enter_scrapyard_hub(trigger_autosave: bool = true) -> void:
 
 
 func enter_harvester_gauntlet() -> void:
+	_war_room_from_main_menu = false
+	if world_map_ui != null and world_map_ui.has_method("set_return_to_menu_mode"):
+		world_map_ui.call("set_return_to_menu_mode", false)
 	_release_tutorial_aggro_pause()
 	if tutorial_hud != null and tutorial_hud.has_method("stop_tutorial"):
 		tutorial_hud.call("stop_tutorial")
@@ -877,10 +901,16 @@ func _toggle_workbench() -> void:
 
 
 func _on_fast_travel_target_requested(hub_id: String, _landmark_id: String, offset_xz: Vector2) -> void:
+	_war_room_from_main_menu = false
+	if world_map_ui != null and world_map_ui.has_method("set_return_to_menu_mode"):
+		world_map_ui.call("set_return_to_menu_mode", false)
 	_perform_fast_travel(hub_id, offset_xz)
 
 
 func _on_fast_travel_requested(hub_id: String) -> void:
+	_war_room_from_main_menu = false
+	if world_map_ui != null and world_map_ui.has_method("set_return_to_menu_mode"):
+		world_map_ui.call("set_return_to_menu_mode", false)
 	_perform_fast_travel(hub_id, Vector2.ZERO)
 
 

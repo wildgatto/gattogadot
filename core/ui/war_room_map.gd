@@ -103,6 +103,7 @@ var _president_sub_label: Label = null
 var _travel_target_btn: OptionButton = null
 var _travel_btn: Button = null
 var _quick_start_btn: Button = null
+var _close_btn: Button = null
 var _federal_core_btn: Button = null
 var _chaos_box: HBoxContainer = null
 var _region_buttons: Dictionary = {}
@@ -168,6 +169,11 @@ func set_starting_state_mode(enabled: bool) -> void:
 	if _quick_start_btn != null:
 		_quick_start_btn.visible = starting_state_mode
 	_refresh_inspector()
+
+
+func set_return_to_menu_mode(enabled: bool) -> void:
+	if _close_btn != null:
+		_close_btn.text = "Back to Menu" if enabled else "Close"
 
 
 func toggle_map() -> void:
@@ -285,13 +291,12 @@ func fast_travel_to(hub_id: String, landmark_id: String = "", offset_xz: Vector2
 			else:
 				_player_node.position = spawn_pos
 
-	set_open(false)
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-
 	if landmark_id.is_empty():
 		fast_travel_requested.emit(rid)
 	else:
 		fast_travel_target_requested.emit(rid, landmark_id, offset_xz)
+	set_open(false)
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	_refresh_summary_bar()
 	_refresh_inspector()
 	if _map_canvas != null:
@@ -590,17 +595,17 @@ func _build_ui() -> void:
 	garage_btn.add_theme_font_size_override("font_size", 12)
 	garage_btn.add_theme_color_override("font_color", COL_GOLD)
 	garage_btn.pressed.connect(func() -> void:
-		set_open(false)
 		scrapyard_hub_requested.emit()
+		set_open(false)
 	)
 	header_bar.add_child(garage_btn)
 
-	var close_btn := Button.new()
-	close_btn.text = "CLOSE [M / ESC]"
-	close_btn.custom_minimum_size = Vector2(126.0, 30.0)
-	close_btn.add_theme_font_size_override("font_size", 12)
-	close_btn.pressed.connect(func() -> void: set_open(false))
-	header_bar.add_child(close_btn)
+	_close_btn = Button.new()
+	_close_btn.text = "CLOSE [M / ESC]"
+	_close_btn.custom_minimum_size = Vector2(126.0, 30.0)
+	_close_btn.add_theme_font_size_override("font_size", 12)
+	_close_btn.pressed.connect(func() -> void: set_open(false))
+	header_bar.add_child(_close_btn)
 
 	# Summary Bar (exact required telemetry string)
 	var summary_panel := PanelContainer.new()
