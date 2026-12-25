@@ -12,6 +12,11 @@ const TERRAIN_ROUGH_TEX: Texture2D = preload("res://packs/base_campaign/assets/t
 const TERRAIN_PEAK_DIFF_TEX: Texture2D = preload("res://packs/base_campaign/assets/textures/terrain/snow_02_diff_2k.jpg")
 const TERRAIN_PEAK_NOR_TEX: Texture2D = preload("res://packs/base_campaign/assets/textures/terrain/snow_02_nor_gl_2k.jpg")
 const TERRAIN_PEAK_ROUGH_TEX: Texture2D = preload("res://packs/base_campaign/assets/textures/terrain/snow_02_rough_2k.jpg")
+
+const TEX_DESERT_REDROCK_PATH: String = "res://packs/base_campaign/assets/textures/tex_desert_redrock.jpg"
+const TEX_GRASS_HEARTLAND_PATH: String = "res://packs/base_campaign/assets/textures/tex_grass_heartland.jpg"
+const TEX_SNOW_TUNDRA_PATH: String = "res://packs/base_campaign/assets/textures/tex_snow_tundra.jpg"
+const TEX_BAYOU_MUD_PATH: String = "res://packs/base_campaign/assets/textures/tex_bayou_mud.jpg"
 const STATE_GEOGRAPHY_PATH: String = "res://packs/base_campaign/data/state_geography.json"
 
 const TERRAIN_SIZE: float = 640.0
@@ -408,10 +413,30 @@ static func build_heightmap_terrain(root: Node3D, hub_id: String, geo: Dictionar
 
 	var mat := ShaderMaterial.new()
 	mat.shader = TERRAIN_SHADER
-	mat.set_shader_parameter("tex_albedo", TERRAIN_DIFF_TEX)
+	var family := get_state_terrain_family(hub_id)
+	var albedo_tex: Texture2D = TERRAIN_DIFF_TEX
+	var peak_albedo_tex: Texture2D = TERRAIN_PEAK_DIFF_TEX
+	match family:
+		"red_rock_canyon", "desert_neon":
+			if ResourceLoader.exists(TEX_DESERT_REDROCK_PATH):
+				albedo_tex = ResourceLoader.load(TEX_DESERT_REDROCK_PATH) as Texture2D
+		"bayou_swamp", "florida_bay":
+			if ResourceLoader.exists(TEX_BAYOU_MUD_PATH):
+				albedo_tex = ResourceLoader.load(TEX_BAYOU_MUD_PATH) as Texture2D
+		"rockies_snow", "alaska_fjord":
+			if ResourceLoader.exists(TEX_SNOW_TUNDRA_PATH):
+				albedo_tex = ResourceLoader.load(TEX_SNOW_TUNDRA_PATH) as Texture2D
+				peak_albedo_tex = albedo_tex
+		"prairie_wind", "texas_plains", "appalachian_ridge", "pacific_nw", "new_england_lighthouse", "new_england_coast", "california_coast":
+			if ResourceLoader.exists(TEX_GRASS_HEARTLAND_PATH):
+				albedo_tex = ResourceLoader.load(TEX_GRASS_HEARTLAND_PATH) as Texture2D
+	if ResourceLoader.exists(TEX_SNOW_TUNDRA_PATH):
+		peak_albedo_tex = ResourceLoader.load(TEX_SNOW_TUNDRA_PATH) as Texture2D
+
+	mat.set_shader_parameter("tex_albedo", albedo_tex)
 	mat.set_shader_parameter("tex_normal", TERRAIN_NOR_TEX)
 	mat.set_shader_parameter("tex_rough", TERRAIN_ROUGH_TEX)
-	mat.set_shader_parameter("tex_peak_albedo", TERRAIN_PEAK_DIFF_TEX)
+	mat.set_shader_parameter("tex_peak_albedo", peak_albedo_tex)
 	mat.set_shader_parameter("tex_peak_normal", TERRAIN_PEAK_NOR_TEX)
 	mat.set_shader_parameter("tex_peak_rough", TERRAIN_PEAK_ROUGH_TEX)
 	mat.set_shader_parameter("low_color", palette["low_col"])

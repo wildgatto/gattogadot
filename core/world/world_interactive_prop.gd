@@ -49,6 +49,49 @@ static func _award_xp_and_credits(context_node: Node, xp_amount: int, credit_amo
 
 
 const ExplosiveBarrelScript = preload("res://core/world/explosive_barrel.gd")
+const GLBModelLoader = preload("res://core/world/glb_model_loader.gd")
+const SCRAP_SALVAGE_NODE_GLB_PATH: String = "res://packs/base_campaign/assets/models/props_and_units/prop_scrap_salvage_node.glb"
+const FACTION_BANNER_STAND_GLB_PATH: String = "res://packs/base_campaign/assets/models/props_and_units/prop_faction_banner_stand.glb"
+
+
+static func create_faction_banner_stand(pos: Vector3, accent_color: Color = Color(0.22, 0.94, 1.0)) -> Node3D:
+	var root := Node3D.new()
+	root.name = "FactionBannerStand"
+	root.position = pos
+	if ResourceLoader.exists(FACTION_BANNER_STAND_GLB_PATH):
+		var glb := GLBModelLoader.load_glb(FACTION_BANNER_STAND_GLB_PATH)
+		if glb != null:
+			glb.name = "FactionBannerGLB"
+			GLBModelLoader.auto_scale_and_ground(glb, 3.2)
+			root.add_child(glb)
+			return root
+	var pole := MeshInstance3D.new()
+	var pm := CylinderMesh.new()
+	pm.top_radius = 0.06
+	pm.bottom_radius = 0.09
+	pm.height = 3.2
+	var pole_mat := StandardMaterial3D.new()
+	pole_mat.albedo_color = Color(0.20, 0.22, 0.26)
+	pole_mat.metallic = 0.78
+	pole_mat.roughness = 0.35
+	pm.material = pole_mat
+	pole.mesh = pm
+	pole.position = Vector3(0.0, 1.6, 0.0)
+	root.add_child(pole)
+
+	var flag := MeshInstance3D.new()
+	var fm := BoxMesh.new()
+	fm.size = Vector3(0.08, 1.15, 0.78)
+	var fmat := StandardMaterial3D.new()
+	fmat.albedo_color = accent_color
+	fmat.emission_enabled = true
+	fmat.emission = accent_color
+	fmat.emission_energy_multiplier = 1.6
+	fm.material = fmat
+	flag.mesh = fm
+	flag.position = Vector3(0.0, 2.55, 0.42)
+	root.add_child(flag)
+	return root
 
 
 static func create_barrel(pos: Vector3) -> StaticBody3D:
@@ -329,44 +372,54 @@ class SalvagePileProp extends StaticBody3D:
 		col.position = Vector3(0.0, 0.4, 0.0)
 		add_child(col)
 
-		var scrap_mat := StandardMaterial3D.new()
-		scrap_mat.albedo_color = Color(0.30, 0.32, 0.34)
-		scrap_mat.metallic = 0.72
-		scrap_mat.roughness = 0.58
+		var using_glb := false
+		if ResourceLoader.exists(SCRAP_SALVAGE_NODE_GLB_PATH):
+			var node_glb := GLBModelLoader.load_glb(SCRAP_SALVAGE_NODE_GLB_PATH)
+			if node_glb != null:
+				node_glb.name = "ScrapSalvageNodeGLB"
+				GLBModelLoader.auto_scale_and_ground(node_glb, 1.45)
+				add_child(node_glb)
+				using_glb = true
 
-		var plate := MeshInstance3D.new()
-		var pm := BoxMesh.new()
-		pm.size = Vector3(1.35, 0.24, 1.05)
-		pm.material = scrap_mat
-		plate.mesh = pm
-		plate.position = Vector3(0.0, 0.14, 0.0)
-		plate.rotation_degrees = Vector3(4.0, 18.0, -3.0)
-		add_child(plate)
+		if not using_glb:
+			var scrap_mat := StandardMaterial3D.new()
+			scrap_mat.albedo_color = Color(0.30, 0.32, 0.34)
+			scrap_mat.metallic = 0.72
+			scrap_mat.roughness = 0.58
 
-		var crate := MeshInstance3D.new()
-		var cm := BoxMesh.new()
-		cm.size = Vector3(0.65, 0.46, 0.55)
-		cm.material = scrap_mat
-		crate.mesh = cm
-		crate.position = Vector3(-0.22, 0.42, 0.08)
-		crate.rotation_degrees = Vector3(0.0, -24.0, 8.0)
-		add_child(crate)
+			var plate := MeshInstance3D.new()
+			var pm := BoxMesh.new()
+			pm.size = Vector3(1.35, 0.24, 1.05)
+			pm.material = scrap_mat
+			plate.mesh = pm
+			plate.position = Vector3(0.0, 0.14, 0.0)
+			plate.rotation_degrees = Vector3(4.0, 18.0, -3.0)
+			add_child(plate)
 
-		_glow_mat = StandardMaterial3D.new()
-		_glow_mat.albedo_color = Color(0.32, 0.96, 0.52)
-		_glow_mat.emission_enabled = true
-		_glow_mat.emission = Color(0.28, 0.94, 0.48)
-		_glow_mat.emission_energy_multiplier = 2.6
-		var cell := MeshInstance3D.new()
-		var cell_m := CylinderMesh.new()
-		cell_m.top_radius = 0.16
-		cell_m.bottom_radius = 0.16
-		cell_m.height = 0.48
-		cell_m.material = _glow_mat
-		cell.mesh = cell_m
-		cell.position = Vector3(0.30, 0.42, -0.10)
-		cell.rotation_degrees = Vector3(12.0, 0.0, -18.0)
-		add_child(cell)
+			var crate := MeshInstance3D.new()
+			var cm := BoxMesh.new()
+			cm.size = Vector3(0.65, 0.46, 0.55)
+			cm.material = scrap_mat
+			crate.mesh = cm
+			crate.position = Vector3(-0.22, 0.42, 0.08)
+			crate.rotation_degrees = Vector3(0.0, -24.0, 8.0)
+			add_child(crate)
+
+			_glow_mat = StandardMaterial3D.new()
+			_glow_mat.albedo_color = Color(0.32, 0.96, 0.52)
+			_glow_mat.emission_enabled = true
+			_glow_mat.emission = Color(0.28, 0.94, 0.48)
+			_glow_mat.emission_energy_multiplier = 2.6
+			var cell := MeshInstance3D.new()
+			var cell_m := CylinderMesh.new()
+			cell_m.top_radius = 0.16
+			cell_m.bottom_radius = 0.16
+			cell_m.height = 0.48
+			cell_m.material = _glow_mat
+			cell.mesh = cell_m
+			cell.position = Vector3(0.30, 0.42, -0.10)
+			cell.rotation_degrees = Vector3(12.0, 0.0, -18.0)
+			add_child(cell)
 
 		_label = Label3D.new()
 		_label.text = "[E] SALVAGE"

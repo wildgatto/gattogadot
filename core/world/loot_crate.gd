@@ -6,9 +6,11 @@ extends StaticBody3D
 const GLBModelLoader = preload("res://core/world/glb_model_loader.gd")
 const LootPickupScene: PackedScene = preload("res://core/combat/loot_pickup.tscn")
 const LOOT_CRATE_GLB_PATH: String = "res://packs/base_campaign/assets/models/props/prop_megacorp_loot_crate.glb"
+const LEGENDARY_CHEST_GLB_PATH: String = "res://packs/base_campaign/assets/models/props_and_units/prop_loot_chest_legendary.glb"
 
 signal opened(crate: Node3D)
 
+@export var is_legendary: bool = false
 var is_opened: bool = false
 var _using_glb: bool = false
 var _lid_pivot: Node3D = null
@@ -74,10 +76,15 @@ func _build_collision() -> void:
 
 
 func _build_visuals() -> void:
-	var model := GLBModelLoader.load_glb(LOOT_CRATE_GLB_PATH)
+	var wants_legendary := is_legendary or name.begins_with("GauntletLegendaryChest") or name.to_lower().contains("legendary") or name.to_lower().contains("boss")
+	var model: Node3D = null
+	if wants_legendary and ResourceLoader.exists(LEGENDARY_CHEST_GLB_PATH):
+		model = GLBModelLoader.load_glb(LEGENDARY_CHEST_GLB_PATH)
+	if model == null and ResourceLoader.exists(LOOT_CRATE_GLB_PATH):
+		model = GLBModelLoader.load_glb(LOOT_CRATE_GLB_PATH)
 	if model != null:
 		_using_glb = true
-		GLBModelLoader.auto_scale_and_ground(model, 0.9)
+		GLBModelLoader.auto_scale_and_ground(model, 1.05 if wants_legendary else 0.9)
 		model.name = "CrateGLBModel"
 		add_child(model)
 		_build_holo_seal()

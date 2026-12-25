@@ -283,31 +283,43 @@ func _build_scrap_veins() -> void:
 		node.position = vp
 		add_child(node)
 
-		var base := MeshInstance3D.new()
-		var bm := CylinderMesh.new()
-		bm.top_radius = 2.1
-		bm.bottom_radius = 3.0
-		bm.height = 0.75
-		bm.material = rock_mat
-		base.mesh = bm
-		base.position.y = 0.375
-		node.add_child(base)
+		var glb_loader := load("res://core/world/glb_model_loader.gd") as Script
+		var scrap_glb_path := "res://packs/base_campaign/assets/models/props_and_units/prop_scrap_salvage_node.glb"
+		var used_scrap_glb := false
+		if glb_loader != null and ResourceLoader.exists(scrap_glb_path):
+			var scrap_glb := glb_loader.call("load_glb", scrap_glb_path) as Node3D
+			if scrap_glb != null:
+				glb_loader.call("auto_scale_and_ground", scrap_glb, 3.2)
+				node.add_child(scrap_glb)
+				_vein_spinners.append(scrap_glb)
+				used_scrap_glb = true
 
-		var spinner := Node3D.new()
-		spinner.position.y = 1.65
-		node.add_child(spinner)
-		_vein_spinners.append(spinner)
+		if not used_scrap_glb:
+			var base := MeshInstance3D.new()
+			var bm := CylinderMesh.new()
+			bm.top_radius = 2.1
+			bm.bottom_radius = 3.0
+			bm.height = 0.75
+			bm.material = rock_mat
+			base.mesh = bm
+			base.position.y = 0.375
+			node.add_child(base)
 
-		for c in range(3):
-			var ang := TAU * float(c) / 3.0
-			var shard := MeshInstance3D.new()
-			var pm := PrismMesh.new()
-			pm.size = Vector3(1.15, 2.25, 1.15)
-			pm.material = crystal_mat
-			shard.mesh = pm
-			shard.position = Vector3(cos(ang) * 0.75, 0.0, sin(ang) * 0.75)
-			shard.rotation_degrees = Vector3(14.0, rad_to_deg(ang), -12.0)
-			spinner.add_child(shard)
+			var spinner := Node3D.new()
+			spinner.position.y = 1.65
+			node.add_child(spinner)
+			_vein_spinners.append(spinner)
+
+			for c in range(3):
+				var ang := TAU * float(c) / 3.0
+				var shard := MeshInstance3D.new()
+				var pm := PrismMesh.new()
+				pm.size = Vector3(1.15, 2.25, 1.15)
+				pm.material = crystal_mat
+				shard.mesh = pm
+				shard.position = Vector3(cos(ang) * 0.75, 0.0, sin(ang) * 0.75)
+				shard.rotation_degrees = Vector3(14.0, rad_to_deg(ang), -12.0)
+				spinner.add_child(shard)
 
 		var ring := MeshInstance3D.new()
 		var tm := TorusMesh.new()
@@ -351,6 +363,14 @@ func _build_rally_beacon() -> void:
 	_rally_beacon.name = "RallyBeacon"
 	_rally_beacon.visible = false
 	add_child(_rally_beacon)
+
+	var banner_glb_path := "res://packs/base_campaign/assets/models/props_and_units/prop_faction_banner_stand.glb"
+	var glb_loader := load("res://core/world/glb_model_loader.gd") as Script
+	if glb_loader != null and ResourceLoader.exists(banner_glb_path):
+		var banner_glb := glb_loader.call("load_glb", banner_glb_path) as Node3D
+		if banner_glb != null:
+			glb_loader.call("auto_scale_and_ground", banner_glb, 3.8)
+			_rally_beacon.add_child(banner_glb)
 
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED

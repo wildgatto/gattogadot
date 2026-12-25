@@ -9,6 +9,10 @@ signal cache_opened(cache: SupplyCache, summary: String)
 
 const LootPickupScene: PackedScene = preload("res://core/combat/loot_pickup.tscn")
 const PROPS_DIR: String = "res://packs/base_campaign/assets/models/props"
+const PROPS_AND_UNITS_DIR: String = "res://packs/base_campaign/assets/models/props_and_units"
+const AMMO_CRATE_GLB_PATH: String = "res://packs/base_campaign/assets/models/props_and_units/prop_ammo_crate.glb"
+const LEGENDARY_CHEST_GLB_PATH: String = "res://packs/base_campaign/assets/models/props_and_units/prop_loot_chest_legendary.glb"
+const GLBModelLoader = preload("res://core/world/glb_model_loader.gd")
 
 var is_opened: bool = false
 var _crate_visual: Node3D = null
@@ -140,14 +144,23 @@ func _build_visuals() -> void:
 		col.position = Vector3(0.0, 0.46, 0.0)
 		add_child(col)
 
-	_crate_visual = AssetResolver.instantiate_preferred_or_fallback(
-		PROPS_DIR,
-		["prop_megacorp_loot_crate*"],
-		_build_fallback_crate_mesh,
-		0.92,
-		Color(0.18, 0.92, 1.0),
-		false
-	)
+	if ResourceLoader.exists(LEGENDARY_CHEST_GLB_PATH) and (name.to_lower().contains("legendary") or name.to_lower().contains("boss")):
+		_crate_visual = GLBModelLoader.load_glb(LEGENDARY_CHEST_GLB_PATH)
+		if _crate_visual != null:
+			GLBModelLoader.auto_scale_and_ground(_crate_visual, 1.0)
+	if _crate_visual == null and ResourceLoader.exists(AMMO_CRATE_GLB_PATH):
+		_crate_visual = GLBModelLoader.load_glb(AMMO_CRATE_GLB_PATH)
+		if _crate_visual != null:
+			GLBModelLoader.auto_scale_and_ground(_crate_visual, 0.92)
+	if _crate_visual == null:
+		_crate_visual = AssetResolver.instantiate_preferred_or_fallback(
+			PROPS_DIR,
+			["prop_megacorp_loot_crate*"],
+			_build_fallback_crate_mesh,
+			0.92,
+			Color(0.18, 0.92, 1.0),
+			false
+		)
 	_crate_visual.name = "SupplyCacheMesh"
 	add_child(_crate_visual)
 

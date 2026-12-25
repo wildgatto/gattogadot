@@ -8,6 +8,11 @@ const TerrainBuilder = preload("res://core/world/builders/state_terrain_builder.
 const GLBModelLoader = preload("res://core/world/glb_model_loader.gd")
 const URBAN_FACADE_SHADER: Shader = preload("res://core/visuals/urban_facade.gdshader")
 
+const TEX_ASPHALT_ROAD_PATH: String = "res://packs/base_campaign/assets/textures/tex_asphalt_road.jpg"
+const TEX_SIDEWALK_CONCRETE_PATH: String = "res://packs/base_campaign/assets/textures/tex_sidewalk_concrete.jpg"
+const TEX_METAL_SCRAP_WALL_PATH: String = "res://packs/base_campaign/assets/textures/tex_metal_scrap_wall.jpg"
+const TEX_MEGACORP_GLASS_FACADE_PATH: String = "res://packs/base_campaign/assets/textures/tex_megacorp_glass_facade.jpg"
+
 
 static func resolve_landmark_model(landmark_id: String, hub_id: String, world_xz: Vector2, target_height: float = 18.0) -> Node3D:
 	if landmark_id.is_empty():
@@ -256,6 +261,9 @@ static func make_bark_mat(col: Color) -> StandardMaterial3D:
 static func make_weathered_steel_mat(col: Color = Color(0.14, 0.16, 0.19), metallic: float = 0.72, roughness: float = 0.46) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = col
+	if ResourceLoader.exists(TEX_METAL_SCRAP_WALL_PATH):
+		mat.albedo_texture = ResourceLoader.load(TEX_METAL_SCRAP_WALL_PATH) as Texture2D
+		mat.albedo_color = col.lightened(0.50)
 	mat.metallic = metallic
 	mat.roughness = roughness
 	mat.normal_enabled = true
@@ -269,8 +277,12 @@ static func make_weathered_steel_mat(col: Color = Color(0.14, 0.16, 0.19), metal
 
 static func make_pbr_concrete_mat(col: Color = Color(0.26, 0.27, 0.29), roughness: float = 0.88) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = col
-	mat.albedo_texture = TerrainBuilder.TERRAIN_DIFF_TEX
+	if ResourceLoader.exists(TEX_SIDEWALK_CONCRETE_PATH):
+		mat.albedo_texture = ResourceLoader.load(TEX_SIDEWALK_CONCRETE_PATH) as Texture2D
+		mat.albedo_color = col.lightened(0.52)
+	else:
+		mat.albedo_color = col
+		mat.albedo_texture = TerrainBuilder.TERRAIN_DIFF_TEX
 	mat.normal_enabled = true
 	mat.normal_texture = TerrainBuilder.TERRAIN_NOR_TEX
 	mat.normal_scale = 0.65
@@ -279,6 +291,42 @@ static func make_pbr_concrete_mat(col: Color = Color(0.26, 0.27, 0.29), roughnes
 	mat.metallic = 0.06
 	mat.uv1_triplanar = true
 	mat.uv1_scale = Vector3(0.22, 0.22, 0.22)
+	return mat
+
+
+static func make_asphalt_mat(col: Color = Color(0.82, 0.84, 0.88)) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = col
+	if ResourceLoader.exists(TEX_ASPHALT_ROAD_PATH):
+		mat.albedo_texture = ResourceLoader.load(TEX_ASPHALT_ROAD_PATH) as Texture2D
+	else:
+		mat.albedo_texture = TerrainBuilder.TERRAIN_DIFF_TEX
+		mat.albedo_color = Color(0.16, 0.17, 0.19)
+	mat.normal_enabled = true
+	mat.normal_texture = TerrainBuilder.TERRAIN_NOR_TEX
+	mat.normal_scale = 0.35
+	mat.roughness = 0.88
+	mat.metallic = 0.04
+	mat.uv1_triplanar = true
+	mat.uv1_scale = Vector3(0.18, 0.18, 0.18)
+	return mat
+
+
+static func make_megacorp_glass_facade_mat(neon_col: Color, concrete_col: Color = Color(0.08, 0.10, 0.14), window_density: float = 10.0) -> Material:
+	if not ResourceLoader.exists(TEX_MEGACORP_GLASS_FACADE_PATH):
+		return make_urban_facade_mat(neon_col, concrete_col, window_density)
+	var mat := StandardMaterial3D.new()
+	var tex := ResourceLoader.load(TEX_MEGACORP_GLASS_FACADE_PATH) as Texture2D
+	mat.albedo_texture = tex
+	mat.albedo_color = Color(0.88, 0.94, 1.0)
+	mat.uv1_triplanar = true
+	mat.uv1_scale = Vector3(0.09, 0.09, 0.09)
+	mat.metallic = 0.62
+	mat.roughness = 0.26
+	mat.emission_enabled = true
+	mat.emission = neon_col.lerp(Color.WHITE, 0.35)
+	mat.emission_texture = tex
+	mat.emission_energy_multiplier = 0.52 if CombatJuice.is_high_quality() else 0.28
 	return mat
 
 
@@ -453,10 +501,9 @@ static func build_tactical_drop_pad() -> StaticBody3D:
 	var skirt_h := top_y - base_y
 	var skirt_cy := (top_y + base_y) * 0.5
 
-	var deck_mat := StandardMaterial3D.new()
-	deck_mat.albedo_color = Color(0.16, 0.18, 0.21)
-	deck_mat.roughness = 0.80
-	deck_mat.metallic = 0.15
+	var deck_mat := make_asphalt_mat(Color(0.58, 0.62, 0.68))
+	deck_mat.roughness = 0.82
+	deck_mat.metallic = 0.14
 
 	var deck_mesh := MeshInstance3D.new()
 	deck_mesh.name = "OctagonalDeck"

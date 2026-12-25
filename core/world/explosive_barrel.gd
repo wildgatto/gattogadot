@@ -5,6 +5,9 @@ extends StaticBody3D
 
 signal detonated(barrel: ExplosiveBarrel, world_pos: Vector3)
 
+const GLBModelLoader = preload("res://core/world/glb_model_loader.gd")
+const BARREL_GLB_PATH: String = "res://packs/base_campaign/assets/models/props_and_units/prop_explosive_barrel.glb"
+
 @export var max_hp: float = 30.0
 @export var explosion_radius: float = 7.5
 @export var explosion_damage: float = 115.0
@@ -53,6 +56,17 @@ func _build_barrel_visuals() -> void:
 		col.shape = cyl_shape
 		col.position = Vector3(0.0, 0.625, 0.0)
 		add_child(col)
+
+	if ResourceLoader.exists(BARREL_GLB_PATH):
+		var barrel_glb := GLBModelLoader.load_glb(BARREL_GLB_PATH)
+		if barrel_glb != null:
+			barrel_glb.name = "ExplosiveBarrelGLB"
+			GLBModelLoader.auto_scale_and_ground(barrel_glb, 1.25)
+			add_child(barrel_glb)
+			var mat_holder := StandardMaterial3D.new()
+			mat_holder.albedo_color = Color(0.95, 0.25, 0.14)
+			_body_mat = mat_holder
+			return
 
 	_mesh = MeshInstance3D.new()
 	_mesh.name = "BarrelMesh"

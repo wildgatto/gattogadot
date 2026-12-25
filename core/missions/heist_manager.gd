@@ -29,6 +29,7 @@ const GLBModelLoaderScript = preload("res://core/world/glb_model_loader.gd")
 const StylizedMaterialLibScript = preload("res://core/visuals/stylized_material_lib.gd")
 
 const MEGACORP_VAULT_GLB_PATH: String = "res://packs/base_campaign/assets/models/props_and_units/prop_megacorp_vault.glb"
+const MEGACORP_BANK_GLB_PATH: String = "res://packs/base_campaign/assets/models/buildings/bldg_megacorp_bank.glb"
 
 const HEIST_CATALOG: Array[Dictionary] = [
 	{
@@ -618,6 +619,13 @@ class _HeistProp extends StaticBody3D:
 		glow_mat.emission_energy_multiplier = 3.2
 
 		if kind == "vault":
+			var bank_glb := GLBModelLoaderScript.load_glb_if_exists(MEGACORP_BANK_GLB_PATH)
+			if bank_glb != null:
+				bank_glb.name = "MegacorpBankExteriorGLB"
+				bank_glb.position = Vector3(0.0, 0.0, -7.2)
+				add_child(bank_glb)
+				GLBModelLoaderScript.auto_scale_and_ground_footprint(bank_glb, 11.0, 16.0, true)
+				StylizedMaterialLibScript.apply_ink_outline_recursive(bank_glb, 0.020)
 			var vault_glb := GLBModelLoaderScript.load_glb_if_exists(MEGACORP_VAULT_GLB_PATH)
 			if vault_glb != null:
 				vault_glb.name = "MegacorpVaultGLB"

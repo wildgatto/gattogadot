@@ -34,6 +34,100 @@ const ROVER_GLB_PATHS: Array[String] = [
 	"res://packs/base_campaign/assets/models/vehicles/veh_frontier_rover.glb",
 	"res://models/vehicles/veh_frontier_rover.glb",
 ]
+const SWAT_APC_GLB_PATHS: Array[String] = [
+	"res://packs/base_campaign/assets/models/vehicles/veh_swat_apc.glb",
+	"res://models/vehicles/veh_swat_apc.glb",
+]
+
+# Pack C — Civilian traffic variety archetypes with sensible speed/handling/health presets
+const CIVILIAN_VARIANT_SPECS: Dictionary = {
+	"muscle_coupe": {
+		"name": "Muscle Coupe",
+		"glb": "res://packs/base_campaign/assets/models/vehicles/veh_muscle_coupe.glb",
+		"hp": 145.0,
+		"cruise_min": 12.0,
+		"cruise_max": 15.2,
+		"drive_max": 30.0,
+		"boost": 41.0,
+		"turn": 2.65,
+		"size": Vector3(2.15, 1.38, 4.45),
+	},
+	"cargo_box_truck": {
+		"name": "Cargo Box Truck",
+		"glb": "res://packs/base_campaign/assets/models/vehicles/veh_cargo_box_truck.glb",
+		"hp": 260.0,
+		"cruise_min": 7.6,
+		"cruise_max": 9.6,
+		"drive_max": 20.0,
+		"boost": 26.5,
+		"turn": 1.85,
+		"size": Vector3(2.65, 2.95, 6.45),
+	},
+	"city_taxi": {
+		"name": "City Taxi",
+		"glb": "res://packs/base_campaign/assets/models/vehicles/veh_city_taxi.glb",
+		"hp": 150.0,
+		"cruise_min": 10.6,
+		"cruise_max": 13.4,
+		"drive_max": 25.5,
+		"boost": 35.0,
+		"turn": 2.50,
+		"size": Vector3(2.15, 1.52, 4.35),
+	},
+	"offroad_pickup": {
+		"name": "Offroad Pickup",
+		"glb": "res://packs/base_campaign/assets/models/vehicles/veh_offroad_pickup.glb",
+		"hp": 210.0,
+		"cruise_min": 9.8,
+		"cruise_max": 12.2,
+		"drive_max": 24.0,
+		"boost": 32.5,
+		"turn": 2.20,
+		"size": Vector3(2.35, 1.88, 5.10),
+	},
+	"cyber_motorcycle": {
+		"name": "Cyber Motorcycle",
+		"glb": "res://packs/base_campaign/assets/models/vehicles/veh_cyber_motorcycle.glb",
+		"hp": 95.0,
+		"cruise_min": 13.2,
+		"cruise_max": 16.5,
+		"drive_max": 33.0,
+		"boost": 44.0,
+		"turn": 3.10,
+		"size": Vector3(1.20, 1.25, 2.65),
+	},
+	"city_bus": {
+		"name": "City Bus",
+		"glb": "res://packs/base_campaign/assets/models/vehicles/veh_city_bus.glb",
+		"hp": 360.0,
+		"cruise_min": 6.8,
+		"cruise_max": 8.6,
+		"drive_max": 18.0,
+		"boost": 24.0,
+		"turn": 1.60,
+		"size": Vector3(2.85, 3.05, 8.60),
+	},
+	"corp_hover_van": {
+		"name": "Corp Hover Van",
+		"glb": "res://packs/base_campaign/assets/models/vehicles/veh_corp_hover_van.glb",
+		"hp": 225.0,
+		"cruise_min": 10.2,
+		"cruise_max": 13.0,
+		"drive_max": 26.5,
+		"boost": 36.0,
+		"turn": 2.35,
+		"size": Vector3(2.40, 2.05, 5.05),
+	},
+}
+const CIVILIAN_VARIANT_IDS: Array[String] = [
+	"muscle_coupe",
+	"cargo_box_truck",
+	"city_taxi",
+	"offroad_pickup",
+	"cyber_motorcycle",
+	"city_bus",
+	"corp_hover_van",
+]
 
 const CIVILIAN_PAINTS: Array[Color] = [
 	Color(0.20, 0.56, 0.84), # Cobalt
@@ -77,6 +171,8 @@ const MAP_BOUND: float = 285.0
 @export var is_cargo_hauler: bool = false
 @export var is_encounter_unit: bool = false
 @export var use_hover_bike_variant: bool = false
+@export var civilian_variant_id: String = ""
+@export var is_swat_apc: bool = false
 
 var max_health: float = 140.0
 var health: float = 140.0
@@ -359,10 +455,22 @@ func _try_load_glb_for_archetype() -> Node3D:
 		return null
 
 	if archetype == Archetype.PATROL:
+		if is_swat_apc:
+			var apc := _load_vehicle_glb_from_paths(SWAT_APC_GLB_PATHS, _collider_size.y, _collider_size.z, _accent_color)
+			if apc != null:
+				return apc
 		var cruiser := _load_vehicle_glb_from_paths(CORP_CRUISER_GLB_PATHS, _collider_size.y, _collider_size.z, _accent_color)
 		if cruiser != null:
 			return cruiser
 		return _load_vehicle_glb_from_paths(ROVER_GLB_PATHS, 1.95, _collider_size.z, _accent_color)
+
+	if not civilian_variant_id.is_empty() and CIVILIAN_VARIANT_SPECS.has(civilian_variant_id):
+		var vspec: Dictionary = CIVILIAN_VARIANT_SPECS[civilian_variant_id]
+		var vglb: String = str(vspec.get("glb", ""))
+		if not vglb.is_empty():
+			var vnode := _load_vehicle_glb_from_paths([vglb], _collider_size.y, _collider_size.z, _paint_color)
+			if vnode != null:
+				return vnode
 
 	if use_hover_bike_variant:
 		var bike_models := AssetResolver.list_models(AssetResolver.DIR_HOVER_BIKE)
@@ -375,6 +483,40 @@ func _try_load_glb_for_archetype() -> Node3D:
 		return null
 
 	return _load_vehicle_glb_from_paths(CIVILIAN_SEDAN_GLB_PATHS, _collider_size.y, _collider_size.z, _paint_color)
+
+
+func set_civilian_variant(variant_id: String) -> void:
+	if not CIVILIAN_VARIANT_SPECS.has(variant_id):
+		return
+	civilian_variant_id = variant_id
+	var spec: Dictionary = CIVILIAN_VARIANT_SPECS[variant_id]
+	max_health = float(spec.get("hp", 140.0))
+	health = max_health
+	cruise_speed = randf_range(float(spec.get("cruise_min", 9.5)), float(spec.get("cruise_max", 12.6)))
+	drive_max_speed = float(spec.get("drive_max", 24.5))
+	drive_boost_speed = float(spec.get("boost", 34.0))
+	turn_speed = float(spec.get("turn", 2.35))
+	vehicle_display_name = str(spec.get("name", vehicle_display_name))
+	_collider_size = spec.get("size", _collider_size) as Vector3
+	_hood_local_pos = Vector3(0.0, _collider_size.y * 0.72, -_collider_size.z * 0.34)
+	_base_cam_offset = Vector3(0.0, maxf(2.8, _collider_size.y * 1.8), maxf(5.6, _collider_size.z * 1.55))
+
+
+func set_swat_apc(heat_lvl: int = 4) -> void:
+	archetype = Archetype.PATROL
+	is_swat_apc = true
+	max_health = 420.0 + float(heat_lvl) * 80.0
+	health = max_health
+	cruise_speed = 13.5
+	drive_max_speed = 25.0
+	drive_boost_speed = 34.0
+	turn_speed = 1.95
+	vehicle_display_name = "SWAT Compliance APC"
+	_paint_color = Color(0.08, 0.10, 0.14)
+	_accent_color = Color(1.0, 0.22, 0.22)
+	_collider_size = Vector3(2.85, 2.55, 6.20)
+	_hood_local_pos = Vector3(0.0, 1.85, -2.25)
+	_base_cam_offset = Vector3(0.0, 4.4, 9.6)
 
 
 func _make_ink_mat(col: Color, metallic: float = 0.28, roughness: float = 0.42) -> StandardMaterial3D:

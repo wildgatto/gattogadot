@@ -21,6 +21,7 @@ const GLBModelLoaderScript = preload("res://core/world/glb_model_loader.gd")
 const StylizedMaterialLibScript = preload("res://core/visuals/stylized_material_lib.gd")
 
 const SAFEHOUSE_KIOSK_GLB_PATH: String = "res://packs/base_campaign/assets/models/props_and_units/prop_safehouse_kiosk.glb"
+const CHOP_SHOP_EXTERIOR_GLB_PATH: String = "res://packs/base_campaign/assets/models/buildings/bldg_chop_shop_garage.glb"
 
 var _respray_btn: Button = null
 
@@ -303,6 +304,14 @@ class _SafehouseTerminal extends StaticBody3D:
 		glow_mat.emission_enabled = true
 		glow_mat.emission = accent
 		glow_mat.emission_energy_multiplier = 2.8
+
+		var exterior_glb := GLBModelLoaderScript.load_glb_if_exists(CHOP_SHOP_EXTERIOR_GLB_PATH)
+		if exterior_glb != null:
+			exterior_glb.name = "ChopShopGarageExteriorGLB"
+			exterior_glb.position = Vector3(0.0, 0.0, -5.8)
+			add_child(exterior_glb)
+			GLBModelLoaderScript.auto_scale_and_ground_footprint(exterior_glb, 7.2, 12.0, true)
+			StylizedMaterialLibScript.apply_ink_outline_recursive(exterior_glb, 0.02)
 
 		var kiosk_glb := GLBModelLoaderScript.load_glb_if_exists(SAFEHOUSE_KIOSK_GLB_PATH)
 		if kiosk_glb != null:

@@ -422,12 +422,15 @@ func _spawn_interceptor_cruiser(host: Node, player_pos: Vector3, heat_lvl: int) 
 	var spawn_pos := player_pos + Vector3(cos(angle) * 32.0, 0.0, sin(angle) * 32.0)
 	spawn_pos.y = StateMapBuilder.sample_terrain_height(spawn_pos.x, spawn_pos.z, active_hub_id) + 0.6
 	var cruiser := TrafficVehicleScript.new() as Node3D
-	cruiser.name = "HeatInterceptorCruiser_H%d" % heat_lvl
+	cruiser.name = "HeatSwatAPC_H%d" % heat_lvl if heat_lvl >= 4 else "HeatInterceptorCruiser_H%d" % heat_lvl
 	cruiser.add_to_group("heat_interceptors")
-	if "archetype" in cruiser:
-		cruiser.set("archetype", TrafficVehicleScript.Archetype.PATROL)
-	if "max_hp" in cruiser:
-		cruiser.set("max_hp", 280.0 + float(heat_lvl) * 50.0)
+	if heat_lvl >= 4 and cruiser.has_method("set_swat_apc"):
+		cruiser.call("set_swat_apc", heat_lvl)
+	else:
+		if "archetype" in cruiser:
+			cruiser.set("archetype", TrafficVehicleScript.Archetype.PATROL)
+		if "max_hp" in cruiser:
+			cruiser.set("max_hp", 280.0 + float(heat_lvl) * 50.0)
 	host.add_child(cruiser)
 	cruiser.global_position = spawn_pos
 

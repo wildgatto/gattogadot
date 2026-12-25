@@ -380,8 +380,19 @@ static func create_saguaro_meshes() -> Dictionary:
 
 
 static func add_pine(parent: Node3D, pos: Vector3) -> void:
-	var pack := create_multi_tier_pine_meshes()
 	var gy := TerrainBuilder.sample_terrain_height(pos.x, pos.z) - TerrainBuilder.active_anchor_y
+	var pine_glb := PlazaBuilder.try_spawn_world_glb(
+		parent,
+		["props_and_units/prop_pine_tree_stylized.glb", "props_and_units/prop_mountain_pine_tree.glb"],
+		Vector3(pos.x, gy, pos.z),
+		12.0,
+		float(pos.x * 13.7 + pos.z * 7.3),
+		true,
+		false
+	)
+	if pine_glb != null:
+		return
+	var pack := create_multi_tier_pine_meshes()
 	var tree := Node3D.new()
 	tree.position = Vector3(pos.x, gy, pos.z)
 	var trunk := MeshInstance3D.new()
@@ -396,8 +407,19 @@ static func add_pine(parent: Node3D, pos: Vector3) -> void:
 
 
 static func add_palm(parent: Node3D, pos: Vector3) -> void:
-	var pack := create_palm_meshes()
 	var gy := TerrainBuilder.sample_terrain_height(pos.x, pos.z) - TerrainBuilder.active_anchor_y
+	var palm_glb := PlazaBuilder.try_spawn_world_glb(
+		parent,
+		["props_and_units/prop_palm_tree_stylized.glb", "props_and_units/prop_coastal_palm_tree.glb"],
+		Vector3(pos.x, gy, pos.z),
+		11.0,
+		float(pos.x * 17.3 + pos.z * 11.1),
+		true,
+		false
+	)
+	if palm_glb != null:
+		return
+	var pack := create_palm_meshes()
 	var tree := Node3D.new()
 	tree.position = Vector3(pos.x, gy, pos.z)
 	var trunk := MeshInstance3D.new()
@@ -575,19 +597,31 @@ static func build_environmental_scatter(root: Node3D, hub_id: String, geo: Dicti
 			tree_min_h = 10.0
 			tree_max_h = 14.0
 		"coastal_tropical":
-			tree_glb_rel = "props_and_units/prop_coastal_palm_tree.glb"
+			if not PlazaBuilder.find_existing_world_glb(["props_and_units/prop_palm_tree_stylized.glb"]).is_empty():
+				tree_glb_rel = "props_and_units/prop_palm_tree_stylized.glb"
+			else:
+				tree_glb_rel = "props_and_units/prop_coastal_palm_tree.glb"
 			tree_min_h = 9.0
 			tree_max_h = 13.0
 		"northeast_midwest_appalachian":
-			tree_glb_rel = "props_and_units/prop_autumn_oak_tree.glb"
+			if not PlazaBuilder.find_existing_world_glb(["props_and_units/prop_pine_tree_stylized.glb"]).is_empty():
+				tree_glb_rel = "props_and_units/prop_pine_tree_stylized.glb"
+			else:
+				tree_glb_rel = "props_and_units/prop_autumn_oak_tree.glb"
 			tree_min_h = 9.0
 			tree_max_h = 13.0
 		"desert_southwest":
-			tree_glb_rel = "props_and_units/prop_desert_saguaro_cactus.glb"
+			if not PlazaBuilder.find_existing_world_glb(["props_and_units/prop_saguaro_cactus_stylized.glb"]).is_empty():
+				tree_glb_rel = "props_and_units/prop_saguaro_cactus_stylized.glb"
+			else:
+				tree_glb_rel = "props_and_units/prop_desert_saguaro_cactus.glb"
 			tree_min_h = 5.0
 			tree_max_h = 8.0
 		_:
-			tree_glb_rel = "props_and_units/prop_mountain_pine_tree.glb"
+			if not PlazaBuilder.find_existing_world_glb(["props_and_units/prop_pine_tree_stylized.glb"]).is_empty():
+				tree_glb_rel = "props_and_units/prop_pine_tree_stylized.glb"
+			else:
+				tree_glb_rel = "props_and_units/prop_mountain_pine_tree.glb"
 			tree_min_h = 10.0
 			tree_max_h = 15.0
 
@@ -723,6 +757,14 @@ static func build_environmental_scatter(root: Node3D, hub_id: String, geo: Dicti
 		{"rel": "props_and_units/prop_retro_highway_sign.glb", "h": 6.5, "n": (3 if is_plains_midwest or foliage_mode == "desert_southwest" else 2) if is_high else 1},
 		{"rel": "props_and_units/prop_roadside_diner.glb", "h": 5.5, "n": 2 if is_plains_midwest or foliage_mode == "desert_southwest" else 1},
 		{"rel": "props_and_units/prop_comms_relay_tower.glb", "h": 16.0, "n": 2 if is_high else 1},
+		# Pack A — City street furniture (ResourceLoader.exists()-guarded inside scatter_glb_batch)
+		{"rel": "props_and_units/prop_cyber_streetlight.glb", "h": 7.5, "n": 8 if is_high else 4},
+		{"rel": "props_and_units/prop_traffic_signal.glb", "h": 6.2, "n": 4 if is_high else 2},
+		{"rel": "props_and_units/prop_neon_billboard.glb", "h": 8.5, "n": 4 if is_high else 2},
+		{"rel": "props_and_units/prop_vending_kiosk.glb", "h": 2.6, "n": 4 if is_high else 2},
+		{"rel": "props_and_units/prop_trash_dumpster.glb", "h": 1.7, "n": 5 if is_high else 2},
+		{"rel": "props_and_units/prop_fire_hydrant_bollard.glb", "h": 1.0, "n": 6 if is_high else 3},
+		{"rel": "props_and_units/prop_bus_shelter.glb", "h": 3.2, "n": 3 if is_high else 1},
 	]
 	for rspec in roadside_specs:
 		var h_val: float = float(rspec["h"])

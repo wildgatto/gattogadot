@@ -240,7 +240,7 @@ static func build_climbable_structures(root: Node3D, hub_id: String, geo: Dictio
 					tower_glb.add_child(radar)
 			"water_tower":
 				var wt_glb := PlazaBuilder.try_spawn_world_glb(
-					root, ["props_and_units/prop_water_tower.glb"], wpos, 15.0, yaw_deg, true, true
+					root, ["buildings/bldg_water_tower.glb", "props_and_units/prop_water_tower.glb"], wpos, 15.0, yaw_deg, true, true
 				)
 				if wt_glb == null:
 					build_stacked_containers(root, hub_id, candidate, 2, yaw, rng)
@@ -393,6 +393,33 @@ static func spawn_biome_buildings_and_outposts(root: Node3D, hub_id: String, geo
 			if lp != Vector3.INF:
 				PlazaBuilder.try_spawn_world_glb(root, ["buildings/bldg_coastal_lighthouse.glb"], lp, 18.0, rng.randf() * 360.0, true, false)
 
+	# Pack B — Expanded city & regional building pools (all ResourceLoader.exists()-guarded)
+	var city_pool: Array[Dictionary] = [
+		{"rel": "buildings/bldg_neon_diner.glb", "h": 7.5, "n": 1},
+		{"rel": "buildings/bldg_corner_bodega.glb", "h": 7.0, "n": 2},
+		{"rel": "buildings/bldg_suburban_rowhouse.glb", "h": 9.0, "n": 2},
+		{"rel": "buildings/bldg_motel_neon.glb", "h": 8.5, "n": 1},
+		{"rel": "buildings/bldg_chop_shop_garage.glb", "h": 8.0, "n": 1},
+		{"rel": "buildings/bldg_megacorp_bank.glb", "h": 14.0, "n": 1},
+		{"rel": "buildings/bldg_water_tower.glb", "h": 15.0, "n": 1},
+	]
+	for spec in city_pool:
+		var rel_path := str(spec["rel"])
+		if PlazaBuilder.find_existing_world_glb([rel_path]).is_empty():
+			continue
+		for _i in range(int(spec["n"])):
+			var bp: Vector3 = pick_bldg_pos.call(38.0, 122.0)
+			if bp != Vector3.INF:
+				PlazaBuilder.try_spawn_world_glb(root, [rel_path], bp, float(spec["h"]), rng.randf() * 360.0, true, false)
+
+	# Heartland / rural farm silo barn pool
+	var is_heartland := state_code in ["KS", "NE", "IA", "IL", "IN", "OH", "MN", "ND", "SD", "OK", "TX", "MO", "WI", "KY", "TN", "AR"] or family in ["prairie_wind", "texas_plains"]
+	if is_heartland and not PlazaBuilder.find_existing_world_glb(["buildings/bldg_farm_silo_barn.glb"]).is_empty():
+		for _bi in range(2):
+			var fp: Vector3 = pick_bldg_pos.call(44.0, 130.0)
+			if fp != Vector3.INF:
+				PlazaBuilder.try_spawn_world_glb(root, ["buildings/bldg_farm_silo_barn.glb"], fp, 11.5, rng.randf() * 360.0, true, false)
+
 
 static func spawn_walk_in_outposts_and_cave(root: Node3D, hub_id: String, anchor_y: float, geo: Dictionary, family: String) -> void:
 	var outpost_script := load("res://core/world/enterable_building.gd") as Script
@@ -447,7 +474,7 @@ static func build_detailed_tower(parent: Node3D, pos: Vector3, width: float, hei
 
 	var base_mat := PlazaBuilder.make_pbr_concrete_mat(Color(0.22, 0.24, 0.26), 0.90)
 	var steel_mat := PlazaBuilder.make_weathered_steel_mat(Color(0.12, 0.14, 0.17), 0.75, 0.44)
-	var facade_mat := PlazaBuilder.make_urban_facade_mat(neon_col, concrete_col, clampf(height * 0.35, 6.0, 18.0))
+	var facade_mat := PlazaBuilder.make_megacorp_glass_facade_mat(neon_col, concrete_col, clampf(height * 0.35, 6.0, 18.0))
 	var beacon_mat := StandardMaterial3D.new()
 	beacon_mat.albedo_color = neon_col
 	beacon_mat.emission_enabled = true

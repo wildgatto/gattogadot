@@ -5,9 +5,15 @@ extends StaticBody3D
 ## pulsing ground ring, bobbing weapon box, and a weapon-compare prompt.
 
 const ShieldSystemScript = preload("res://core/combat/shield_system.gd")
+const GLBModelLoader = preload("res://core/world/glb_model_loader.gd")
+
+const AMMO_CRATE_GLB_PATH: String = "res://packs/base_campaign/assets/models/props_and_units/prop_ammo_crate.glb"
+const MED_INJECTOR_GLB_PATH: String = "res://packs/base_campaign/assets/models/props_and_units/prop_med_injector.glb"
+const LEGENDARY_CHEST_GLB_PATH: String = "res://packs/base_campaign/assets/models/props_and_units/prop_loot_chest_legendary.glb"
 
 var weapon: ProceduralWeaponData = null
 var shield_core_id: String = ""
+var pickup_kind: String = "weapon" # "weapon" | "ammo" | "med" | "shield_core"
 
 @onready var _weapon_box: MeshInstance3D = get_node_or_null("WeaponBox") as MeshInstance3D
 @onready var _beam: MeshInstance3D = get_node_or_null("RarityBeam") as MeshInstance3D
@@ -148,6 +154,20 @@ func _apply_rarity_visuals() -> void:
 	else:
 		return
 	if _weapon_box:
+		var glb_path := ""
+		if pickup_kind == "ammo":
+			glb_path = AMMO_CRATE_GLB_PATH
+		elif pickup_kind == "med":
+			glb_path = MED_INJECTOR_GLB_PATH
+		elif weapon != null and int(weapon.rarity) >= 4:
+			glb_path = LEGENDARY_CHEST_GLB_PATH
+		if not glb_path.is_empty() and ResourceLoader.exists(glb_path):
+			var glb_node := GLBModelLoader.load_glb(glb_path)
+			if glb_node != null:
+				glb_node.name = "PickupGLB"
+				GLBModelLoader.auto_scale_and_ground(glb_node, 0.72 if pickup_kind != "weapon" else 0.90)
+				add_child(glb_node)
+				_weapon_box.visible = false
 		var mat := StandardMaterial3D.new()
 		mat.albedo_color = _current_rarity_color
 		mat.emission_enabled = true

@@ -202,6 +202,10 @@ func _spawn_vehicle(initial_fill: bool) -> Node3D:
 	_spawn_serial += 1
 	veh.name = "TrafficVehicle_%d" % _spawn_serial
 	veh.configure(arch, megacorp_name, active_hub_id, loop_pts, posmod(chosen_idx + dir, loop_pts.size()), dir, lane_off, hover_variant)
+	if arch == TrafficVehicleScript.Archetype.CIVILIAN and not hover_variant:
+		var variants: Array[String] = TrafficVehicleScript.CIVILIAN_VARIANT_IDS
+		if not variants.is_empty():
+			veh.set_civilian_variant(variants[randi() % variants.size()])
 	add_child(veh)
 	veh.global_position = world_pos
 	veh.rotation.y = atan2(-fwd.x, -fwd.z)

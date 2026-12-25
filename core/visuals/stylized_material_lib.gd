@@ -14,6 +14,15 @@ const TERRAIN_DIFF_PATH: String = "res://packs/base_campaign/assets/textures/ter
 const TERRAIN_NORM_PATH: String = "res://packs/base_campaign/assets/textures/terrain/rocky_terrain_02_nor_gl_2k.jpg"
 const TERRAIN_ROUGH_PATH: String = "res://packs/base_campaign/assets/textures/terrain/rocky_terrain_02_rough_2k.jpg"
 
+const TEX_ASPHALT_ROAD_PATH: String = "res://packs/base_campaign/assets/textures/tex_asphalt_road.jpg"
+const TEX_SIDEWALK_CONCRETE_PATH: String = "res://packs/base_campaign/assets/textures/tex_sidewalk_concrete.jpg"
+const TEX_DESERT_REDROCK_PATH: String = "res://packs/base_campaign/assets/textures/tex_desert_redrock.jpg"
+const TEX_GRASS_HEARTLAND_PATH: String = "res://packs/base_campaign/assets/textures/tex_grass_heartland.jpg"
+const TEX_SNOW_TUNDRA_PATH: String = "res://packs/base_campaign/assets/textures/tex_snow_tundra.jpg"
+const TEX_BAYOU_MUD_PATH: String = "res://packs/base_campaign/assets/textures/tex_bayou_mud.jpg"
+const TEX_METAL_SCRAP_WALL_PATH: String = "res://packs/base_campaign/assets/textures/tex_metal_scrap_wall.jpg"
+const TEX_MEGACORP_GLASS_FACADE_PATH: String = "res://packs/base_campaign/assets/textures/tex_megacorp_glass_facade.jpg"
+
 const DEFAULT_INK_COLOR := Color(0.03, 0.035, 0.06, 1.0)
 
 static var _tex_cache: Dictionary = {}
@@ -304,6 +313,11 @@ static func make_concrete_material(
 	mat.uv1_scale = uv_scale
 	if use_floor_grid:
 		mat.albedo_texture = get_garage_floor_texture(512)
+	elif ResourceLoader.exists(TEX_SIDEWALK_CONCRETE_PATH):
+		mat.albedo_texture = ResourceLoader.load(TEX_SIDEWALK_CONCRETE_PATH) as Texture2D
+		mat.albedo_color = tint.lightened(0.55)
+		mat.uv1_triplanar = true
+		mat.uv1_scale = Vector3(0.25, 0.25, 0.25)
 	elif ResourceLoader.exists(TERRAIN_DIFF_PATH):
 		mat.albedo_texture = ResourceLoader.load(TERRAIN_DIFF_PATH) as Texture2D
 		mat.albedo_color = tint.lightened(0.45)
@@ -343,16 +357,73 @@ static func make_corrugated_metal_material(
 		return _mat_cache[key] as StandardMaterial3D
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = tint
-	mat.albedo_texture = get_noise_texture("metal_grime", 256, 0.05, 303, false, 1.0, FastNoiseLite.TYPE_PERLIN, 4, Color(0.62, 0.64, 0.68), Color(1.0, 1.0, 1.0))
+	if ResourceLoader.exists(TEX_METAL_SCRAP_WALL_PATH):
+		mat.albedo_texture = ResourceLoader.load(TEX_METAL_SCRAP_WALL_PATH) as Texture2D
+		mat.albedo_color = tint.lightened(0.52)
+		mat.uv1_triplanar = true
+		mat.uv1_scale = Vector3(0.24, 0.24, 0.24)
+	else:
+		mat.albedo_texture = get_noise_texture("metal_grime", 256, 0.05, 303, false, 1.0, FastNoiseLite.TYPE_PERLIN, 4, Color(0.62, 0.64, 0.68), Color(1.0, 1.0, 1.0))
 	mat.normal_enabled = true
 	mat.normal_texture = get_corrugated_normal_texture(256, 12)
 	mat.normal_scale = 0.95
 	mat.roughness_texture = get_noise_texture("metal_rough", 256, 0.06, 304, false, 1.0, FastNoiseLite.TYPE_SIMPLEX_SMOOTH, 3, Color(0.32, 0.32, 0.32), Color(0.78, 0.78, 0.78))
 	mat.metallic = metallic
 	mat.roughness = roughness
-	mat.uv1_scale = uv_scale
+	if not mat.uv1_triplanar:
+		mat.uv1_scale = uv_scale
 	if add_outline:
 		apply_ink_outline(mat, outline_thickness)
+	_mat_cache[key] = mat
+	return mat
+
+
+## Stylized asphalt road material backed by tex_asphalt_road.jpg (with procedural fallback).
+static func make_asphalt_material(
+	tint: Color = Color(0.85, 0.85, 0.88),
+	uv_scale: Vector3 = Vector3(0.18, 0.18, 0.18)
+) -> StandardMaterial3D:
+	var key := "asphalt_%s_%s" % [tint.to_html(false), str(uv_scale)]
+	if _mat_cache.has(key):
+		return _mat_cache[key] as StandardMaterial3D
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = tint
+	if ResourceLoader.exists(TEX_ASPHALT_ROAD_PATH):
+		mat.albedo_texture = ResourceLoader.load(TEX_ASPHALT_ROAD_PATH) as Texture2D
+		mat.uv1_triplanar = true
+		mat.uv1_scale = uv_scale
+	else:
+		mat.albedo_texture = get_noise_texture("asphalt_alb", 256, 0.06, 411, false, 1.0, FastNoiseLite.TYPE_SIMPLEX_SMOOTH, 4, Color(0.14, 0.15, 0.17), Color(0.26, 0.27, 0.30))
+		mat.uv1_scale = Vector3(4.0, 4.0, 1.0)
+	mat.roughness = 0.88
+	mat.metallic = 0.05
+	_mat_cache[key] = mat
+	return mat
+
+
+## Stylized Megacorp glass facade material backed by tex_megacorp_glass_facade.jpg (with shader fallback).
+static func make_megacorp_facade_material(
+	neon_color: Color = Color(0.16, 0.88, 1.0),
+	tint: Color = Color(0.88, 0.94, 1.0),
+	uv_scale: Vector3 = Vector3(0.08, 0.08, 0.08)
+) -> Material:
+	if not ResourceLoader.exists(TEX_MEGACORP_GLASS_FACADE_PATH):
+		return make_urban_facade_material(neon_color, Color(1.0, 0.68, 0.32), 10.0, 2.2)
+	var key := "megacorp_facade_%s_%s_%s" % [neon_color.to_html(false), tint.to_html(false), str(uv_scale)]
+	if _mat_cache.has(key):
+		return _mat_cache[key] as Material
+	var mat := StandardMaterial3D.new()
+	var tex := ResourceLoader.load(TEX_MEGACORP_GLASS_FACADE_PATH) as Texture2D
+	mat.albedo_texture = tex
+	mat.albedo_color = tint
+	mat.uv1_triplanar = true
+	mat.uv1_scale = uv_scale
+	mat.metallic = 0.62
+	mat.roughness = 0.26
+	mat.emission_enabled = true
+	mat.emission = neon_color.lerp(Color(1.0, 1.0, 1.0), 0.35)
+	mat.emission_texture = tex
+	mat.emission_energy_multiplier = 0.55 if is_high_quality() else 0.30
 	_mat_cache[key] = mat
 	return mat
 
