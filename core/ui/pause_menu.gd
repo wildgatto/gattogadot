@@ -7,6 +7,7 @@ signal resumed()
 signal main_menu_requested()
 signal sidekick_selected(sidekick_id: String)
 signal war_room_map_requested()
+signal gatto_feed_requested()
 signal scrapyard_hub_requested()
 signal restart_mission_requested()
 signal reset_all_missions_requested()
@@ -207,6 +208,13 @@ func _build_ui() -> void:
 		war_room_map_requested.emit()
 	)
 	vbox.add_child(map_btn)
+
+	var feed_btn := _make_btn("GattoFeed Wire [J]", func() -> void:
+		close_pause()
+		gatto_feed_requested.emit()
+	)
+	feed_btn.modulate = Color(0.24, 0.94, 1.0)
+	vbox.add_child(feed_btn)
 
 	var mission_row := HBoxContainer.new()
 	mission_row.add_theme_constant_override("separation", 6)

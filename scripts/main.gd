@@ -49,6 +49,9 @@ const StreetEncountersScript = preload("res://core/world/street_encounters.gd")
 const NpcCrowdManagerScript = preload("res://core/npcs/npc_crowd_manager.gd")
 const NpcInteractionBarScript = preload("res://core/ui/npc_interaction_bar.gd")
 const OllamaBanterClientScript = preload("res://core/ai/ollama_banter_client.gd")
+const PirateRadioScript = preload("res://core/audio/pirate_radio.gd")
+const GattoFeedUIScript = preload("res://core/ui/gatto_feed_ui.gd")
+const InteriorActivitiesScript = preload("res://core/world/interior_activities.gd")
 const SUNSET_HDRI_PATH := "res://packs/base_campaign/assets/environments/hdri/industrial_sunset_puresky_2k.exr"
 const CLEAR_SKY_HDRI_PATH := "res://packs/base_campaign/assets/environments/hdri/syferfontein_0d_clear_puresky_2k.exr"
 const URBAN_FACADE_SHADER: Shader = preload("res://core/visuals/urban_facade.gdshader")
@@ -96,6 +99,8 @@ var street_encounters: Node3D = null
 var npc_crowd_manager: Node3D = null
 var npc_interaction_bar: CanvasLayer = null
 var ollama_banter_client: Node = null
+var pirate_radio: Node = null
+var gatto_feed_ui: CanvasLayer = null
 var _tutorial_aggro_pause_node: Node = null
 var _active_governor: GovernorNPC = null
 var _active_zones: Dictionary = {}
@@ -163,6 +168,8 @@ func _ready() -> void:
 		world_map_ui.connect("market_requested", open_market_terminal)
 	if world_map_ui.has_signal("heist_board_requested"):
 		world_map_ui.connect("heist_board_requested", open_heist_planning_board)
+	if world_map_ui.has_signal("gatto_feed_requested"):
+		world_map_ui.connect("gatto_feed_requested", _toggle_gatto_feed)
 	if world_map_ui.has_signal("map_toggled"):
 		world_map_ui.connect("map_toggled", _on_world_map_toggled)
 
@@ -211,6 +218,8 @@ func _ready() -> void:
 	pause_menu = PauseMenuScript.new()
 	pause_menu.name = "PauseMenu"
 	pause_menu.connect("war_room_map_requested", _toggle_world_map)
+	if pause_menu.has_signal("gatto_feed_requested"):
+		pause_menu.connect("gatto_feed_requested", _toggle_gatto_feed)
 	if pause_menu.has_signal("scrapyard_hub_requested"):
 		pause_menu.connect("scrapyard_hub_requested", enter_scrapyard_hub)
 	if pause_menu.has_signal("sidekick_selected"):
@@ -327,6 +336,22 @@ func _ready() -> void:
 	npc_interaction_bar.name = "NpcInteractionBar"
 	add_child(npc_interaction_bar)
 
+	pirate_radio = PirateRadioScript.new()
+	pirate_radio.name = "PirateRadio"
+	add_child(pirate_radio)
+	if pirate_radio.has_method("bind_dependencies"):
+		pirate_radio.call("bind_dependencies", hud, megacorp_market, corporate_heat_manager, ollama_banter_client, mission_manager)
+
+	gatto_feed_ui = GattoFeedUIScript.new() as CanvasLayer
+	gatto_feed_ui.name = "GattoFeedUI"
+	add_child(gatto_feed_ui)
+	if gatto_feed_ui.has_method("bind_dependencies"):
+		gatto_feed_ui.call("bind_dependencies", megacorp_market, mission_manager)
+	if gatto_feed_ui.has_signal("ticker_headline_posted") and hud != null and hud.has_method("show_gatto_feed_ticker"):
+		gatto_feed_ui.connect("ticker_headline_posted", func(headline: String, accent_col: Color) -> void:
+			hud.call("show_gatto_feed_ticker", headline, accent_col)
+		)
+
 	AssetResolver.print_model_diagnostics()
 	_upgrade_megastructure_spire()
 	var has_resume_target := (
@@ -433,6 +458,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			wacky_gadgets.call("cycle_gadget")
 			if get_viewport():
 				get_viewport().set_input_as_handled()
+	elif code == KEY_J and not key_event.shift_pressed:
+		_toggle_gatto_feed()
+		if get_viewport():
+			get_viewport().set_input_as_handled()
 	elif code == KEY_F8:
 		if AudioManager != null and AudioManager.has_method("toggle_music_mute"):
 			var muted := bool(AudioManager.toggle_music_mute())
@@ -451,7 +480,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			if get_viewport():
 				get_viewport().set_input_as_handled()
 			get_tree().change_scene_to_file("res://core/ui/main_menu.tscn")
-		elif (market_terminal_ui != null and market_terminal_ui.visible) or (heist_planning_ui != null and heist_planning_ui.visible) or (safehouse_manager != null and safehouse_manager.is_menu_open()) or (_active_hub_node != null and is_instance_valid(_active_hub_node) and _active_hub_node.has_method("is_popup_open") and bool(_active_hub_node.call("is_popup_open"))) or _is_world_map_open() or (workbench_ui != null and workbench_ui.visible) or (skill_tree_ui != null and skill_tree_ui.visible) or (mod_manager_ui != null and mod_manager_ui.visible):
+		elif (market_terminal_ui != null and market_terminal_ui.visible) or (heist_planning_ui != null and heist_planning_ui.visible) or (gatto_feed_ui != null and gatto_feed_ui.visible) or (safehouse_manager != null and safehouse_manager.is_menu_open()) or (_active_hub_node != null and is_instance_valid(_active_hub_node) and _active_hub_node.has_method("is_popup_open") and bool(_active_hub_node.call("is_popup_open"))) or _is_world_map_open() or (workbench_ui != null and workbench_ui.visible) or (skill_tree_ui != null and skill_tree_ui.visible) or (mod_manager_ui != null and mod_manager_ui.visible):
 			_close_overlay_set()
 			_release_tutorial_aggro_pause()
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -611,6 +640,8 @@ func is_overlay_open() -> bool:
 		or (mod_manager_ui != null and mod_manager_ui.visible)
 		or (market_terminal_ui != null and market_terminal_ui.visible)
 		or (heist_planning_ui != null and heist_planning_ui.visible)
+		or (gatto_feed_ui != null and gatto_feed_ui.visible)
+		or InteriorActivitiesScript.is_any_overlay_open(get_tree())
 		or (safehouse_manager != null and bool(safehouse_manager.call("is_menu_open")))
 		or (air_support_manager != null and is_instance_valid(air_support_manager) and air_support_manager.has_method("is_selector_open") and bool(air_support_manager.call("is_selector_open")))
 	)
@@ -699,6 +730,9 @@ func _close_overlay_set() -> void:
 		market_terminal_ui.visible = false
 	if heist_planning_ui != null:
 		heist_planning_ui.visible = false
+	if gatto_feed_ui != null:
+		gatto_feed_ui.visible = false
+	InteriorActivitiesScript.cleanup_overlays(get_tree())
 	if safehouse_manager != null and safehouse_manager.has_method("close_menu"):
 		safehouse_manager.call("close_menu")
 	if npc_interaction_bar != null and npc_interaction_bar.has_method("close_bar"):
@@ -813,6 +847,9 @@ func enter_scrapyard_hub(trigger_autosave: bool = true) -> void:
 		npc_crowd_manager.call("clear_all")
 	if npc_interaction_bar != null and npc_interaction_bar.has_method("close_bar"):
 		npc_interaction_bar.call("close_bar")
+	if pirate_radio != null and is_instance_valid(pirate_radio) and pirate_radio.has_method("cleanup"):
+		pirate_radio.call("cleanup")
+	InteriorActivitiesScript.cleanup_overlays(get_tree())
 	_active_mode = "scrapyard_hub"
 	_active_hub_id = "scrapyard_hub"
 	if SaveManager != null:
@@ -889,6 +926,9 @@ func enter_harvester_gauntlet() -> void:
 		npc_crowd_manager.call("clear_all")
 	if npc_interaction_bar != null and npc_interaction_bar.has_method("close_bar"):
 		npc_interaction_bar.call("close_bar")
+	if pirate_radio != null and is_instance_valid(pirate_radio) and pirate_radio.has_method("cleanup"):
+		pirate_radio.call("cleanup")
+	InteriorActivitiesScript.cleanup_overlays(get_tree())
 	_active_mode = "harvester_gauntlet"
 	_active_hub_id = "harvester_gauntlet"
 	if SaveManager != null:
@@ -961,6 +1001,22 @@ func open_heist_planning_board() -> void:
 	_close_overlay_set()
 	if heist_planning_ui != null:
 		heist_planning_ui.call("open_board")
+
+
+func _toggle_gatto_feed() -> void:
+	if gatto_feed_ui == null:
+		return
+	if gatto_feed_ui.visible:
+		if gatto_feed_ui.has_method("close_panel"):
+			gatto_feed_ui.call("close_panel")
+		else:
+			gatto_feed_ui.visible = false
+	else:
+		_close_overlay_set()
+		if gatto_feed_ui.has_method("open_panel"):
+			gatto_feed_ui.call("open_panel")
+		else:
+			gatto_feed_ui.visible = true
 
 
 func _on_launch_heist_requested(heist_id: String, approach: String, crew_ids: Array) -> void:
@@ -1978,6 +2034,11 @@ func _clear_world() -> void:
 		npc_crowd_manager.call("clear_all")
 	if npc_interaction_bar != null and npc_interaction_bar.has_method("close_bar"):
 		npc_interaction_bar.call("close_bar")
+	if pirate_radio != null and is_instance_valid(pirate_radio) and pirate_radio.has_method("cleanup"):
+		pirate_radio.call("cleanup")
+	if gatto_feed_ui != null and gatto_feed_ui.visible:
+		gatto_feed_ui.visible = false
+	InteriorActivitiesScript.cleanup_overlays(get_tree())
 	if _active_hub_node != null and is_instance_valid(_active_hub_node) and _active_hub_node.has_method("cleanup"):
 		_active_hub_node.call("cleanup")
 	_active_hub_node = null

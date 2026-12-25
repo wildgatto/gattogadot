@@ -16,6 +16,7 @@ signal chaos_tier_selected(tier: int)
 signal scrapyard_hub_requested()
 signal market_requested()
 signal heist_board_requested()
+signal gatto_feed_requested()
 
 const STATE_GEOGRAPHY_PATH: String = "res://packs/base_campaign/data/state_geography.json"
 const GOVERNORS_PATH: String = "res://packs/base_campaign/data/governors.json"
@@ -613,6 +614,18 @@ func _build_ui() -> void:
 		heist_board_requested.emit()
 	)
 	header_bar.add_child(heist_btn)
+
+	var feed_btn := Button.new()
+	feed_btn.name = "GattoFeedButton"
+	feed_btn.text = "FEED [J]"
+	feed_btn.custom_minimum_size = Vector2(84.0, 30.0)
+	feed_btn.add_theme_font_size_override("font_size", 12)
+	feed_btn.add_theme_color_override("font_color", COL_CYAN)
+	feed_btn.pressed.connect(func() -> void:
+		set_open(false)
+		gatto_feed_requested.emit()
+	)
+	header_bar.add_child(feed_btn)
 
 	var garage_btn := Button.new()
 	garage_btn.name = "ReturnToGarageButton"

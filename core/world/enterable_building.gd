@@ -5,6 +5,8 @@ extends Node3D
 ## floor, 4 walls (wide open doorway + lintel), roof with interior skylight/neon
 ## strip light, cover crates, server racks, and a loot cache inside.
 
+const InteriorActivitiesScript = preload("res://core/world/interior_activities.gd")
+
 @export var width: float = 11.0
 @export var depth: float = 9.0
 @export var height: float = 4.6
@@ -13,6 +15,7 @@ extends Node3D
 @export var door_height: float = 3.0
 @export var accent_color: Color = Color(0.18, 0.90, 1.0)
 @export var hub_id: String = "nyc_spire"
+@export var interior_style: String = "corp_office" # "corp_office" | "diner_bar" | "bunker" | "black_market_shop"
 @export var spawn_guards: bool = true
 
 var _built: bool = false
@@ -97,9 +100,12 @@ func build_structure() -> void:
 			cache.position = Vector3(0.0, 0.22, -depth * 0.5 + 1.8)
 			add_child(cache)
 
+	# 9b. Interactive micro-activities inside shops, diners, bunkers, and corporate offices
+	InteriorActivitiesScript.populate_interior(self, interior_style, hub_id, accent_color)
+
 	# 10. Optional outpost signage above doorway
 	var sign_lbl := Label3D.new()
-	sign_lbl.text = "MEGACORP OUTPOST"
+	sign_lbl.text = InteriorActivitiesScript.get_sign_title(interior_style)
 	sign_lbl.position = Vector3(0.0, height - 0.35, depth * 0.5 + 0.14)
 	sign_lbl.font_size = 28
 	sign_lbl.pixel_size = 0.0085

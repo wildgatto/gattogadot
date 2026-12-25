@@ -100,6 +100,17 @@ var _unlock_equip_btn: Button = null
 var _unlock_banner_timer: float = 0.0
 var _unlock_banner_id: String = ""
 var _unlock_banner_hovered: bool = false
+var _radio_pill_panel: PanelContainer = null
+var _radio_station_label: Label = null
+var _radio_track_label: Label = null
+var _radio_chyron_panel: PanelContainer = null
+var _radio_chyron_header: Label = null
+var _radio_chyron_body: Label = null
+var _radio_chyron_timer: float = 0.0
+var _gatto_ticker_panel: PanelContainer = null
+var _gatto_ticker_label: Label = null
+var _gatto_ticker_timer: float = 0.0
+var _gatto_ticker_enabled: bool = true
 
 @onready var _boss_backdrop: PanelContainer = get_node_or_null("%BossBackdrop") as PanelContainer
 @onready var _boss_name_label: Label = get_node_or_null("%BossNameLabel") as Label
@@ -126,6 +137,8 @@ func _ready() -> void:
 	_build_milestone10_overlays()
 	_build_heat_indicator()
 	_build_sidekick_unlock_banner()
+	_build_phase4_overlays()
+	_load_gatto_ticker_setting()
 	var sb := get_node_or_null("/root/SignalBus")
 	if sb != null and sb.has_signal("ai_log_message") and not sb.ai_log_message.is_connected(show_log):
 		sb.ai_log_message.connect(show_log)
@@ -214,6 +227,16 @@ func _process(delta: float) -> void:
 			_camera_mode_pill.add_theme_stylebox_override("normal", _make_panel_style(base_border.lerp(flash_border, t)))
 			_camera_mode_pill.modulate = Color.WHITE.lerp(Color(0.55, 1.0, 1.0), t * 0.85)
 	_tick_heat_pursuit_pulse(delta)
+	if _radio_chyron_timer > 0.0:
+		_radio_chyron_timer = maxf(_radio_chyron_timer - delta, 0.0)
+		if _radio_chyron_panel != null:
+			_radio_chyron_panel.visible = _radio_chyron_timer > 0.0
+			_radio_chyron_panel.modulate = Color(1.0, 1.0, 1.0, clampf(_radio_chyron_timer / 0.75, 0.0, 1.0))
+	if _gatto_ticker_timer > 0.0:
+		_gatto_ticker_timer = maxf(_gatto_ticker_timer - delta, 0.0)
+		if _gatto_ticker_panel != null:
+			_gatto_ticker_panel.visible = _gatto_ticker_enabled and _gatto_ticker_timer > 0.0
+			_gatto_ticker_panel.modulate = Color(1.0, 1.0, 1.0, clampf(_gatto_ticker_timer / 0.65, 0.0, 1.0))
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -401,7 +424,7 @@ func _build_milestone10_overlays() -> void:
 	# Compact bottom-left keybind strip
 	_keybind_strip = Label.new()
 	_keybind_strip.name = "KeybindStrip"
-	_keybind_strip.text = "LMB Shoot | E Interact | G Vehicles | X Shield | F4 View | F3 Shoulder | M Map | Esc Pause | H Help"
+	_keybind_strip.text = "LMB Shoot | E Interact | G Vehicles | [ ] Radio | J GattoFeed | Shift+J Air | M Map | Esc Pause | H Help"
 	_keybind_strip.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	_keybind_strip.offset_left = 18.0
 	_keybind_strip.offset_right = 760.0
@@ -430,9 +453,10 @@ func _build_milestone10_overlays() -> void:
 		"WASD: Move    |    Space: Jump / Glide    |    Shift: Sprint\n" +
 		"LMB: Shoot    |    RMB: Aim / Zoom    |    R: Reload\n" +
 		"1-4 / Tab: Switch Weapon    |    E: Interact\n" +
-		"G: Vehicle Selector    |    V: Summon Vehicle    |    X: Holo-Shield\n" +
-		"F4: Camera View (1P / 3P)    |    F3: Swap 3P Shoulder\n" +
-		"M / N: 50-State Map    |    I / B: Workbench    |    Esc: Pause / Sidekick"
+		"G: Vehicle Selector    |    V: Recon Drone    |    X: Holo-Shield\n" +
+		"[ / ]: Pirate Radio (In Vehicle)    |    J: GattoFeed Wire\n" +
+		"Shift+J: Air Support    |    F4: Camera View    |    F3: Shoulder\n" +
+		"M / N: 50-State Map    |    I / B: Workbench    |    Esc: Pause"
 	)
 	help_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	help_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -1263,3 +1287,156 @@ func hide_target_gauge() -> void:
 	_target_hide_timer = 0.0
 	if _target_backdrop != null:
 		_target_backdrop.visible = false
+
+
+func _load_gatto_ticker_setting() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load("user://settings.cfg") == OK:
+		_gatto_ticker_enabled = bool(cfg.get_value("hud", "gatto_feed_ticker_enabled", true))
+	else:
+		_gatto_ticker_enabled = true
+
+
+func _build_phase4_overlays() -> void:
+	# Pirate Radio Station Pill (bottom-right above LoadoutBackdrop, only visible in vehicle)
+	_radio_pill_panel = PanelContainer.new()
+	_radio_pill_panel.name = "PirateRadioPill"
+	_radio_pill_panel.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_radio_pill_panel.offset_left = -384.0
+	_radio_pill_panel.offset_right = -24.0
+	_radio_pill_panel.offset_top = -176.0
+	_radio_pill_panel.offset_bottom = -126.0
+	var rsb := _make_panel_style(Color(0.22, 0.94, 1.0, 0.85))
+	rsb.set_content_margin_all(7)
+	_radio_pill_panel.add_theme_stylebox_override("panel", rsb)
+	_radio_pill_panel.visible = false
+	_radio_pill_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_radio_pill_panel)
+
+	var rv := VBoxContainer.new()
+	rv.add_theme_constant_override("separation", 1)
+	_radio_pill_panel.add_child(rv)
+
+	_radio_station_label = Label.new()
+	_radio_station_label.text = "[ / ]  REBEL SYNTH"
+	_radio_station_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_radio_station_label.add_theme_font_size_override("font_size", 12)
+	_radio_station_label.modulate = Color(0.22, 0.94, 1.0)
+	rv.add_child(_radio_station_label)
+
+	_radio_track_label = Label.new()
+	_radio_track_label.text = "Neon Asphalt Drift"
+	_radio_track_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_radio_track_label.clip_text = true
+	_radio_track_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_radio_track_label.add_theme_font_size_override("font_size", 11)
+	_radio_track_label.modulate = Color(0.86, 0.92, 0.98)
+	rv.add_child(_radio_track_label)
+
+	# Breaking-News Radio Chyron (right above Radio Pill, only while driving)
+	_radio_chyron_panel = PanelContainer.new()
+	_radio_chyron_panel.name = "RadioBulletinChyron"
+	_radio_chyron_panel.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_radio_chyron_panel.offset_left = -416.0
+	_radio_chyron_panel.offset_right = -24.0
+	_radio_chyron_panel.offset_top = -246.0
+	_radio_chyron_panel.offset_bottom = -182.0
+	var csb := _make_panel_style(Color(1.0, 0.78, 0.22, 0.95))
+	csb.bg_color = Color(0.08, 0.05, 0.03, 0.90)
+	csb.set_border_width_all(2)
+	csb.set_content_margin_all(8)
+	_radio_chyron_panel.add_theme_stylebox_override("panel", csb)
+	_radio_chyron_panel.visible = false
+	_radio_chyron_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_radio_chyron_panel)
+
+	var cv := VBoxContainer.new()
+	cv.add_theme_constant_override("separation", 2)
+	_radio_chyron_panel.add_child(cv)
+
+	_radio_chyron_header = Label.new()
+	_radio_chyron_header.text = "● BREAKING BULLETIN"
+	_radio_chyron_header.add_theme_font_size_override("font_size", 11)
+	_radio_chyron_header.modulate = Color(1.0, 0.80, 0.22)
+	cv.add_child(_radio_chyron_header)
+
+	_radio_chyron_body = Label.new()
+	_radio_chyron_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_radio_chyron_body.add_theme_font_size_override("font_size", 11)
+	_radio_chyron_body.modulate = Color(0.98, 0.96, 0.92)
+	cv.add_child(_radio_chyron_body)
+
+	# GattoFeed Breaking-News Ticker strip (top-left below TacticalMinimap, toggleable in Settings)
+	_gatto_ticker_panel = PanelContainer.new()
+	_gatto_ticker_panel.name = "GattoFeedTicker"
+	_gatto_ticker_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_gatto_ticker_panel.offset_left = 20.0
+	_gatto_ticker_panel.offset_right = 382.0
+	_gatto_ticker_panel.offset_top = 180.0
+	_gatto_ticker_panel.offset_bottom = 224.0
+	var tsb := _make_panel_style(Color(0.22, 0.96, 0.72, 0.90))
+	tsb.bg_color = Color(0.03, 0.08, 0.11, 0.90)
+	tsb.set_content_margin_all(7)
+	_gatto_ticker_panel.add_theme_stylebox_override("panel", tsb)
+	_gatto_ticker_panel.visible = false
+	_gatto_ticker_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_gatto_ticker_panel)
+
+	_gatto_ticker_label = Label.new()
+	_gatto_ticker_label.text = ""
+	_gatto_ticker_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_gatto_ticker_label.add_theme_font_size_override("font_size", 11)
+	_gatto_ticker_label.modulate = Color(0.88, 1.0, 0.95)
+	_gatto_ticker_panel.add_child(_gatto_ticker_label)
+
+
+func update_radio_hud(is_visible_now: bool, station_name: String, subtitle: String, accent_color: Color = Color(0.22, 0.94, 1.0)) -> void:
+	if _radio_pill_panel == null:
+		return
+	_radio_pill_panel.visible = is_visible_now
+	if not is_visible_now:
+		_radio_chyron_timer = 0.0
+		if _radio_chyron_panel != null:
+			_radio_chyron_panel.visible = false
+		return
+	var sb := _make_panel_style(accent_color)
+	sb.set_content_margin_all(7)
+	_radio_pill_panel.add_theme_stylebox_override("panel", sb)
+	if _radio_station_label != null:
+		_radio_station_label.text = "[ / ]  %s" % station_name.to_upper()
+		_radio_station_label.modulate = accent_color
+	if _radio_track_label != null:
+		_radio_track_label.text = subtitle
+
+
+func show_radio_bulletin(headline: String, station_name: String = "OMNISYNERGY BREAKING", duration: float = 8.0) -> void:
+	if _radio_chyron_panel == null or headline.strip_edges().is_empty():
+		return
+	if _radio_chyron_header != null:
+		_radio_chyron_header.text = "● %s" % station_name.to_upper()
+	if _radio_chyron_body != null:
+		_radio_chyron_body.text = headline.strip_edges()
+	_radio_chyron_timer = maxf(duration, 2.0)
+	_radio_chyron_panel.modulate = Color.WHITE
+	_radio_chyron_panel.visible = true
+
+
+func show_gatto_feed_ticker(headline: String, accent_color: Color = Color(0.22, 0.96, 0.72), duration: float = 6.5) -> void:
+	if not _gatto_ticker_enabled or _gatto_ticker_panel == null or headline.strip_edges().is_empty():
+		return
+	var tsb := _make_panel_style(accent_color)
+	tsb.bg_color = Color(0.03, 0.08, 0.11, 0.90)
+	tsb.set_content_margin_all(7)
+	_gatto_ticker_panel.add_theme_stylebox_override("panel", tsb)
+	if _gatto_ticker_label != null:
+		_gatto_ticker_label.text = "%s  [J]" % headline.strip_edges()
+	_gatto_ticker_timer = maxf(duration, 2.0)
+	_gatto_ticker_panel.modulate = Color.WHITE
+	_gatto_ticker_panel.visible = true
+
+
+func set_gatto_feed_ticker_enabled(enabled: bool) -> void:
+	_gatto_ticker_enabled = enabled
+	if not enabled and _gatto_ticker_panel != null:
+		_gatto_ticker_timer = 0.0
+		_gatto_ticker_panel.visible = false

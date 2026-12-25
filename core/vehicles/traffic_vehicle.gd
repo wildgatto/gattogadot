@@ -679,6 +679,10 @@ func _hijack_and_mount(actor: CharacterBody3D) -> void:
 
 	if first_hijack:
 		hijacked.emit(self, actor)
+		var sb := get_node_or_null("/root/SignalBus")
+		if sb != null and sb.has_signal("objective_event"):
+			var arch_tag := "patrol" if archetype == Archetype.PATROL else ("hauler" if archetype == Archetype.HAULER else "civilian")
+			sb.objective_event.emit("vehicle_hijacked", vehicle_display_name, PackedStringArray([arch_tag, megacorp_name]), actor)
 
 	_rider = actor
 	_rider_collision_layer = _rider.collision_layer

@@ -401,6 +401,8 @@ static func spawn_walk_in_outposts_and_cave(root: Node3D, hub_id: String, anchor
 			{"xz": Vector2(-24.0, 12.0), "yaw": 35.0, "accent": Color(0.18, 0.90, 1.0)},
 			{"xz": Vector2(26.0, 14.0), "yaw": -40.0, "accent": Color(1.0, 0.62, 0.16)},
 		]
+		var styles: Array[String] = ["corp_office", "diner_bar", "bunker", "black_market_shop"]
+		var base_style_idx := absi(hub_id.hash()) % styles.size()
 		var outpost_count := 1 if family == "nyc_hero" else 2
 		for oi in range(outpost_count):
 			var sp: Dictionary = outpost_spots[oi]
@@ -411,6 +413,7 @@ static func spawn_walk_in_outposts_and_cave(root: Node3D, hub_id: String, anchor
 				if building != null:
 					building.name = "WalkInOutpost_%d" % oi
 					building.set("hub_id", hub_id)
+					building.set("interior_style", styles[(base_style_idx + oi) % styles.size()])
 					building.set("accent_color", sp["accent"])
 					building.position = Vector3(oxz.x, oy, oxz.y)
 					building.rotation_degrees.y = float(sp["yaw"])

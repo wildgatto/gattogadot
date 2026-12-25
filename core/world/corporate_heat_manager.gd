@@ -359,6 +359,8 @@ func _complete_evasion(prev_level: int) -> void:
 	var sb := get_node_or_null("/root/SignalBus")
 	if sb != null and sb.has_signal("ai_log_message"):
 		sb.ai_log_message.emit("[OVERRIDE] Compliance Evaded! Bonus: +%d XP, +%d CR." % [xp_bonus, credit_bonus])
+	if sb != null and sb.has_signal("objective_event"):
+		sb.objective_event.emit("pursuit_evaded", active_hub_id, PackedStringArray([str(prev_level), active_state_code]), self)
 
 
 func _deploy_reinforcements_for_tier(level: int) -> void:
@@ -420,6 +422,8 @@ func _spawn_interceptor_cruiser(host: Node, player_pos: Vector3, heat_lvl: int) 
 
 
 func _get_player() -> Node3D:
+	if not is_inside_tree():
+		return null
 	var tree := get_tree()
 	if tree == null:
 		return null
@@ -430,6 +434,8 @@ func _get_player() -> Node3D:
 
 
 func _show_hud_toast(msg: String, duration: float = 3.5) -> void:
+	if not is_inside_tree():
+		return
 	var tree := get_tree()
 	if tree == null:
 		return
@@ -445,6 +451,8 @@ func _emit_heat(force: bool) -> void:
 		return
 	_last_emitted_level = lvl
 	heat_changed.emit(lvl, bonus, active_hub_id)
+	if not is_inside_tree():
+		return
 	var tree := get_tree()
 	if tree != null:
 		var hud := tree.get_first_node_in_group("combat_hud")
@@ -460,6 +468,8 @@ func _emit_pursuit(force: bool) -> void:
 	_last_emitted_state = pursuit_state
 	_last_emitted_progress = snapped_prog
 	pursuit_state_changed.emit(pursuit_state, evade_progress, lvl)
+	if not is_inside_tree():
+		return
 	var tree := get_tree()
 	if tree != null:
 		var hud := tree.get_first_node_in_group("combat_hud")

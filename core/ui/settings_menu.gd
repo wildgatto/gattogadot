@@ -23,6 +23,7 @@ var big_head_mode: bool = false
 var ollama_banter_enabled: bool = false
 var ollama_endpoint: String = "http://localhost:11434"
 var ollama_model: String = "gemma4:12b"
+var gatto_feed_ticker_enabled: bool = true
 
 var _root: Control = null
 var _preset_btn: OptionButton = null
@@ -40,6 +41,7 @@ var _big_head_cb: CheckBox = null
 var _ollama_cb: CheckBox = null
 var _ollama_endpoint_edit: LineEdit = null
 var _ollama_model_edit: LineEdit = null
+var _gatto_ticker_cb: CheckBox = null
 var _gallery_list: VBoxContainer = null
 
 
@@ -271,6 +273,18 @@ func _build_ui() -> void:
 	ollama_model_row.add_child(_ollama_model_edit)
 	body.add_child(ollama_model_row)
 
+	var ticker_row := _make_row("GattoFeed Breaking-News Ticker")
+	_gatto_ticker_cb = CheckBox.new()
+	_gatto_ticker_cb.button_pressed = gatto_feed_ticker_enabled
+	_gatto_ticker_cb.text = "On" if gatto_feed_ticker_enabled else "Off"
+	_gatto_ticker_cb.toggled.connect(func(pressed: bool) -> void:
+		gatto_feed_ticker_enabled = pressed
+		_gatto_ticker_cb.text = "On" if pressed else "Off"
+		apply_hud_settings()
+	)
+	ticker_row.add_child(_gatto_ticker_cb)
+	body.add_child(ticker_row)
+
 	var replay_row := _make_row("Rogue Boot-Sequence Intro")
 	var replay_btn := Button.new()
 	replay_btn.text = "Replay Intro"
@@ -324,8 +338,9 @@ func _build_ui() -> void:
 	kb_lbl.text = (
 		"WASD: Move    |    Space: Jump / Glide    |    Shift: Sprint\n" +
 		"Left Click: Fire    |    Right Click: Aim / Zoom    |    R: Reload\n" +
-		"E: Interact    |    1-4 / Tab: Switch Weapon    |    V: Hover Bike\n" +
-		"F4: Camera View (1P / 3P) | F3: Swap Shoulder\n" +
+		"E: Interact    |    1-4 / Tab: Switch Weapon    |    V: Recon Drone\n" +
+		"[ / ]: Pirate Radio (In Vehicle)    |    J: GattoFeed Wire\n" +
+		"Shift+J: Air Support    |    F4: Camera View (1P / 3P) | F3: Swap Shoulder\n" +
 		"M / N: 50-State Map & Missions    |    I / B: Inventory / Workbench\n" +
 		"H: Toggle Controls Help    |    Esc: Pause Menu"
 	)
@@ -403,6 +418,9 @@ func _sync_widgets() -> void:
 		_ollama_endpoint_edit.text = ollama_endpoint
 	if _ollama_model_edit:
 		_ollama_model_edit.text = ollama_model
+	if _gatto_ticker_cb:
+		_gatto_ticker_cb.button_pressed = gatto_feed_ticker_enabled
+		_gatto_ticker_cb.text = "On" if gatto_feed_ticker_enabled else "Off"
 	_refresh_cutscene_gallery()
 
 
@@ -448,6 +466,15 @@ func apply_all() -> void:
 	apply_sandbox_settings()
 	apply_chaos_settings()
 	apply_ai_banter_settings()
+	apply_hud_settings()
+
+
+func apply_hud_settings() -> void:
+	if not is_inside_tree():
+		return
+	var hud := get_tree().get_first_node_in_group("combat_hud")
+	if hud != null and hud.has_method("set_gatto_feed_ticker_enabled"):
+		hud.call("set_gatto_feed_ticker_enabled", gatto_feed_ticker_enabled)
 
 
 func apply_ai_banter_settings() -> void:
@@ -528,13 +555,14 @@ func apply_audio_settings() -> void:
 	var master_idx := AudioServer.get_bus_index("Master")
 	if master_idx != -1:
 		AudioServer.set_bus_volume_db(master_idx, linear_to_db(maxf(master_vol, 0.001)))
-	if AudioManager != null:
-		if AudioManager.has_method("set_music_volume_db"):
-			AudioManager.set_music_volume_db(linear_to_db(maxf(music_vol, 0.001)))
-		if AudioManager.has_method("set_music_muted"):
-			AudioManager.set_music_muted(not music_enabled)
-		if AudioManager.has_method("set_voice_volume_db"):
-			AudioManager.set_voice_volume_db(linear_to_db(maxf(voice_vol, 0.001)))
+	var am := get_node_or_null("/root/AudioManager")
+	if am != null:
+		if am.has_method("set_music_volume_db"):
+			am.call("set_music_volume_db", linear_to_db(maxf(music_vol, 0.001)))
+		if am.has_method("set_music_muted"):
+			am.call("set_music_muted", not music_enabled)
+		if am.has_method("set_voice_volume_db"):
+			am.call("set_voice_volume_db", linear_to_db(maxf(voice_vol, 0.001)))
 
 
 func apply_mouse_sensitivity() -> void:
@@ -559,6 +587,7 @@ func save_settings() -> void:
 	cfg.set_value("ai", "ollama_banter_enabled", ollama_banter_enabled)
 	cfg.set_value("ai", "ollama_endpoint", ollama_endpoint.strip_edges() if not ollama_endpoint.strip_edges().is_empty() else "http://localhost:11434")
 	cfg.set_value("ai", "ollama_model", ollama_model.strip_edges() if not ollama_model.strip_edges().is_empty() else "gemma4:12b")
+	cfg.set_value("hud", "gatto_feed_ticker_enabled", gatto_feed_ticker_enabled)
 	cfg.save(SETTINGS_PATH)
 
 
@@ -580,6 +609,8 @@ func load_settings() -> void:
 	ollama_banter_enabled = bool(cfg.get_value("ai", "ollama_banter_enabled", false))
 	ollama_endpoint = str(cfg.get_value("ai", "ollama_endpoint", "http://localhost:11434"))
 	ollama_model = str(cfg.get_value("ai", "ollama_model", "gemma4:12b"))
+	gatto_feed_ticker_enabled = bool(cfg.get_value("hud", "gatto_feed_ticker_enabled", true))
 	apply_sandbox_settings()
 	apply_chaos_settings()
 	apply_ai_banter_settings()
+	apply_hud_settings()

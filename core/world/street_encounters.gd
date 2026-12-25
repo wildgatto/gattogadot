@@ -319,6 +319,9 @@ func _update_convoy_encounter(enc: Dictionary, delta: float) -> void:
 			_announce("COMMS: Convoy neutralized — bonus +180 XP & +140 CR transferred!")
 			var drop_p := hauler.global_position if (hauler != null and is_instance_valid(hauler)) else global_position
 			_grant_rewards(180, 140, drop_p, false)
+			var sb_c := get_node_or_null("/root/SignalBus")
+			if sb_c != null and sb_c.has_signal("objective_event"):
+				sb_c.objective_event.emit("convoy_destroyed", active_hub_id, PackedStringArray(["convoy", megacorp_name]), self)
 		enc["completed"] = true
 		return
 
@@ -430,6 +433,9 @@ func _update_shakedown_encounter(enc: Dictionary) -> void:
 		var civ_pos: Vector3 = enc.get("civ_pos", global_position)
 		_grant_rewards(120, 95, civ_pos, false)
 		_announce("[CITIZEN RADIO] Thanks for pulling those goons off me! Sending +95 CR & +120 XP.")
+		var sb_r := get_node_or_null("/root/SignalBus")
+		if sb_r != null and sb_r.has_signal("objective_event"):
+			sb_r.objective_event.emit("civilian_rescued", active_hub_id, PackedStringArray(["rescue", megacorp_name]), self)
 		var marker := enc.get("marker", null) as Node3D
 		if marker != null and is_instance_valid(marker):
 			marker.queue_free()
