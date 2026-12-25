@@ -9,6 +9,7 @@ extends CanvasLayer
 
 const SidekickCatalogScript = preload("res://core/companions/sidekick_catalog.gd")
 const CombatVFX = preload("res://core/combat/combat_vfx.gd")
+const GamepadInputManagerScript = preload("res://core/input/gamepad_input_manager.gd")
 
 const ELEMENT_COLORS: Dictionary = {
 	"KINETIC": Color(0.97, 0.98, 1.0),
@@ -185,6 +186,11 @@ var _sidekick_hp_bar: ProgressBar = null
 var _shield_sys_label: Label = null
 var _camera_mode_pill: Label = null
 var _camera_pill_flash_timer: float = 0.0
+var _last_camera_mode_idx: int = 0
+var _last_camera_shoulder_sign: float = 1.0
+var _raw_prompt_text: String = ""
+var _help_body_label: Label = null
+var _input_mode: String = "kbm"
 var _unlock_banner: PanelContainer = null
 var _unlock_portrait: TextureRect = null
 var _unlock_badge: Label = null
@@ -239,6 +245,59 @@ func _ready() -> void:
 	var sb := get_node_or_null("/root/SignalBus")
 	if sb != null and sb.has_signal("ai_log_message") and not sb.ai_log_message.is_connected(show_log):
 		sb.ai_log_message.connect(show_log)
+	_connect_gamepad_manager()
+	call_deferred("_connect_gamepad_manager")
+
+
+func _connect_gamepad_manager() -> void:
+	_input_mode = GamepadInputManagerScript.get_input_mode()
+	_apply_input_mode_glyphs(_input_mode)
+	if get_tree() == null:
+		return
+	var mgr := get_tree().get_first_node_in_group("gamepad_input_manager")
+	if mgr != null and mgr.has_signal("input_mode_changed"):
+		if not mgr.is_connected("input_mode_changed", _on_input_mode_changed):
+			mgr.connect("input_mode_changed", _on_input_mode_changed)
+
+
+func _on_input_mode_changed(mode: String) -> void:
+	_input_mode = mode
+	_apply_input_mode_glyphs(mode)
+
+
+func _apply_input_mode_glyphs(mode: String) -> void:
+	var is_pad := (mode == "gamepad")
+	if _keybind_strip != null:
+		if is_pad:
+			_keybind_strip.text = "[RT] Fire | [LT] Aim | [X] Interact/Reload | [LB] Wheel | [RB] Gadget | [B] Holo | [D-Up] Map | [D-Down] Vehicles | [Start] Pause"
+		else:
+			_keybind_strip.text = "LMB Shoot | E Interact | G Vehicles | [ ] Radio | J GattoFeed | Shift+J Air | M Map | Esc Pause | H Help"
+	if _help_body_label != null:
+		if is_pad:
+			_help_body_label.text = (
+				"CONTROLS (GAMEPAD / STEAM DECK)\n\n" +
+				"Left Stick: Move / Steer    |    L3: Sprint    |    A: Jump / Glide\n" +
+				"Right Stick: Look / Aim    |    RT: Fire / Gas    |    LT: ADS / Brake\n" +
+				"X: Interact / Hijack / Reload    |    Y: Cycle Weapon\n" +
+				"LB (Hold): Radial Wheel    |    RB: Throw Gadget    |    B: Holo / Exit\n" +
+				"R3: Camera View    |    D-Up: Map    |    D-Down: Vehicles\n" +
+				"D-Left/Right: Radio (Driving) / Gadget (Foot)\n" +
+				"Start: Pause    |    Back/View: GattoFeed"
+			)
+		else:
+			_help_body_label.text = (
+				"CONTROLS\n\n" +
+				"WASD: Move    |    Space: Jump / Glide    |    Shift: Sprint\n" +
+				"LMB: Shoot    |    RMB: Aim / Zoom    |    R: Reload\n" +
+				"1-4 / Tab: Switch Weapon    |    E: Interact\n" +
+				"G: Vehicle Selector    |    V: Recon Drone    |    X: Holo-Shield\n" +
+				"[ / ]: Pirate Radio (In Vehicle)    |    J: GattoFeed Wire\n" +
+				"Shift+J: Air Support    |    F4: Camera View    |    F3: Shoulder\n" +
+				"M / N: 50-State Map    |    I / B: Workbench    |    Esc: Pause"
+			)
+	set_camera_mode_display(_last_camera_mode_idx, _last_camera_shoulder_sign, false)
+	if not _raw_prompt_text.is_empty():
+		set_prompt(_raw_prompt_text)
 
 
 func _make_panel_style(border_color: Color = Color(0.18, 0.85, 1.0, 0.65)) -> StyleBoxFlat:
@@ -561,6 +620,7 @@ func _build_milestone10_overlays() -> void:
 	add_child(_help_overlay)
 
 	var help_lbl := Label.new()
+	_help_body_label = help_lbl
 	help_lbl.text = (
 		"CONTROLS\n\n" +
 		"WASD: Move    |    Space: Jump / Glide    |    Shift: Sprint\n" +
@@ -1008,16 +1068,19 @@ func update_shield_system_hud(core_name: String, holo_active: bool, holo_pct: fl
 
 
 func set_camera_mode_display(mode_index: int, shoulder_sign: float, flash: bool = false) -> void:
+	_last_camera_mode_idx = clampi(mode_index, 0, 2)
+	_last_camera_shoulder_sign = shoulder_sign
 	if _camera_mode_pill == null:
 		return
+	var cam_key := "[R3]" if _input_mode == "gamepad" else "[F4]"
 	var side := "R" if shoulder_sign >= 0.0 else "L"
-	match clampi(mode_index, 0, 2):
+	match _last_camera_mode_idx:
 		1:
-			_camera_mode_pill.text = "[F4] CAM: 3RD SHOULDER (%s)  |  [F3] SWAP" % side
+			_camera_mode_pill.text = "%s CAM: 3RD SHOULDER (%s)  |  [F3] SWAP" % [cam_key, side]
 		2:
-			_camera_mode_pill.text = "[F4] CAM: 3RD WIDE (%s)  |  [F3] SWAP" % side
+			_camera_mode_pill.text = "%s CAM: 3RD WIDE (%s)  |  [F3] SWAP" % [cam_key, side]
 		_:
-			_camera_mode_pill.text = "[F4] CAM: 1ST PERSON"
+			_camera_mode_pill.text = "%s CAM: 1ST PERSON" % cam_key
 	if flash:
 		_camera_pill_flash_timer = 0.65
 		_camera_mode_pill.add_theme_stylebox_override("normal", _make_panel_style(Color(0.45, 1.0, 1.0, 1.0)))
@@ -1341,11 +1404,14 @@ func _refresh_slot_ui() -> void:
 
 
 func set_prompt(prompt_text: String) -> void:
+	_raw_prompt_text = prompt_text.strip_edges()
 	if _prompt_label == null:
 		return
-	var clean := prompt_text.strip_edges()
-	_prompt_label.text = clean
-	_prompt_label.visible = not clean.is_empty()
+	var display_txt := _raw_prompt_text
+	if _input_mode == "gamepad" and not display_txt.is_empty():
+		display_txt = display_txt.replace("[E]", "[X]")
+	_prompt_label.text = display_txt
+	_prompt_label.visible = not display_txt.is_empty()
 
 
 func toggle_controls_help() -> void:

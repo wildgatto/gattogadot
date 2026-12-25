@@ -12,6 +12,7 @@ extends CharacterBody3D
 ## - Auto-swap for models/vehicles/veh_vtol_skimmer.glb if present
 
 const GLBModelLoader = preload("res://core/world/glb_model_loader.gd")
+const GamepadInputManagerScript = preload("res://core/input/gamepad_input_manager.gd")
 
 const MODEL_PATHS: Array[String] = [
 	"res://models/vehicles/veh_vtol_skimmer.glb",
@@ -665,7 +666,7 @@ func _sample_ground_y(pos_xz: Vector3) -> float:
 func _unhandled_input(event: InputEvent) -> void:
 	if _rider == null:
 		return
-	if event.is_action_pressed("interact"):
+	if event.is_action_pressed("interact") or event.is_action_pressed("gamepad_holo_cancel"):
 		if _mount_cooldown > 0.0:
 			get_viewport().set_input_as_handled()
 			return
@@ -783,8 +784,13 @@ func _physics_process(delta: float) -> void:
 	var min_y := _ground_y_estimate + MIN_CLEARANCE_ABOVE_GROUND
 
 	if _rider != null:
-		var fwd_input := Input.get_axis("move_back", "move_forward")
+		var fwd_input := GamepadInputManagerScript.get_vehicle_throttle()
 		var strafe_input := Input.get_axis("move_left", "move_right")
+		var rstick := GamepadInputManagerScript.get_right_stick_vector()
+		if rstick.length_squared() > 0.0:
+			var y_sign := -1.0 if GamepadInputManagerScript.invert_y else 1.0
+			rotate_y(-rstick.x * GamepadInputManagerScript.gamepad_sensitivity * 0.85 * delta)
+			_look_pitch = clampf(_look_pitch - rstick.y * y_sign * GamepadInputManagerScript.gamepad_sensitivity * 0.65 * delta, deg_to_rad(-MAX_PITCH_DEG), deg_to_rad(MAX_PITCH_DEG))
 		_fwd_smoothed = lerpf(_fwd_smoothed, fwd_input, 1.0 - exp(-(8.5 if absf(fwd_input) > 0.01 else 10.5) * delta))
 		_strafe_smoothed = lerpf(_strafe_smoothed, strafe_input, 1.0 - exp(-(8.5 if absf(strafe_input) > 0.01 else 11.0) * delta))
 		# Keyboard A/D gently yaws in addition to strafing so mouse-free flight works cleanly
@@ -838,7 +844,7 @@ func _physics_process(delta: float) -> void:
 			var target_fov := _base_fov + (12.0 if wants_boost else 0.0)
 			_camera.fov = lerpf(_camera.fov, target_fov, 1.0 - exp(-8.0 * delta))
 
-		if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or Input.is_action_pressed("gamepad_throw_gadget"):
 			_fire_twin_plasma()
 
 		_pulse_time += delta

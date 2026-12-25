@@ -19,6 +19,7 @@ const SidekickCatalogScript = preload("res://core/companions/sidekick_catalog.gd
 const CodexPanelScript = preload("res://core/ui/codex_panel.gd")
 const SaveLoadPanelScript = preload("res://core/ui/save_load_panel.gd")
 const CombatVFX = preload("res://core/combat/combat_vfx.gd")
+const GamepadInputManagerScript = preload("res://core/input/gamepad_input_manager.gd")
 const MAIN_MENU_SCENE_PATH: String = "res://core/ui/main_menu.tscn"
 
 var _settings: CanvasLayer = null
@@ -27,6 +28,7 @@ var _sidekick_selector: CanvasLayer = null
 var _codex_overlay: CanvasLayer = null
 var _codex_panel: CodexPanelScript = null
 var _save_load_panel: CanvasLayer = null
+var _resume_btn: Button = null
 var _roster_btn: Button = null
 var _status_lbl: Label = null
 var _music_btn: Button = null
@@ -136,6 +138,9 @@ func _build_codex_overlay() -> void:
 
 
 func open_pause() -> void:
+	var wheel := get_tree().get_first_node_in_group("radial_wheel_ui") if get_tree() != null else null
+	if wheel != null and wheel.has_method("force_close"):
+		wheel.call("force_close")
 	CombatVFX.restore_time_scale()
 	visible = true
 	get_tree().paused = true
@@ -145,6 +150,8 @@ func open_pause() -> void:
 	_refresh_sidekick_buttons()
 	if _status_lbl:
 		_status_lbl.text = ""
+	if GamepadInputManagerScript.is_gamepad_active() and _resume_btn != null:
+		_resume_btn.grab_focus()
 
 
 func close_pause() -> void:
@@ -199,8 +206,8 @@ func _build_ui() -> void:
 	title.modulate = Color(0.22, 0.90, 1.0)
 	vbox.add_child(title)
 
-	var resume_btn := _make_btn("Resume", close_pause)
-	vbox.add_child(resume_btn)
+	_resume_btn = _make_btn("Resume", close_pause)
+	vbox.add_child(_resume_btn)
 
 	var garage_btn := _make_btn("Return to Scrapyard Garage", _on_scrapyard_garage)
 	garage_btn.modulate = Color(1.0, 0.82, 0.30)

@@ -7,10 +7,13 @@ const MAIN_SCENE_PATH: String = "res://scenes/main.tscn"
 const SettingsMenuScript = preload("res://core/ui/settings_menu.gd")
 const ModManagerUIScript = preload("res://core/ui/mod_manager_ui.gd")
 const SaveLoadPanelScript = preload("res://core/ui/save_load_panel.gd")
+const GamepadInputManagerScript = preload("res://core/input/gamepad_input_manager.gd")
 
 var _settings: CanvasLayer = null
 var _mod_ui: CanvasLayer = null
 var _save_load_panel: CanvasLayer = null
+var _gamepad_mgr: Node = null
+var _primary_btn: Button = null
 var _continue_btn: Button = null
 var _load_btn: Button = null
 
@@ -18,6 +21,12 @@ var _load_btn: Button = null
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	get_tree().paused = false
+	_gamepad_mgr = GamepadInputManagerScript.new()
+	_gamepad_mgr.name = "GamepadInputManager"
+	add_child(_gamepad_mgr)
+	if _gamepad_mgr.has_signal("input_mode_changed"):
+		_gamepad_mgr.connect("input_mode_changed", _on_input_mode_changed)
+
 	_settings = SettingsMenuScript.new()
 	_settings.name = "SettingsMenu"
 	add_child(_settings)
@@ -122,7 +131,10 @@ func _build_menu_ui() -> void:
 	spacer.custom_minimum_size = Vector2(0, 16)
 	vbox.add_child(spacer)
 
-	vbox.add_child(_make_menu_button("Strategic War-Room", _on_war_room))
+	_primary_btn = _make_menu_button("Strategic War-Room", _on_war_room)
+	vbox.add_child(_primary_btn)
+	if GamepadInputManagerScript.is_gamepad_active() and _primary_btn != null:
+		_primary_btn.grab_focus()
 
 	vbox.add_child(_make_menu_button("Boot Camp Tutorial", _start_tutorial))
 
@@ -219,6 +231,13 @@ func _on_harvester_gauntlet() -> void:
 		if SaveManager.has_method("load_profile"):
 			SaveManager.load_profile()
 	_deploy_to_world()
+
+
+func _on_input_mode_changed(mode: String) -> void:
+	if mode == "gamepad" and _primary_btn != null and is_instance_valid(_primary_btn):
+		var focused := get_viewport().gui_get_focus_owner() if get_viewport() != null else null
+		if focused == null and (_settings == null or not _settings.visible) and (_mod_ui == null or not _mod_ui.visible) and (_save_load_panel == null or not _save_load_panel.visible):
+			_primary_btn.grab_focus()
 
 
 func _deploy_to_world() -> void:

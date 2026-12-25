@@ -8,6 +8,7 @@ signal closed()
 
 const SETTINGS_PATH: String = "user://settings.cfg"
 const VideoCutscenePlayerScript = preload("res://core/cutscenes/video_cutscene_player.gd")
+const GamepadInputManagerScript = preload("res://core/input/gamepad_input_manager.gd")
 
 var graphics_preset: String = "high"  # "high" | "laptop_low"
 var display_mode: int = 0  # 0=Windowed, 1=Borderless, 2=Fullscreen
@@ -17,6 +18,9 @@ var music_vol: float = 0.70
 var sfx_vol: float = 0.85
 var voice_vol: float = 0.90
 var mouse_sensitivity: float = 0.0025
+var gamepad_sensitivity: float = 2.6
+var gamepad_invert_y: bool = false
+var gamepad_aim_assist: bool = true
 var unlock_all_sidekicks_sandbox: bool = false
 var chaos_events_enabled: bool = true
 var big_head_mode: bool = false
@@ -39,6 +43,10 @@ var _sfx_slider: HSlider = null
 var _voice_slider: HSlider = null
 var _sens_slider: HSlider = null
 var _sens_val_lbl: Label = null
+var _pad_sens_slider: HSlider = null
+var _pad_sens_val_lbl: Label = null
+var _pad_invert_y_cb: CheckBox = null
+var _pad_aim_assist_cb: CheckBox = null
 var _sandbox_sidekicks_cb: CheckBox = null
 var _chaos_events_cb: CheckBox = null
 var _big_head_cb: CheckBox = null
@@ -62,6 +70,8 @@ func open_panel() -> void:
 	_sync_widgets()
 	visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if GamepadInputManagerScript.is_gamepad_active() and _preset_btn != null:
+		_preset_btn.grab_focus()
 
 
 func close_panel() -> void:
@@ -237,6 +247,53 @@ func _build_ui() -> void:
 	sens_box.add_child(_sens_val_lbl)
 	sens_row.add_child(sens_box)
 	body.add_child(sens_row)
+
+	# Gamepad / Steam Deck sensitivity
+	var pad_sens_row := _make_row("Gamepad Sensitivity")
+	var pad_sens_box := HBoxContainer.new()
+	pad_sens_box.add_theme_constant_override("separation", 8)
+	_pad_sens_slider = HSlider.new()
+	_pad_sens_slider.min_value = 0.5
+	_pad_sens_slider.max_value = 6.0
+	_pad_sens_slider.step = 0.1
+	_pad_sens_slider.value = gamepad_sensitivity
+	_pad_sens_slider.custom_minimum_size = Vector2(160, 0)
+	_pad_sens_val_lbl = Label.new()
+	_pad_sens_val_lbl.custom_minimum_size = Vector2(52, 0)
+	_pad_sens_slider.value_changed.connect(func(v: float) -> void:
+		gamepad_sensitivity = v
+		if _pad_sens_val_lbl:
+			_pad_sens_val_lbl.text = "%.1f" % v
+		apply_gamepad_settings()
+	)
+	pad_sens_box.add_child(_pad_sens_slider)
+	pad_sens_box.add_child(_pad_sens_val_lbl)
+	pad_sens_row.add_child(pad_sens_box)
+	body.add_child(pad_sens_row)
+
+	var pad_inv_row := _make_row("Invert Y-Axis (Gamepad)")
+	_pad_invert_y_cb = CheckBox.new()
+	_pad_invert_y_cb.button_pressed = gamepad_invert_y
+	_pad_invert_y_cb.text = "On" if gamepad_invert_y else "Off"
+	_pad_invert_y_cb.toggled.connect(func(pressed: bool) -> void:
+		gamepad_invert_y = pressed
+		_pad_invert_y_cb.text = "On" if pressed else "Off"
+		apply_gamepad_settings()
+	)
+	pad_inv_row.add_child(_pad_invert_y_cb)
+	body.add_child(pad_inv_row)
+
+	var pad_aa_row := _make_row("Gamepad Aim Assist")
+	_pad_aim_assist_cb = CheckBox.new()
+	_pad_aim_assist_cb.button_pressed = gamepad_aim_assist
+	_pad_aim_assist_cb.text = "On" if gamepad_aim_assist else "Off"
+	_pad_aim_assist_cb.toggled.connect(func(pressed: bool) -> void:
+		gamepad_aim_assist = pressed
+		_pad_aim_assist_cb.text = "On" if pressed else "Off"
+		apply_gamepad_settings()
+	)
+	pad_aa_row.add_child(_pad_aim_assist_cb)
+	body.add_child(pad_aa_row)
 
 	# Sandbox unlock toggle
 	var sandbox_row := _make_row("Unlock All Sidekicks (Sandbox)")
@@ -455,6 +512,16 @@ func _sync_widgets() -> void:
 		_sens_slider.value = mouse_sensitivity
 	if _sens_val_lbl:
 		_sens_val_lbl.text = "%.4f" % mouse_sensitivity
+	if _pad_sens_slider:
+		_pad_sens_slider.value = gamepad_sensitivity
+	if _pad_sens_val_lbl:
+		_pad_sens_val_lbl.text = "%.1f" % gamepad_sensitivity
+	if _pad_invert_y_cb:
+		_pad_invert_y_cb.button_pressed = gamepad_invert_y
+		_pad_invert_y_cb.text = "On" if gamepad_invert_y else "Off"
+	if _pad_aim_assist_cb:
+		_pad_aim_assist_cb.button_pressed = gamepad_aim_assist
+		_pad_aim_assist_cb.text = "On" if gamepad_aim_assist else "Off"
 	if _sandbox_sidekicks_cb:
 		_sandbox_sidekicks_cb.button_pressed = unlock_all_sidekicks_sandbox
 		_sandbox_sidekicks_cb.text = "Enabled" if unlock_all_sidekicks_sandbox else "Off"
@@ -516,11 +583,16 @@ func apply_all() -> void:
 	apply_display_mode()
 	apply_audio_settings()
 	apply_mouse_sensitivity()
+	apply_gamepad_settings()
 	apply_sandbox_settings()
 	apply_chaos_settings()
 	apply_ai_banter_settings()
 	apply_hud_settings()
 	apply_atmosphere_settings()
+
+
+func apply_gamepad_settings() -> void:
+	GamepadInputManagerScript.apply_settings(gamepad_sensitivity, gamepad_invert_y, gamepad_aim_assist)
 
 
 func apply_atmosphere_settings() -> void:
@@ -650,6 +722,9 @@ func save_settings() -> void:
 	cfg.set_value("audio", "sfx", sfx_vol)
 	cfg.set_value("audio", "voice", voice_vol)
 	cfg.set_value("controls", "mouse_sensitivity", mouse_sensitivity)
+	cfg.set_value("controls", "gamepad_sensitivity", gamepad_sensitivity)
+	cfg.set_value("controls", "gamepad_invert_y", gamepad_invert_y)
+	cfg.set_value("controls", "gamepad_aim_assist", gamepad_aim_assist)
 	cfg.set_value("sandbox", "unlock_all_sidekicks", unlock_all_sidekicks_sandbox)
 	cfg.set_value("chaos", "chaos_events_enabled", chaos_events_enabled)
 	cfg.set_value("chaos", "big_head_mode", big_head_mode)
@@ -674,6 +749,10 @@ func load_settings() -> void:
 	sfx_vol = float(cfg.get_value("audio", "sfx", 0.85))
 	voice_vol = float(cfg.get_value("audio", "voice", 0.90))
 	mouse_sensitivity = float(cfg.get_value("controls", "mouse_sensitivity", 0.0025))
+	gamepad_sensitivity = clampf(float(cfg.get_value("controls", "gamepad_sensitivity", 2.6)), 0.5, 6.0)
+	gamepad_invert_y = bool(cfg.get_value("controls", "gamepad_invert_y", false))
+	gamepad_aim_assist = bool(cfg.get_value("controls", "gamepad_aim_assist", true))
+	apply_gamepad_settings()
 	unlock_all_sidekicks_sandbox = bool(cfg.get_value("sandbox", "unlock_all_sidekicks", false))
 	chaos_events_enabled = bool(cfg.get_value("chaos", "chaos_events_enabled", true))
 	big_head_mode = bool(cfg.get_value("chaos", "big_head_mode", false))

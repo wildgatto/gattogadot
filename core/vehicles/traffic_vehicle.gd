@@ -19,6 +19,7 @@ const GLBModelLoader = preload("res://core/world/glb_model_loader.gd")
 const EnemyBaseScript = preload("res://core/enemies/enemy_base.gd")
 const LootPickupScene: PackedScene = preload("res://core/combat/loot_pickup.tscn")
 const StateMapBuilderScript = preload("res://core/world/state_map_builder.gd")
+const GamepadInputManagerScript = preload("res://core/input/gamepad_input_manager.gd")
 
 const ROVER_GLB_PATHS: Array[String] = [
 	"res://packs/base_campaign/assets/models/vehicles/veh_frontier_rover.glb",
@@ -1139,7 +1140,7 @@ func _push_hud(mounted: bool) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if _rider == null:
 		return
-	if event.is_action_pressed("interact") or (event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo and (((event as InputEventKey).keycode if (event as InputEventKey).keycode != 0 else (event as InputEventKey).physical_keycode) == KEY_E)):
+	if event.is_action_pressed("interact") or event.is_action_pressed("gamepad_holo_cancel") or (event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo and (((event as InputEventKey).keycode if (event as InputEventKey).keycode != 0 else (event as InputEventKey).physical_keycode) == KEY_E)):
 		if _mount_cooldown <= 0.0:
 			_dismount(_critical_active)
 		if get_viewport() != null:
@@ -1259,8 +1260,13 @@ func _physics_process(delta: float) -> void:
 
 
 func _step_player_driving(delta: float) -> void:
-	var throttle := Input.get_axis("move_back", "move_forward")
-	var steer_in := Input.get_axis("move_right", "move_left")
+	var throttle := GamepadInputManagerScript.get_vehicle_throttle()
+	var steer_in := GamepadInputManagerScript.get_vehicle_steer()
+	var rstick := GamepadInputManagerScript.get_right_stick_vector()
+	if rstick.length_squared() > 0.0:
+		var y_sign := -1.0 if GamepadInputManagerScript.invert_y else 1.0
+		_look_yaw = clampf(_look_yaw - rstick.x * GamepadInputManagerScript.gamepad_sensitivity * 0.7 * delta, deg_to_rad(-55.0), deg_to_rad(55.0))
+		_look_pitch = clampf(_look_pitch - rstick.y * y_sign * GamepadInputManagerScript.gamepad_sensitivity * 0.55 * delta, deg_to_rad(-16.0), deg_to_rad(18.0))
 	_steer_smoothed = lerpf(_steer_smoothed, steer_in, 1.0 - exp(-STEER_SMOOTH_RATE * delta))
 
 	var steer_scale := 0.45 if absf(throttle) < 0.05 else 1.0

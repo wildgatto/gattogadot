@@ -54,6 +54,8 @@ const PirateRadioScript = preload("res://core/audio/pirate_radio.gd")
 const GattoFeedUIScript = preload("res://core/ui/gatto_feed_ui.gd")
 const InteriorActivitiesScript = preload("res://core/world/interior_activities.gd")
 const AtmosphereWeatherManagerScript = preload("res://core/world/atmosphere_weather_manager.gd")
+const GamepadInputManagerScript = preload("res://core/input/gamepad_input_manager.gd")
+const RadialWheelUIScript = preload("res://core/ui/radial_wheel_ui.gd")
 const SUNSET_HDRI_PATH := "res://packs/base_campaign/assets/environments/hdri/industrial_sunset_puresky_2k.exr"
 const CLEAR_SKY_HDRI_PATH := "res://packs/base_campaign/assets/environments/hdri/syferfontein_0d_clear_puresky_2k.exr"
 const URBAN_FACADE_SHADER: Shader = preload("res://core/visuals/urban_facade.gdshader")
@@ -104,6 +106,8 @@ var ollama_banter_client: Node = null
 var pirate_radio: Node = null
 var gatto_feed_ui: CanvasLayer = null
 var atmosphere_weather_manager: Node3D = null
+var gamepad_input_manager: Node = null
+var radial_wheel_ui: CanvasLayer = null
 var _tutorial_aggro_pause_node: Node = null
 var _active_governor: GovernorNPC = null
 var _active_zones: Dictionary = {}
@@ -361,6 +365,14 @@ func _ready() -> void:
 	if atmosphere_weather_manager.has_method("bind_scene_refs"):
 		atmosphere_weather_manager.call("bind_scene_refs", world_env, sun, player, hud)
 
+	gamepad_input_manager = GamepadInputManagerScript.new()
+	gamepad_input_manager.name = "GamepadInputManager"
+	add_child(gamepad_input_manager)
+
+	radial_wheel_ui = RadialWheelUIScript.new() as CanvasLayer
+	radial_wheel_ui.name = "RadialWheelUI"
+	add_child(radial_wheel_ui)
+
 	AssetResolver.print_model_diagnostics()
 	_upgrade_megastructure_spire()
 	var has_resume_target := (
@@ -427,6 +439,43 @@ func _unhandled_input(event: InputEvent) -> void:
 		_toggle_world_map()
 		if get_viewport():
 			get_viewport().set_input_as_handled()
+		return
+	if event.is_action_pressed("gamepad_radial_wheel"):
+		if not is_overlay_open() and radial_wheel_ui != null and radial_wheel_ui.has_method("open_wheel"):
+			radial_wheel_ui.call("open_wheel")
+			if get_viewport():
+				get_viewport().set_input_as_handled()
+		return
+	if event.is_action_pressed("gamepad_vehicle_selector"):
+		if not is_overlay_open():
+			toggle_vehicle_selector()
+			if get_viewport():
+				get_viewport().set_input_as_handled()
+		return
+	if event.is_action_pressed("gamepad_dpad_left") or event.is_action_pressed("gamepad_dpad_right"):
+		if not is_overlay_open():
+			var dir := -1 if event.is_action_pressed("gamepad_dpad_left") else 1
+			if pirate_radio != null and bool(pirate_radio.get("is_mounted")) and pirate_radio.has_method("cycle_station"):
+				pirate_radio.call("cycle_station", dir)
+			elif wacky_gadgets != null and wacky_gadgets.has_method("cycle_gadget"):
+				wacky_gadgets.call("cycle_gadget")
+			if get_viewport():
+				get_viewport().set_input_as_handled()
+		return
+	if event.is_action_pressed("gamepad_gatto_feed"):
+		_toggle_gatto_feed()
+		if get_viewport():
+			get_viewport().set_input_as_handled()
+		return
+	if event.is_action_pressed("gamepad_pause"):
+		if pause_menu != null:
+			if pause_menu.visible:
+				if not pause_menu.is_settings_open():
+					pause_menu.close_pause()
+			else:
+				pause_menu.open_pause()
+			if get_viewport():
+				get_viewport().set_input_as_handled()
 		return
 	if not (event is InputEventKey):
 		return
@@ -724,11 +773,15 @@ func _is_world_map_open() -> bool:
 
 
 func _exit_tree() -> void:
+	if radial_wheel_ui != null and radial_wheel_ui.has_method("force_close"):
+		radial_wheel_ui.call("force_close")
 	CombatVFX.restore_time_scale()
 	CombatVFX.clear_pools()
 
 
 func _close_overlay_set() -> void:
+	if radial_wheel_ui != null and radial_wheel_ui.has_method("force_close"):
+		radial_wheel_ui.call("force_close")
 	CombatVFX.restore_time_scale()
 	if _active_hub_node != null and is_instance_valid(_active_hub_node) and _active_hub_node.has_method("close_popups"):
 		_active_hub_node.call("close_popups")

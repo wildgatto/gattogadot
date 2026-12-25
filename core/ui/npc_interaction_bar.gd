@@ -12,6 +12,7 @@ signal opened(npc: Node)
 signal closed()
 
 const NpcCatalogScript = preload("res://core/npcs/npc_catalog.gd")
+const GamepadInputManagerScript = preload("res://core/input/gamepad_input_manager.gd")
 const MAX_INTERACT_DISTANCE: float = 8.5
 
 var is_open: bool = false
@@ -235,6 +236,8 @@ func open_for_npc(npc: Node3D) -> void:
 	is_open = true
 	visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if GamepadInputManagerScript.is_gamepad_active() and _btn_rumor != null:
+		_btn_rumor.grab_focus()
 	opened.emit(_active_npc)
 
 

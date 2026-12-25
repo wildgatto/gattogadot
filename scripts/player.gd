@@ -49,6 +49,7 @@ const SHIELD_SYSTEM_SCRIPT: Script = preload("res://core/combat/shield_system.gd
 const WeaponPersonalityScript = preload("res://core/combat/weapon_personality.gd")
 const WackyGadgetsScript = preload("res://core/combat/wacky_gadgets.gd")
 const CombatVFX = preload("res://core/combat/combat_vfx.gd")
+const GamepadInputManagerScript = preload("res://core/input/gamepad_input_manager.gd")
 const LOADOUT_SIZE := 4
 const HITSCAN_SPREAD_DEG := 1.2
 const CRIT_MULTIPLIER := 2.0
@@ -907,8 +908,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_outline_quad.visible = not _outline_quad.visible
 			SignalBus.ai_log_message.emit("[OVERRIDE] Ink outline pass: %s" % ("ON" if _outline_quad.visible else "OFF"))
 
-	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		if event.is_action_pressed("reload"):
+	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or GamepadInputManagerScript.is_gamepad_active():
+		if event.is_action_pressed("reload") and not _is_any_overlay_open():
 			_start_reload()
 
 	var overlay_open: bool = _is_any_overlay_open()
@@ -924,10 +925,43 @@ func _unhandled_input(event: InputEvent) -> void:
 		if air_mgr != null and air_mgr.has_method("is_targeting"):
 			air_targeting = bool(air_mgr.call("is_targeting"))
 	if not overlay_open and not air_targeting:
-		if event.is_action_pressed("weapon_wheel") or key_code == KEY_TAB:
+		if event.is_action_pressed("weapon_wheel") or event.is_action_pressed("gamepad_cycle_weapon") or key_code == KEY_TAB:
 			_cycle_slot(1)
 		elif key_code >= KEY_1 and key_code <= KEY_4:
 			_select_slot(key_code - KEY_1)
+
+	# Context-smart Gamepad [X]: interact/hijack if a prompt is active, else reload.
+	if not overlay_open and event.is_action_pressed("gamepad_interact_reload"):
+		if _current_interactable != null and _current_interactable.has_method("interact"):
+			var g_res: Variant = _current_interactable.interact(self)
+			var g_msg: String = str(g_res) if g_res != null else ""
+			interaction_triggered.emit(_current_interactable, g_msg)
+			if not g_msg.is_empty():
+				SignalBus.ai_log_message.emit(g_msg)
+			_refresh_prompt()
+		else:
+			_start_reload()
+		if get_viewport() != null:
+			get_viewport().set_input_as_handled()
+		return
+
+	# Gamepad [B]: toggle Holo-Shield on foot when no overlay is open.
+	if not overlay_open and event.is_action_pressed("gamepad_holo_cancel"):
+		if _shield_system != null and _shield_system.has_method("toggle_holo_shield"):
+			_shield_system.call("toggle_holo_shield")
+		if get_viewport() != null:
+			get_viewport().set_input_as_handled()
+		return
+
+	# Gamepad [RB]: throw active gadget.
+	if not overlay_open and event.is_action_pressed("gamepad_throw_gadget"):
+		if get_tree() != null:
+			var wg := get_tree().get_first_node_in_group("wacky_gadgets")
+			if wg != null and wg.has_method("throw_active_gadget"):
+				wg.call("throw_active_gadget")
+		if get_viewport() != null:
+			get_viewport().set_input_as_handled()
+		return
 
 	if (event.is_action_pressed("interact") or key_code == KEY_E) and not overlay_open and _current_interactable != null:
 		if _current_interactable.has_method("interact"):
@@ -1006,13 +1040,20 @@ func _physics_process(delta: float) -> void:
 		var air_mgr := get_tree().get_first_node_in_group("air_support_manager")
 		if air_mgr != null and air_mgr.has_method("is_targeting"):
 			air_targeting = bool(air_mgr.call("is_targeting"))
-	if _is_any_overlay_open():
+	var overlay_now := _is_any_overlay_open()
+	if overlay_now:
 		CombatVFX.restore_time_scale()
-	var is_ads := not air_targeting and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_action_pressed("alt_fire")
+	var radial_wheel := get_tree().get_first_node_in_group("radial_wheel_ui") if get_tree() != null else null
+	var radial_open := radial_wheel != null and bool(radial_wheel.get("is_open"))
+	var input_active := not overlay_now and not radial_open and (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or GamepadInputManagerScript.is_gamepad_active())
+	var is_ads := not air_targeting and input_active and Input.is_action_pressed("alt_fire")
+	var is_firing := not air_targeting and input_active and Input.is_action_pressed("fire")
 	_is_ads_active = is_ads
+	if input_active:
+		_process_gamepad_look_and_aim_assist(delta, is_ads, is_firing)
 	_tick_camera_recoil_and_fov(delta, is_ads)
 	_update_camera_rig(delta, is_ads, false)
-	if not air_targeting and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_action_pressed("fire"):
+	if is_firing:
 		_try_fire()
 	if is_on_floor():
 		if _player_airtime_sec >= 0.45 and get_tree() != null:
@@ -1690,6 +1731,83 @@ func _check_interactable() -> void:
 		if _current_interactable and _current_interactable.has_method("set_highlighted"):
 			_current_interactable.set_highlighted(true)
 		_refresh_prompt()
+
+
+func _process_gamepad_look_and_aim_assist(delta: float, is_ads: bool, is_firing: bool) -> void:
+	if head == null or camera == null:
+		return
+	var stick := GamepadInputManagerScript.get_right_stick_vector(GamepadInputManagerScript.LOOK_DEADZONE)
+	var sens := GamepadInputManagerScript.gamepad_sensitivity
+	var friction := 1.0
+
+	if GamepadInputManagerScript.is_gamepad_active() and GamepadInputManagerScript.aim_assist_enabled and (is_ads or is_firing):
+		var target_pt := _find_aim_assist_target()
+		if target_pt != Vector3.ZERO:
+			friction = 0.62
+			# Gentle magnetism toward the target cone without snapping or fighting player input.
+			var to_target := (target_pt - camera.global_position).normalized()
+			var fwd := -camera.global_transform.basis.z
+			var local_to := global_transform.basis.inverse() * to_target
+			var local_fwd := global_transform.basis.inverse() * fwd
+			var yaw_err := atan2(-local_to.x, -local_to.z) - atan2(-local_fwd.x, -local_fwd.z)
+			yaw_err = wrapf(yaw_err, -PI, PI)
+			var target_pitch := clampf(asin(clampf(to_target.y, -0.99, 0.99)), deg_to_rad(-80.0), deg_to_rad(80.0))
+			var pitch_err := target_pitch - head.rotation.x
+			var assist_strength := clampf(delta * (3.2 if is_ads else 2.0), 0.0, 0.14)
+			rotate_y(clampf(yaw_err * assist_strength, -0.03, 0.03))
+			head.rotation.x = clampf(head.rotation.x + clampf(pitch_err * assist_strength * 0.75, -0.02, 0.02), deg_to_rad(-80.0), deg_to_rad(80.0))
+
+	if stick.length_squared() > 0.0:
+		var y_sign := -1.0 if GamepadInputManagerScript.invert_y else 1.0
+		var ads_scale := 0.58 if is_ads else 1.0
+		rotate_y(-stick.x * sens * ads_scale * friction * delta)
+		head.rotate_x(-stick.y * y_sign * sens * 0.78 * ads_scale * friction * delta)
+		head.rotation.x = clampf(head.rotation.x, deg_to_rad(-80.0), deg_to_rad(80.0))
+		if _weapon_vm:
+			_weapon_vm.add_sway(stick * 14.0)
+
+
+func _find_aim_assist_target() -> Vector3:
+	if get_tree() == null or camera == null:
+		return Vector3.ZERO
+	var cam_pos := camera.global_position
+	var cam_fwd := -camera.global_transform.basis.z
+	var min_dot := cos(deg_to_rad(7.5))
+	var best_dot := min_dot
+	var best_pos := Vector3.ZERO
+	var best_node: Node3D = null
+	for n in get_tree().get_nodes_in_group("enemies"):
+		if not (n is Node3D) or not is_instance_valid(n):
+			continue
+		var enemy := n as Node3D
+		if enemy == self or enemy.is_in_group("allies"):
+			continue
+		if enemy.get("_dead") != null and bool(enemy.get("_dead")):
+			continue
+		var aim_pt := enemy.global_position + Vector3(0.0, 1.15, 0.0)
+		var to_enemy := aim_pt - cam_pos
+		var dist := to_enemy.length()
+		if dist < 2.0 or dist > 42.0:
+			continue
+		var dot := cam_fwd.dot(to_enemy / dist)
+		if dot > best_dot:
+			best_dot = dot
+			best_pos = aim_pt
+			best_node = enemy
+	if best_node == null or get_world_3d() == null or get_world_3d().direct_space_state == null:
+		return Vector3.ZERO
+	var q := PhysicsRayQueryParameters3D.create(cam_pos, best_pos)
+	q.exclude = [get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if not hit.is_empty():
+		var col := hit.get("collider") as Node
+		var check := col
+		while check != null:
+			if check == best_node:
+				return best_pos
+			check = check.get_parent()
+		return Vector3.ZERO
+	return best_pos
 
 
 func _refresh_prompt() -> void:

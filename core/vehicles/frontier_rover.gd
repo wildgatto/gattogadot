@@ -12,6 +12,7 @@ signal hull_changed(current_hull: float, max_hull: float)
 signal rover_destroyed()
 
 const GLBModelLoader = preload("res://core/world/glb_model_loader.gd")
+const GamepadInputManagerScript = preload("res://core/input/gamepad_input_manager.gd")
 
 const MODEL_PATHS: Array[String] = [
 	"res://models/vehicles/veh_frontier_rover.glb",
@@ -636,7 +637,7 @@ func receive_damage(amount: float, _element: int = 0) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if _rider == null:
 		return
-	if event.is_action_pressed("interact"):
+	if event.is_action_pressed("interact") or event.is_action_pressed("gamepad_holo_cancel"):
 		if _mount_cooldown > 0.0:
 			get_viewport().set_input_as_handled()
 			return
@@ -764,8 +765,13 @@ func _physics_process(delta: float) -> void:
 		velocity.y -= 24.0 * delta
 
 	if _rider != null:
-		var throttle := Input.get_axis("move_back", "move_forward")
-		var steer_input := Input.get_axis("move_right", "move_left")
+		var throttle := GamepadInputManagerScript.get_vehicle_throttle()
+		var steer_input := GamepadInputManagerScript.get_vehicle_steer()
+		var rstick := GamepadInputManagerScript.get_right_stick_vector()
+		if rstick.length_squared() > 0.0:
+			var y_sign := -1.0 if GamepadInputManagerScript.invert_y else 1.0
+			_look_yaw = clampf(_look_yaw - rstick.x * GamepadInputManagerScript.gamepad_sensitivity * 0.7 * delta, deg_to_rad(-MAX_LOOK_YAW_DEG), deg_to_rad(MAX_LOOK_YAW_DEG))
+			_look_pitch = clampf(_look_pitch - rstick.y * y_sign * GamepadInputManagerScript.gamepad_sensitivity * 0.55 * delta, deg_to_rad(-MAX_LOOK_PITCH_DEG), deg_to_rad(MAX_LOOK_PITCH_DEG))
 		var steer_rate := STEER_ACCEL_RATE if absf(steer_input) > 0.01 else STEER_CENTER_RATE
 		_steer_smoothed = lerpf(_steer_smoothed, steer_input, 1.0 - exp(-steer_rate * delta))
 		rotate_y(_steer_smoothed * turn_speed * delta * (0.45 if absf(throttle) < 0.05 else 1.0))
@@ -805,7 +811,7 @@ func _physics_process(delta: float) -> void:
 			var target_fov := _base_fov + (9.0 if wants_boost else 0.0)
 			_camera.fov = lerpf(_camera.fov, target_fov, 1.0 - exp(-7.5 * delta))
 
-		if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or Input.is_action_pressed("gamepad_throw_gadget"):
 			_fire_autocannon()
 
 		var fwd := -transform.basis.z * (throttle * speed)
