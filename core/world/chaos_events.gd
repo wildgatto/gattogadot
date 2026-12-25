@@ -210,6 +210,9 @@ func _on_ad_close_shot() -> void:
 	var hud := get_tree().get_first_node_in_group("combat_hud")
 	if hud != null and hud.has_method("show_toast"):
 		hud.call("show_toast", "POP-UP AD SHATTERED! +25 Scrap  |  +15% Fire Rate (6s)", 3.2)
+	var codex := get_tree().get_first_node_in_group("codex_achievements")
+	if codex != null and codex.has_method("record_popup_ad_shot"):
+		codex.call("record_popup_ad_shot")
 	_dismiss_active_ad(true)
 
 
@@ -469,4 +472,7 @@ class MimicBot extends CharacterBody3D:
 		var sm := get_node_or_null("/root/SaveManager")
 		if sm != null and sm.has_method("add_scrap_parts"):
 			sm.call("add_scrap_parts", 45)
+		var codex := get_tree().get_first_node_in_group("codex_achievements")
+		if codex != null and codex.has_method("record_mimic_scrapped"):
+			codex.call("record_mimic_scrapped")
 		queue_free()

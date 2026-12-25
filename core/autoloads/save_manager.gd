@@ -55,6 +55,22 @@ var defended_landmark_ids: Array[String] = []
 var unlock_all_sidekicks_sandbox: bool = false
 var equipped_shield_core: String = ""
 var owned_shield_cores: Array[String] = []
+var codex_stats: Dictionary = {
+	"states_liberated": 0,
+	"states_100_cleared": 0,
+	"landmarks_defended": 0,
+	"presidents_unlocked": 0,
+	"bosses_defeated": 0,
+	"popup_ads_shot": 0,
+	"mimics_scrapped": 0,
+	"pinata_trucks_raided": 0,
+	"highest_crit_damage": 0.0,
+	"longest_vehicle_airtime_sec": 0.0,
+	"total_enemies_scrapped": 0,
+	"dancing_enemies_eliminated": 0,
+}
+var unlocked_achievements: Array[String] = []
+var equipped_cosmetic_id: String = "default_cyan"
 
 
 func _ready() -> void:
@@ -112,6 +128,11 @@ func build_save_dict() -> Dictionary:
 			"defended_landmark_ids": defended_landmark_ids.duplicate(),
 		},
 		"shield_cores": {"equipped": equipped_shield_core, "owned": owned_shield_cores.duplicate()},
+		"codex": {
+			"stats": codex_stats.duplicate(true),
+			"unlocked_achievements": unlocked_achievements.duplicate(),
+			"equipped_cosmetic_id": equipped_cosmetic_id,
+		},
 		"endgame": {
 			"federal_core_unlocked": federal_core_unlocked,
 			"overmind_defeated": overmind_defeated,
@@ -319,6 +340,22 @@ func apply_save_dict(data: Dictionary) -> void:
 				var cid := str(entry)
 				if not cid.is_empty() and not owned_shield_cores.has(cid):
 					owned_shield_cores.append(cid)
+	var codex_v: Variant = data.get("codex", {})
+	if codex_v is Dictionary:
+		var cdx := codex_v as Dictionary
+		var cs_v: Variant = cdx.get("stats", {})
+		if cs_v is Dictionary:
+			for sk in (cs_v as Dictionary).keys():
+				codex_stats[str(sk)] = (cs_v as Dictionary)[sk]
+		var ua_v: Variant = cdx.get("unlocked_achievements", [])
+		if ua_v is Array:
+			unlocked_achievements.clear()
+			for entry in (ua_v as Array):
+				var aid := str(entry).strip_edges()
+				if not aid.is_empty() and not unlocked_achievements.has(aid):
+					unlocked_achievements.append(aid)
+		var cos_id := str(cdx.get("equipped_cosmetic_id", "default_cyan")).strip_edges().to_lower()
+		equipped_cosmetic_id = cos_id if not cos_id.is_empty() else "default_cyan"
 	var eg_v: Variant = data.get("endgame", {})
 	if eg_v is Dictionary:
 		var eg: Dictionary = eg_v

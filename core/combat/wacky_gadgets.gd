@@ -552,4 +552,7 @@ class PinataTruckNode extends CharacterBody3D:
 		var hud := get_tree().get_first_node_in_group("combat_hud")
 		if hud != null and hud.has_method("show_toast"):
 			hud.call("show_toast", "PIÑATA TRUCK CRACKED! +60 Scrap & High-Tier Cache!", 4.0)
+		var codex := get_tree().get_first_node_in_group("codex_achievements")
+		if codex != null and codex.has_method("record_pinata_raided"):
+			codex.call("record_pinata_raided")
 		queue_free()

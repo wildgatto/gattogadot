@@ -35,6 +35,11 @@ var _tracer_mat: StandardMaterial3D = null
 var _tracer_timer: float = 0.0
 var _model_root: Node3D = null
 var _trim_mats: Array[StandardMaterial3D] = []
+var _chassis_mats: Array[Material] = []
+var _secondary_mats: Array[Material] = []
+var _visor_override_active: bool = false
+var _cosmetic_visor_color: Color = Color(0.15, 0.9, 1.0, 1.0)
+var _cosmetic_emission_energy: float = 1.6
 var _reload_held: bool = false
 var _reload_dip: float = 0.0
 var _reload_tilt: float = 0.0
@@ -84,6 +89,7 @@ func _ready() -> void:
 	_collect_emissive_mats(_model_root)
 	if not has_glb:
 		_build_robotic_arms()
+	_collect_chassis_mats(self)
 
 	_muzzle_light = OmniLight3D.new()
 	_muzzle_light.position = Vector3(0.0, 0.04, -0.45)
@@ -142,6 +148,8 @@ func _orient_and_scale_weapon(root: Node3D, target_length: float) -> void:
 func _build_robotic_arms() -> void:
 	var arm_mat := StylizedMeshFactory.make_cel_material(Color(0.22, 0.25, 0.30), Color.BLACK, 0.0, element_color, 0.4)
 	var joint_mat := StylizedMeshFactory.make_cel_material(element_color, element_color, 1.4, element_color, 0.5)
+	_chassis_mats.append(arm_mat)
+	_secondary_mats.append(joint_mat)
 	var right_arm := MeshInstance3D.new()
 	right_arm.name = "RightRoboticArm"
 	var r_mesh := BoxMesh.new()
@@ -209,14 +217,77 @@ func set_weapon(weapon: ProceduralWeaponData) -> void:
 	if weapon == null:
 		return
 	element_color = ELEMENT_COLORS[weapon.element] if weapon.element >= 0 and weapon.element < ELEMENT_COLORS.size() else Color.WHITE
+	var accent := _cosmetic_visor_color if _visor_override_active else element_color
 	if _muzzle_light:
-		_muzzle_light.light_color = element_color
+		_muzzle_light.light_color = accent
 	if _tracer_mat:
-		_tracer_mat.albedo_color = element_color
-		_tracer_mat.emission = element_color
+		_tracer_mat.albedo_color = accent
+		_tracer_mat.emission = accent
 	for mat in _trim_mats:
-		mat.albedo_color = element_color
-		mat.emission = element_color
+		mat.albedo_color = accent
+		mat.emission = accent
+
+
+func apply_cosmetic(chassis_col: Color, secondary_col: Color, visor_col: Color, metallic: float = 0.65, roughness: float = 0.36, emission_energy: float = 1.6) -> void:
+	_visor_override_active = true
+	_cosmetic_visor_color = visor_col
+	_cosmetic_emission_energy = emission_energy
+	var eff_emission := emission_energy if CombatJuice.is_high_quality() else (emission_energy * 0.55)
+	for mat in _chassis_mats:
+		if mat is StandardMaterial3D:
+			var sm := mat as StandardMaterial3D
+			sm.albedo_color = chassis_col
+			sm.metallic = metallic
+			sm.roughness = roughness
+		elif mat is ShaderMaterial:
+			var shm := mat as ShaderMaterial
+			shm.set_shader_parameter("albedo_color", chassis_col)
+			shm.set_shader_parameter("base_color", chassis_col)
+			shm.set_shader_parameter("rim_color", visor_col)
+	for mat in _secondary_mats:
+		if mat is StandardMaterial3D:
+			var sm := mat as StandardMaterial3D
+			sm.albedo_color = secondary_col
+		elif mat is ShaderMaterial:
+			var shm := mat as ShaderMaterial
+			shm.set_shader_parameter("albedo_color", visor_col)
+			shm.set_shader_parameter("base_color", visor_col)
+			shm.set_shader_parameter("emission_color", visor_col)
+			shm.set_shader_parameter("emission_strength", eff_emission)
+			shm.set_shader_parameter("rim_color", visor_col)
+	for mat in _trim_mats:
+		mat.albedo_color = visor_col
+		mat.emission = visor_col
+		mat.emission_energy_multiplier = eff_emission
+	if _muzzle_light:
+		_muzzle_light.light_color = visor_col
+	if _tracer_mat:
+		_tracer_mat.albedo_color = visor_col
+		_tracer_mat.emission = visor_col
+
+
+func _collect_chassis_mats(node: Node) -> void:
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		if mi != _tracer_mesh and mi.mesh != null:
+			var lname := mi.name.to_lower()
+			var is_glow := ("glow" in lname or "coil" in lname or "visor" in lname or "trim" in lname)
+			if mi.material_override is Material:
+				if is_glow and not _secondary_mats.has(mi.material_override):
+					_secondary_mats.append(mi.material_override)
+				elif not is_glow and not _chassis_mats.has(mi.material_override):
+					_chassis_mats.append(mi.material_override)
+			for i in range(mi.mesh.get_surface_count()):
+				var mat := mi.get_active_material(i)
+				if mat is StandardMaterial3D and not (mat as StandardMaterial3D).emission_enabled:
+					var dup := (mat as StandardMaterial3D).duplicate()
+					mi.set_surface_override_material(i, dup)
+					if is_glow:
+						_secondary_mats.append(dup)
+					else:
+						_chassis_mats.append(dup)
+	for child in node.get_children():
+		_collect_chassis_mats(child)
 
 
 func _collect_emissive_mats(node: Node) -> void:

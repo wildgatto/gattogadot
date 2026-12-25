@@ -6,16 +6,20 @@ extends CanvasLayer
 signal resumed()
 signal main_menu_requested()
 signal sidekick_selected(sidekick_id: String)
+signal war_room_map_requested()
 
 const SettingsMenuScript = preload("res://core/ui/settings_menu.gd")
 const ModManagerUIScript = preload("res://core/ui/mod_manager_ui.gd")
 const SidekickSelectorUIScript = preload("res://core/ui/sidekick_selector_ui.gd")
 const SidekickCatalogScript = preload("res://core/companions/sidekick_catalog.gd")
+const CodexPanelScript = preload("res://core/ui/codex_panel.gd")
 const MAIN_MENU_SCENE_PATH: String = "res://core/ui/main_menu.tscn"
 
 var _settings: CanvasLayer = null
 var _mod_ui: CanvasLayer = null
 var _sidekick_selector: CanvasLayer = null
+var _codex_overlay: CanvasLayer = null
+var _codex_panel: CodexPanelScript = null
 var _roster_btn: Button = null
 var _status_lbl: Label = null
 var _music_btn: Button = null
@@ -38,6 +42,7 @@ func _ready() -> void:
 		sidekick_selected.emit(sid)
 	)
 	add_child(_sidekick_selector)
+	_build_codex_overlay()
 	_build_ui()
 	visible = false
 
@@ -47,7 +52,64 @@ func is_settings_open() -> bool:
 		(_settings != null and _settings.visible)
 		or (_mod_ui != null and _mod_ui.visible)
 		or (_sidekick_selector != null and _sidekick_selector.visible)
+		or (_codex_overlay != null and _codex_overlay.visible)
 	)
+
+
+func _build_codex_overlay() -> void:
+	_codex_overlay = CanvasLayer.new()
+	_codex_overlay.name = "CodexOverlay"
+	_codex_overlay.layer = 44
+	_codex_overlay.process_mode = Node.PROCESS_MODE_ALWAYS
+	_codex_overlay.visible = false
+	add_child(_codex_overlay)
+
+	var dimmer := ColorRect.new()
+	dimmer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dimmer.color = Color(0.01, 0.03, 0.06, 0.90)
+	_codex_overlay.add_child(dimmer)
+
+	var panel := PanelContainer.new()
+	panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	panel.offset_left = 48.0
+	panel.offset_right = -48.0
+	panel.offset_top = 34.0
+	panel.offset_bottom = -34.0
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.043, 0.075, 0.125, 0.98)
+	sb.border_color = Color(0.20, 0.85, 1.0, 0.85)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(8)
+	sb.set_content_margin_all(18)
+	panel.add_theme_stylebox_override("panel", sb)
+	_codex_overlay.add_child(panel)
+
+	var vbox := VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 12)
+	panel.add_child(vbox)
+
+	var top := HBoxContainer.new()
+	vbox.add_child(top)
+	var heading := Label.new()
+	heading.text = "CODEX, ACHIEVEMENTS & COSMETICS"
+	heading.add_theme_font_size_override("font_size", 20)
+	heading.add_theme_color_override("font_color", Color(0.20, 0.90, 1.0))
+	top.add_child(heading)
+
+	var sp := Control.new()
+	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(sp)
+
+	var close_btn := Button.new()
+	close_btn.text = "Close"
+	close_btn.custom_minimum_size = Vector2(100.0, 32.0)
+	close_btn.pressed.connect(func() -> void: _codex_overlay.visible = false)
+	top.add_child(close_btn)
+
+	_codex_panel = CodexPanelScript.new()
+	_codex_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_codex_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vbox.add_child(_codex_panel)
 
 
 func open_pause() -> void:
@@ -63,6 +125,8 @@ func open_pause() -> void:
 func close_pause() -> void:
 	if _settings != null and _settings.visible:
 		_settings.close_panel()
+	if _codex_overlay != null and _codex_overlay.visible:
+		_codex_overlay.visible = false
 	visible = false
 	get_tree().paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -81,10 +145,10 @@ func _build_ui() -> void:
 
 	var panel := PanelContainer.new()
 	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.offset_left = -225.0
-	panel.offset_right = 225.0
-	panel.offset_top = -305.0
-	panel.offset_bottom = 305.0
+	panel.offset_left = -235.0
+	panel.offset_right = 235.0
+	panel.offset_top = -340.0
+	panel.offset_bottom = 340.0
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.06, 0.09, 0.14, 0.96)
 	sb.border_color = Color(0.18, 0.85, 1.0, 0.80)
@@ -108,6 +172,20 @@ func _build_ui() -> void:
 
 	var resume_btn := _make_btn("Resume", close_pause)
 	vbox.add_child(resume_btn)
+
+	var map_btn := _make_btn("War-Room Map [M]", func() -> void:
+		close_pause()
+		war_room_map_requested.emit()
+	)
+	vbox.add_child(map_btn)
+
+	var codex_btn := _make_btn("Codex / Achievements / Cosmetics", func() -> void:
+		if _codex_overlay != null:
+			_codex_overlay.visible = true
+			if _codex_panel != null:
+				_codex_panel.show_subtab("codex")
+	)
+	vbox.add_child(codex_btn)
 
 	var save_btn := _make_btn("Save Game", _on_save_game)
 	vbox.add_child(save_btn)

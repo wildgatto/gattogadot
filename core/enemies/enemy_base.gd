@@ -845,6 +845,10 @@ func _on_died(_owner: Node, _killer: Node) -> void:
 	var sb := get_node_or_null("/root/SignalBus")
 	if sb != null and sb.has_signal("objective_event"):
 		sb.objective_event.emit("enemy_killed", enemy_id, PackedStringArray([enemy_id, "faction:%s" % faction]), self)
+	if get_tree() != null:
+		var codex := get_tree().get_first_node_in_group("codex_achievements")
+		if codex != null and codex.has_method("record_enemy_scrapped"):
+			codex.call("record_enemy_scrapped", boss_flag, bool(get_meta("disco_vuln", false)))
 	enemy_died.emit(self)
 	queue_free()
 

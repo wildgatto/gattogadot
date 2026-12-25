@@ -41,6 +41,7 @@ var _mount_cooldown: float = 0.0
 var _shield_charge: float = 100.0
 var _turret_cooldown: float = 0.0
 var _muzzle_timer: float = 0.0
+var _airtime_sec: float = 0.0
 
 var _turbo_trail: GPUParticles3D = null
 var _shield_mesh: MeshInstance3D = null
@@ -515,11 +516,18 @@ func _physics_process(delta: float) -> void:
 
 	# Raycast hover suspension
 	if hover_ray and hover_ray.is_colliding():
+		if _airtime_sec > 0.35 and _rider != null and get_tree() != null:
+			var codex := get_tree().get_first_node_in_group("codex_achievements")
+			if codex != null and codex.has_method("record_vehicle_airtime"):
+				codex.call("record_vehicle_airtime", _airtime_sec)
+		_airtime_sec = 0.0
 		var ground_y := hover_ray.get_collision_point().y
 		var target_y := ground_y + hover_height
 		var err := target_y - global_position.y
 		velocity.y = clampf(err * hover_spring, -12.0, 12.0)
 	else:
+		if _rider != null:
+			_airtime_sec += delta
 		velocity.y -= 18.0 * delta
 
 	if _rider != null:

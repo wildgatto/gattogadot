@@ -6,7 +6,8 @@ const CampaignRunnerScript = preload("res://core/narrative/campaign_runner.gd")
 const SkillTreeScript = preload("res://core/progression/skill_tree.gd")
 const SkillTreeUIScene: PackedScene = preload("res://core/ui/skill_tree_ui.tscn")
 const ModManagerUIScene: PackedScene = preload("res://core/ui/mod_manager_ui.tscn")
-const WorldMapUIScene: PackedScene = preload("res://core/ui/world_map_ui.tscn")
+const WorldMapUIScene: PackedScene = preload("res://core/ui/war_room_map.tscn")
+const CodexAchievementsScript = preload("res://core/progression/codex_achievements.gd")
 const WorkbenchUIScene: PackedScene = preload("res://core/ui/workbench_ui.tscn")
 const WeaponWorkbenchScript = preload("res://core/combat/weapon_workbench.gd")
 const DialogueUIScene: PackedScene = preload("res://core/ui/dialogue_ui.tscn")
@@ -51,6 +52,7 @@ const ASPHALT_ROUGH_PATH := "res://packs/base_campaign/assets/textures/terrain/r
 
 var campaign_runner: Node = null
 var skill_tree: Node = null
+var codex_achievements: Node = null
 var skill_tree_ui: CanvasLayer = null
 var mod_manager_ui: CanvasLayer = null
 var world_map_ui: CanvasLayer = null
@@ -121,6 +123,8 @@ func _ready() -> void:
 		world_map_ui.visible = false
 	if world_map_ui.has_signal("fast_travel_requested"):
 		world_map_ui.connect("fast_travel_requested", _on_fast_travel_requested)
+	if world_map_ui.has_signal("fast_travel_target_requested"):
+		world_map_ui.connect("fast_travel_target_requested", _on_fast_travel_target_requested)
 
 	workbench = WeaponWorkbenchScript.new()
 	workbench.name = "WeaponWorkbench"
@@ -136,6 +140,12 @@ func _ready() -> void:
 
 	if SaveManager != null and SaveManager.has_method("bind_runtime"):
 		SaveManager.bind_runtime(player, skill_tree, campaign_runner)
+
+	codex_achievements = CodexAchievementsScript.new()
+	codex_achievements.name = "CodexAchievements"
+	add_child(codex_achievements)
+	if codex_achievements.has_method("bind_runtime"):
+		codex_achievements.call("bind_runtime", player, hud)
 
 	mission_manager = MissionManagerScript.new()
 	mission_manager.name = "MissionManager"
@@ -157,6 +167,7 @@ func _ready() -> void:
 
 	pause_menu = PauseMenuScript.new()
 	pause_menu.name = "PauseMenu"
+	pause_menu.connect("war_room_map_requested", _toggle_world_map)
 	add_child(pause_menu)
 
 	tutorial_hud = TutorialHUDScript.new()
@@ -245,17 +256,18 @@ func _sync_hud_from_player() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("toggle_war_room_map"):
+		_toggle_world_map()
+		if get_viewport():
+			get_viewport().set_input_as_handled()
+		return
 	if not (event is InputEventKey):
 		return
 	var key_event := event as InputEventKey
 	if not key_event.pressed or key_event.echo:
 		return
 	var code := key_event.keycode if key_event.keycode != 0 else key_event.physical_keycode
-	if code == KEY_M:
-		_toggle_world_map()
-		if get_viewport():
-			get_viewport().set_input_as_handled()
-	elif code == KEY_N:
+	if code == KEY_N:
 		_spawn_next_harvester_tier()
 		if get_viewport():
 			get_viewport().set_input_as_handled()
@@ -501,7 +513,28 @@ func _toggle_workbench() -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
+func _on_fast_travel_target_requested(hub_id: String, _landmark_id: String, offset_xz: Vector2) -> void:
+	_perform_fast_travel(hub_id, offset_xz)
+
+
 func _on_fast_travel_requested(hub_id: String) -> void:
+	_perform_fast_travel(hub_id, Vector2.ZERO)
+
+
+func _warp_player_and_sidekick_safely(spawn_pos: Vector3) -> void:
+	if player != null and is_instance_valid(player):
+		if player.has_method("reset_after_fast_travel"):
+			player.call("reset_after_fast_travel", spawn_pos)
+		else:
+			player.global_position = spawn_pos
+			player.velocity = Vector3.ZERO
+	if active_sidekick != null and is_instance_valid(active_sidekick):
+		active_sidekick.global_position = spawn_pos + Vector3(2.8, 0.25, 1.8)
+		if active_sidekick is CharacterBody3D:
+			(active_sidekick as CharacterBody3D).velocity = Vector3.ZERO
+
+
+func _perform_fast_travel(hub_id: String, landmark_offset_xz: Vector2) -> void:
 	_release_tutorial_aggro_pause()
 	if tutorial_hud != null and tutorial_hud.has_method("stop_tutorial"):
 		tutorial_hud.call("stop_tutorial")
@@ -511,6 +544,11 @@ func _on_fast_travel_requested(hub_id: String) -> void:
 		_active_hub_id = "nyc_spire"
 		_active_region_banner = "BREACH PLAZA // INTERCEPT CONVOY"
 		_load_neon_megacity_plaza()
+		var plaza_spawn := Vector3(landmark_offset_xz.x, 1.5, landmark_offset_xz.y)
+		if landmark_offset_xz != Vector2.ZERO:
+			_warp_player_and_sidekick_safely(plaza_spawn)
+		else:
+			_warp_player_and_sidekick_safely(Vector3(0.0, 1.2, 4.0))
 		_close_overlay_set()
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		_update_minimap_and_ticker()
@@ -530,13 +568,22 @@ func _on_fast_travel_requested(hub_id: String) -> void:
 	gen.enable_chunk_streaming = false
 	world_container.add_child(gen)
 	var spawn_pos: Vector3 = gen.teleport_to_us_hub(hub_id)
+	var final_spawn := spawn_pos
+	if landmark_offset_xz != Vector2.ZERO:
+		final_spawn = Vector3(
+			spawn_pos.x + landmark_offset_xz.x,
+			spawn_pos.y + 1.5,
+			spawn_pos.z + landmark_offset_xz.y
+		)
+		var hub_wp: Vector2 = hub.get("world_pos", Vector2.ZERO) as Vector2
+		var sampled_h := USWorldMap.get_height(hub_wp.x + landmark_offset_xz.x, hub_wp.y + landmark_offset_xz.y)
+		final_spawn.y = maxf(spawn_pos.y, sampled_h + 2.0)
 
 	var biome_id: String = str(hub.get("biome", "corp_wasteland"))
 	var biome: BiomeProfile = ContentRegistry.get_biome(biome_id)
 	_apply_state_atmosphere(hub_id, biome)
 
-	player.global_position = spawn_pos
-	player.velocity = Vector3.ZERO
+	_warp_player_and_sidekick_safely(final_spawn)
 	_active_region_banner = "%s // %s" % [str(hub.get("name", hub_id)).to_upper(), USWorldMap.get_biome_label(biome_id)]
 
 	var built_info: Dictionary = StateMapBuilderScript.build_hub_set_piece(gen, hub_id, spawn_pos.y - 1.5)
@@ -611,6 +658,8 @@ func _on_turn_in_gov_mission(hub_id: String) -> void:
 			var ch: Array = SaveManager.get("completed_mission_hubs")
 			if ch is Array and not ch.has(hub_id):
 				ch.append(hub_id)
+		if codex_achievements != null and codex_achievements.has_method("sync_from_save"):
+			codex_achievements.call("sync_from_save", true)
 		_active_region_banner = "%s // LIBERATED ✓" % hub_id.to_upper()
 		_update_minimap_and_ticker()
 

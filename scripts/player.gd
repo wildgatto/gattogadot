@@ -106,6 +106,7 @@ var _collision_shape: CollisionShape3D = null
 var _player_capsule: CapsuleShape3D = null
 var _base_capsule_height: float = 1.8
 var _base_col_y: float = 0.0
+var _player_airtime_sec: float = 0.0
 
 
 func _ready() -> void:
@@ -356,6 +357,10 @@ func _apply_hitscan_damage(target: Node, weapon: ProceduralWeaponData, is_crit: 
 				var mut_scale := 2.2 if weapon.mutator_id == "cranial_inflation" else 0.55
 				WackyGadgetsScript.apply_head_scale_mutator(node as Node3D, mut_scale, true)
 			node.call("receive_hit", amount, weapon.element, is_crit, hit_pos)
+			if is_crit and get_tree() != null:
+				var codex := get_tree().get_first_node_in_group("codex_achievements")
+				if codex != null and codex.has_method("record_crit_damage"):
+					codex.call("record_crit_damage", amount)
 			if is_crit and not weapon.personality_chip.is_empty():
 				var killed := bool(node.get("_dead")) if node.get("_dead") != null else false
 				if killed:
@@ -588,6 +593,14 @@ func _physics_process(delta: float) -> void:
 		camera.fov = lerpf(camera.fov, target_fov, clampf(delta * 12.0, 0.0, 1.0))
 	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_action_pressed("fire"):
 		_try_fire()
+	if is_on_floor():
+		if _player_airtime_sec >= 0.45 and get_tree() != null:
+			var codex_air := get_tree().get_first_node_in_group("codex_achievements")
+			if codex_air != null and codex_air.has_method("record_vehicle_airtime"):
+				codex_air.call("record_vehicle_airtime", _player_airtime_sec)
+		_player_airtime_sec = 0.0
+	else:
+		_player_airtime_sec += delta
 	_emit_cooldowns()
 
 	if _is_grappling:
@@ -1102,6 +1115,39 @@ func receive_damage(amount: float, element: WeaponData.Element = WeaponData.Elem
 		# (4-arg apply_damage, WeaponData.Element enum); RADIATION has no legacy
 		# counterpart, so clamp to the representable range.
 		health_component.apply_damage(final_amount, clampi(int(element), 0, 4) as WeaponData.Element, false, Vector3.ZERO)
+
+
+func apply_cosmetic(cosmetic: Dictionary) -> void:
+	var chassis_col: Color = cosmetic.get("chassis_color", Color("#2A3544")) as Color
+	var secondary_col: Color = cosmetic.get("secondary_color", Color("#1A222E")) as Color
+	var visor_col: Color = cosmetic.get("visor_color", Color("#22D3EE")) as Color
+	var metallic := float(cosmetic.get("metallic", 0.65))
+	var roughness := float(cosmetic.get("roughness", 0.36))
+	var emission_energy := float(cosmetic.get("emission_energy", 1.6))
+	if _weapon_vm != null and _weapon_vm.has_method("apply_cosmetic"):
+		_weapon_vm.call("apply_cosmetic", chassis_col, secondary_col, visor_col, metallic, roughness, emission_energy)
+
+
+func reset_after_fast_travel(spawn_pos: Vector3) -> void:
+	_is_grappling = false
+	_is_mantling = false
+	_is_climbing_ladder = false
+	if _is_sliding:
+		_end_slide(true)
+	_slide_carry_vel = Vector3.ZERO
+	_player_airtime_sec = 0.0
+	velocity = Vector3.ZERO
+	if is_inside_tree():
+		global_position = spawn_pos
+	else:
+		position = spawn_pos
+	if head != null:
+		head.position.y = _base_head_y
+		head.rotation.x = 0.0
+		head.rotation.z = 0.0
+	if camera != null:
+		camera.fov = 75.0
+		camera.rotation = Vector3.ZERO
 
 
 func _on_vitals_changed(_c: float, _m: float) -> void:
