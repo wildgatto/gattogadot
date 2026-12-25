@@ -73,6 +73,10 @@ const CAM_SHOULDER_ADS_FOV: float = 58.0
 const CAM_WIDE_DIST: float = 5.4
 const CAM_WIDE_OFFSET: Vector3 = Vector3(0.22, 0.55, 0.0)
 const CAM_LERP_SPEED: float = 12.0
+const CAM_MODE_SMOOTH: float = 10.5
+const CAM_SHOULDER_SMOOTH: float = 12.5
+const CAM_ADS_SMOOTH: float = 15.0
+const CAM_WALL_RECOVER_SPEED: float = 9.0
 const BASE_INTERACT_RANGE: float = 5.0
 
 var _current_interactable: Node = null
@@ -96,6 +100,7 @@ var _camera_shoulder_sign: float = 1.0
 var _current_arm_length: float = 0.0
 var _effective_arm_length: float = 0.0
 var _current_cam_offset: Vector3 = Vector3.ZERO
+var _effective_cam_offset: Vector3 = Vector3.ZERO
 var _cam_probe_shape: SphereShape3D = null
 var _spawned_bike: Node3D = null
 var _selected_vehicle_type: String = "hover_bike"
@@ -332,15 +337,21 @@ func _update_camera_rig(delta: float, is_ads: bool, snap: bool = false) -> void:
 			target_offset = Vector3(CAM_WIDE_OFFSET.x * _camera_shoulder_sign, CAM_WIDE_OFFSET.y, 0.0)
 			target_fov = CAM_FP_FOV
 
-	var weight := 1.0 if snap else clampf(delta * CAM_LERP_SPEED, 0.0, 1.0)
-	_current_arm_length = lerpf(_current_arm_length, target_dist, weight)
-	_current_cam_offset = _current_cam_offset.lerp(target_offset, weight)
+	var mode_w := 1.0 if snap else (1.0 - exp(-CAM_MODE_SMOOTH * delta))
+	var shoulder_w := 1.0 if snap else (1.0 - exp(-CAM_SHOULDER_SMOOTH * delta))
+	var ads_w := 1.0 if snap else (1.0 - exp(-CAM_ADS_SMOOTH * delta))
+	var wall_recover_w := 1.0 if snap else (1.0 - exp(-CAM_WALL_RECOVER_SPEED * delta))
+
+	_current_arm_length = lerpf(_current_arm_length, target_dist, ads_w if is_ads else mode_w)
+	_current_cam_offset.x = lerpf(_current_cam_offset.x, target_offset.x, shoulder_w)
+	_current_cam_offset.y = lerpf(_current_cam_offset.y, target_offset.y, mode_w)
+	_current_cam_offset.z = lerpf(_current_cam_offset.z, target_offset.z, mode_w)
 	if absf(_current_arm_length) < 0.004 and target_dist == 0.0:
 		_current_arm_length = 0.0
 	if _current_cam_offset.length_squared() < 0.000016 and target_offset == Vector3.ZERO:
 		_current_cam_offset = Vector3.ZERO
 
-	camera.fov = lerpf(camera.fov, target_fov, weight)
+	camera.fov = lerpf(camera.fov, target_fov, ads_w)
 
 	var safe_offset := _current_cam_offset
 	var resolved_len := _current_arm_length
@@ -363,7 +374,7 @@ func _update_camera_rig(delta: float, is_ads: bool, snap: bool = false) -> void:
 				var safe_frac := clampf((dist_hit - CAM_MARGIN) / maxf(dist_full, 0.001), 0.0, 1.0)
 				safe_offset *= safe_frac
 
-		# 2. Sphere-cast backward boom along +Z matching SpringArm3D margin for zero-lag wall pullback.
+		# 2. Sphere-cast backward boom along +Z matching SpringArm3D margin for wall pullback.
 		if resolved_len > 0.01 and _cam_probe_shape != null:
 			var arm_origin := head.to_global(safe_offset)
 			var back_vec := head.global_transform.basis.z * resolved_len
@@ -378,12 +389,22 @@ func _update_camera_rig(delta: float, is_ads: bool, snap: bool = false) -> void:
 				var safe_t := clampf(float(cast_res[0]), 0.0, 1.0)
 				resolved_len *= safe_t
 
-	_effective_arm_length = resolved_len
+	# Asymmetric damping: pull in immediately so camera never clips inside walls,
+	# then smoothly spring back outward once clear of obstruction.
+	if snap or resolved_len <= _effective_arm_length:
+		_effective_arm_length = resolved_len
+	else:
+		_effective_arm_length = lerpf(_effective_arm_length, resolved_len, wall_recover_w)
+	if snap or safe_offset.length_squared() <= _effective_cam_offset.length_squared():
+		_effective_cam_offset = safe_offset
+	else:
+		_effective_cam_offset = _effective_cam_offset.lerp(safe_offset, wall_recover_w)
+
 	if _spring_arm != null:
-		_spring_arm.position = safe_offset
+		_spring_arm.position = _effective_cam_offset
 		_spring_arm.spring_length = _current_arm_length
 
-	camera.position = safe_offset + Vector3(0.0, 0.0, resolved_len)
+	camera.position = _effective_cam_offset + Vector3(0.0, 0.0, _effective_arm_length)
 	if interact_ray != null:
 		interact_ray.target_position.z = -(BASE_INTERACT_RANGE + _effective_arm_length)
 

@@ -25,6 +25,10 @@ const FREELOOK_SENSITIVITY: float = 0.0026
 const MAX_LOOK_YAW_DEG: float = 42.0
 const MAX_LOOK_PITCH_DEG: float = 18.0
 const MAP_BOUND: float = 285.0
+const STEER_ACCEL_RATE: float = 8.0
+const STEER_CENTER_RATE: float = 11.0
+const MAX_CHASSIS_ROLL_DEG: float = 4.2
+const MAX_CHASSIS_PITCH_DEG: float = 3.2
 
 @export var ride_height: float = 0.85
 @export var hover_spring: float = 22.0
@@ -56,6 +60,10 @@ var _ram_cooldown: float = 0.0
 var _pulse_time: float = 0.0
 var _wheel_spin: float = 0.0
 var _turret_recoil: float = 0.0
+var _steer_smoothed: float = 0.0
+var _prev_forward_speed: float = 0.0
+var _visual_pitch: float = 0.0
+var _visual_roll: float = 0.0
 
 var _camera: Camera3D = null
 var _ground_ray: RayCast3D = null
@@ -485,11 +493,46 @@ func _mount(actor: CharacterBody3D) -> void:
 		_cockpit_rig.visible = true
 
 
+func _find_safe_dismount_position() -> Vector3:
+	var fallback := global_position + transform.basis.x * 2.8 + Vector3(0.0, 0.9, 0.0)
+	if not is_inside_tree() or get_world_3d() == null or get_world_3d().direct_space_state == null:
+		return fallback
+	var space := get_world_3d().direct_space_state
+	var exclude_rids: Array[RID] = [get_rid()]
+	if _rider != null and is_instance_valid(_rider):
+		exclude_rids.append(_rider.get_rid())
+	var candidates: Array[Vector3] = [
+		transform.basis.x * 3.1,
+		-transform.basis.x * 3.1,
+		(transform.basis.x * 2.5 + transform.basis.z * 2.6),
+		(-transform.basis.x * 2.5 + transform.basis.z * 2.6),
+		transform.basis.z * 3.8,
+		-transform.basis.z * 3.8,
+	]
+	var origin := global_position + Vector3(0.0, 1.1, 0.0)
+	for off in candidates:
+		var cand_pos := origin + off
+		var side_q := PhysicsRayQueryParameters3D.create(origin, cand_pos, 1)
+		side_q.exclude = exclude_rids
+		if not space.intersect_ray(side_q).is_empty():
+			continue
+		var ground_q := PhysicsRayQueryParameters3D.create(cand_pos + Vector3(0.0, 2.5, 0.0), cand_pos + Vector3(0.0, -8.0, 0.0), 1)
+		ground_q.exclude = exclude_rids
+		var g_hit := space.intersect_ray(ground_q)
+		var exit_y := float((g_hit.get("position") as Vector3).y) + 1.05 if not g_hit.is_empty() else maxf(global_position.y + 0.6, 1.05)
+		return Vector3(cand_pos.x, exit_y, cand_pos.z)
+	return global_position + Vector3(0.0, 2.6, 0.0)
+
+
 func _dismount() -> void:
 	if _rider == null or _mount_cooldown > 0.0:
 		return
 	if is_inside_tree() and _rider.is_inside_tree():
-		_rider.global_position = global_position + transform.basis.x * 2.8 + Vector3(0.0, 0.9, 0.0)
+		_rider.global_position = _find_safe_dismount_position()
+		_rider.velocity = Vector3.ZERO
+	_steer_smoothed = 0.0
+	_visual_pitch = 0.0
+	_visual_roll = 0.0
 	_rider.collision_layer = _rider_collision_layer
 	_rider.collision_mask = _rider_collision_mask
 	remove_collision_exception_with(_rider)
@@ -660,11 +703,29 @@ func _physics_process(delta: float) -> void:
 
 	if _rider != null:
 		var throttle := Input.get_axis("move_back", "move_forward")
-		var steer := Input.get_axis("move_right", "move_left")
-		rotate_y(steer * turn_speed * delta * (0.45 if absf(throttle) < 0.05 else 1.0))
+		var steer_input := Input.get_axis("move_right", "move_left")
+		var steer_rate := STEER_ACCEL_RATE if absf(steer_input) > 0.01 else STEER_CENTER_RATE
+		_steer_smoothed = lerpf(_steer_smoothed, steer_input, 1.0 - exp(-steer_rate * delta))
+		rotate_y(_steer_smoothed * turn_speed * delta * (0.45 if absf(throttle) < 0.05 else 1.0))
 
 		for p in _front_wheel_pivots:
-			p.rotation.y = lerpf(p.rotation.y, steer * deg_to_rad(26.0), minf(delta * 10.0, 1.0))
+			p.rotation.y = lerpf(p.rotation.y, _steer_smoothed * deg_to_rad(26.0), 1.0 - exp(-12.0 * delta))
+
+		var forward_speed := velocity.dot(-transform.basis.z)
+		var accel := (forward_speed - _prev_forward_speed) / maxf(delta, 0.001)
+		_prev_forward_speed = forward_speed
+		var turn_factor := clampf(absf(forward_speed) / maxf(cruise_speed, 1.0), 0.2, 1.2)
+		var target_roll := _steer_smoothed * deg_to_rad(MAX_CHASSIS_ROLL_DEG) * turn_factor
+		var target_pitch := clampf(-accel / 38.0, -1.0, 1.0) * deg_to_rad(MAX_CHASSIS_PITCH_DEG)
+		var lean_w := 1.0 - exp(-7.5 * delta)
+		_visual_roll = lerpf(_visual_roll, target_roll, lean_w)
+		_visual_pitch = lerpf(_visual_pitch, target_pitch, lean_w)
+		if _visual_root != null:
+			_visual_root.rotation.z = _visual_roll
+			_visual_root.rotation.x = _visual_pitch
+		if _cockpit_rig != null:
+			_cockpit_rig.rotation.z = _visual_roll * 0.45
+			_cockpit_rig.rotation.x = _visual_pitch * 0.45
 
 		if _camera != null:
 			_camera.rotation = Vector3(_look_pitch, _look_yaw, 0.0)
@@ -680,7 +741,7 @@ func _physics_process(delta: float) -> void:
 			_boost_energy = minf(100.0, _boost_energy + 18.0 * cd_mult * delta)
 		if _camera != null:
 			var target_fov := _base_fov + (9.0 if wants_boost else 0.0)
-			_camera.fov = move_toward(_camera.fov, target_fov, 40.0 * delta)
+			_camera.fov = lerpf(_camera.fov, target_fov, 1.0 - exp(-7.5 * delta))
 
 		if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 			_fire_autocannon()
@@ -704,10 +765,21 @@ func _physics_process(delta: float) -> void:
 			_rider.global_position = global_position
 		_push_vehicle_hud(true)
 	else:
+		_steer_smoothed = lerpf(_steer_smoothed, 0.0, 1.0 - exp(-STEER_CENTER_RATE * delta))
+		_prev_forward_speed = velocity.dot(-transform.basis.z)
+		var settle_w := 1.0 - exp(-6.0 * delta)
+		_visual_roll = lerpf(_visual_roll, 0.0, settle_w)
+		_visual_pitch = lerpf(_visual_pitch, 0.0, settle_w)
+		if _visual_root != null:
+			_visual_root.rotation.z = _visual_roll
+			_visual_root.rotation.x = _visual_pitch
+		if _cockpit_rig != null:
+			_cockpit_rig.rotation.z = _visual_roll * 0.45
+			_cockpit_rig.rotation.x = _visual_pitch * 0.45
 		velocity.x = move_toward(velocity.x, 0.0, 18.0 * delta)
 		velocity.z = move_toward(velocity.z, 0.0, 18.0 * delta)
 		for p in _front_wheel_pivots:
-			p.rotation.y = lerpf(p.rotation.y, 0.0, minf(delta * 8.0, 1.0))
+			p.rotation.y = lerpf(p.rotation.y, 0.0, 1.0 - exp(-8.0 * delta))
 
 	move_and_slide()
 

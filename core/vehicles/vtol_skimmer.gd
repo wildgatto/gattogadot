@@ -53,6 +53,8 @@ var _muzzle_timer: float = 0.0
 var _auto_landing: bool = false
 var _ground_y_estimate: float = 0.0
 var _pulse_time: float = 0.0
+var _strafe_smoothed: float = 0.0
+var _fwd_smoothed: float = 0.0
 
 var _camera: Camera3D = null
 var _ground_ray: RayCast3D = null
@@ -511,16 +513,41 @@ func _mount(actor: CharacterBody3D) -> void:
 		_hud_layer.visible = true
 
 
+func _find_safe_dismount_xz() -> Vector3:
+	var fallback := global_position + transform.basis.x * 3.0
+	if not is_inside_tree() or get_world_3d() == null or get_world_3d().direct_space_state == null:
+		return fallback
+	var space := get_world_3d().direct_space_state
+	var exclude_rids: Array[RID] = [get_rid()]
+	if _rider != null and is_instance_valid(_rider):
+		exclude_rids.append(_rider.get_rid())
+	var candidates: Array[Vector3] = [
+		transform.basis.x * 3.2,
+		-transform.basis.x * 3.2,
+		transform.basis.z * 3.8,
+		-transform.basis.z * 3.8,
+	]
+	for off in candidates:
+		var cand := global_position + off
+		var q := PhysicsRayQueryParameters3D.create(global_position, cand, 1)
+		q.exclude = exclude_rids
+		if space.intersect_ray(q).is_empty():
+			return cand
+	return global_position + Vector3(0.0, 1.8, 0.0)
+
+
 func _dismount() -> void:
 	if _rider == null or _mount_cooldown > 0.0:
 		return
 	if is_inside_tree() and _rider.is_inside_tree():
-		var exit_xz := global_position + transform.basis.x * 3.0
+		var exit_xz := _find_safe_dismount_xz()
 		var ground_y := _sample_ground_y(exit_xz)
 		# Drop rider safely near terrain ground height if hovering high
-		var exit_y := ground_y + 1.05 if (global_position.y - ground_y) > 4.0 else maxf(ground_y + 0.9, global_position.y + 0.2)
+		var exit_y := ground_y + 1.05 if (global_position.y - ground_y) > 4.0 else maxf(ground_y + 1.05, global_position.y + 0.2)
 		_rider.global_position = Vector3(clampf(exit_xz.x, -MAP_BOUND, MAP_BOUND), exit_y, clampf(exit_xz.z, -MAP_BOUND, MAP_BOUND))
 		_rider.velocity = Vector3.ZERO
+	_strafe_smoothed = 0.0
+	_fwd_smoothed = 0.0
 	_rider.collision_layer = _rider_collision_layer
 	_rider.collision_mask = _rider_collision_mask
 	remove_collision_exception_with(_rider)
@@ -703,8 +730,10 @@ func _physics_process(delta: float) -> void:
 	if _rider != null:
 		var fwd_input := Input.get_axis("move_back", "move_forward")
 		var strafe_input := Input.get_axis("move_left", "move_right")
+		_fwd_smoothed = lerpf(_fwd_smoothed, fwd_input, 1.0 - exp(-(8.5 if absf(fwd_input) > 0.01 else 10.5) * delta))
+		_strafe_smoothed = lerpf(_strafe_smoothed, strafe_input, 1.0 - exp(-(8.5 if absf(strafe_input) > 0.01 else 11.0) * delta))
 		# Keyboard A/D gently yaws in addition to strafing so mouse-free flight works cleanly
-		rotate_y(-strafe_input * key_yaw_speed * 0.45 * delta)
+		rotate_y(-_strafe_smoothed * key_yaw_speed * 0.45 * delta)
 
 		var ascend := Input.is_action_pressed("ui_accept") or Input.is_physical_key_pressed(KEY_SPACE)
 		var descend := Input.is_physical_key_pressed(KEY_CTRL) or Input.is_physical_key_pressed(KEY_C)
@@ -736,12 +765,13 @@ func _physics_process(delta: float) -> void:
 			velocity.y = move_toward(velocity.y, 0.0, 22.0 * delta)
 
 		# Tilt visual pods forward/back with thrust & bank softly on strafe
-		var pod_pitch := clampf(-fwd_input * 0.55, -0.7, 0.7)
+		var pod_pitch := clampf(-_fwd_smoothed * 0.55, -0.7, 0.7)
+		var lean_w := 1.0 - exp(-7.5 * delta)
 		for pod in _thruster_pods:
-			pod.rotation.x = lerpf(pod.rotation.x, pod_pitch, minf(delta * 7.0, 1.0))
+			pod.rotation.x = lerpf(pod.rotation.x, pod_pitch, lean_w)
 		if _visual_root != null:
-			_visual_root.rotation.z = lerpf(_visual_root.rotation.z, -strafe_input * deg_to_rad(10.0), minf(delta * 7.0, 1.0))
-			_visual_root.rotation.x = lerpf(_visual_root.rotation.x, -fwd_input * deg_to_rad(6.0), minf(delta * 6.0, 1.0))
+			_visual_root.rotation.z = lerpf(_visual_root.rotation.z, -_strafe_smoothed * deg_to_rad(10.0), lean_w)
+			_visual_root.rotation.x = lerpf(_visual_root.rotation.x, -_fwd_smoothed * deg_to_rad(6.0), lean_w)
 
 		if _afterburner_l != null:
 			_afterburner_l.visible = wants_boost
@@ -751,7 +781,7 @@ func _physics_process(delta: float) -> void:
 		if _camera != null:
 			_camera.rotation = Vector3(_look_pitch, 0.0, 0.0)
 			var target_fov := _base_fov + (12.0 if wants_boost else 0.0)
-			_camera.fov = move_toward(_camera.fov, target_fov, 48.0 * delta)
+			_camera.fov = lerpf(_camera.fov, target_fov, 1.0 - exp(-8.0 * delta))
 
 		if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 			_fire_twin_plasma()

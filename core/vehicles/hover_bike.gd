@@ -22,7 +22,10 @@ const FP_CAM_FOV: float = 78.0
 const FREELOOK_SENSITIVITY: float = 0.0028
 const MAX_LOOK_YAW_DEG: float = 35.0
 const MAX_LOOK_PITCH_DEG: float = 15.0
-const MAX_BANK_DEG: float = 6.0
+const MAX_BANK_DEG: float = 8.5
+const MAX_PITCH_LEAN_DEG: float = 4.5
+const STEER_ACCEL_RATE: float = 9.5
+const STEER_CENTER_RATE: float = 12.0
 
 @onready var bike_camera: Camera3D = $Camera3D
 @onready var hover_ray: RayCast3D = $HoverRay
@@ -42,6 +45,9 @@ var _shield_charge: float = 100.0
 var _turret_cooldown: float = 0.0
 var _muzzle_timer: float = 0.0
 var _airtime_sec: float = 0.0
+var _steer_smoothed: float = 0.0
+var _prev_forward_speed: float = 0.0
+var _visual_pitch: float = 0.0
 
 var _turbo_trail: GPUParticles3D = null
 var _shield_mesh: MeshInstance3D = null
@@ -393,11 +399,45 @@ func _mount(actor: CharacterBody3D) -> void:
 		_cockpit_rig.visible = true
 
 
+func _find_safe_dismount_position() -> Vector3:
+	var fallback := global_position + transform.basis.x * 2.4 + Vector3(0.0, 0.9, 0.0)
+	if not is_inside_tree() or get_world_3d() == null or get_world_3d().direct_space_state == null:
+		return fallback
+	var space := get_world_3d().direct_space_state
+	var exclude_rids: Array[RID] = [get_rid()]
+	if _rider != null and is_instance_valid(_rider):
+		exclude_rids.append(_rider.get_rid())
+	var candidates: Array[Vector3] = [
+		transform.basis.x * 2.6,
+		-transform.basis.x * 2.6,
+		(transform.basis.x * 2.2 + transform.basis.z * 2.0),
+		(-transform.basis.x * 2.2 + transform.basis.z * 2.0),
+		transform.basis.z * 3.0,
+		-transform.basis.z * 3.0,
+	]
+	var origin := global_position + Vector3(0.0, 1.0, 0.0)
+	for off in candidates:
+		var cand_pos := origin + off
+		var side_q := PhysicsRayQueryParameters3D.create(origin, cand_pos, 1)
+		side_q.exclude = exclude_rids
+		if not space.intersect_ray(side_q).is_empty():
+			continue
+		var ground_q := PhysicsRayQueryParameters3D.create(cand_pos + Vector3(0.0, 2.5, 0.0), cand_pos + Vector3(0.0, -8.0, 0.0), 1)
+		ground_q.exclude = exclude_rids
+		var g_hit := space.intersect_ray(ground_q)
+		var exit_y := float((g_hit.get("position") as Vector3).y) + 1.05 if not g_hit.is_empty() else maxf(global_position.y + 0.5, 1.05)
+		return Vector3(cand_pos.x, exit_y, cand_pos.z)
+	return global_position + Vector3(0.0, 2.1, 0.0)
+
+
 func _dismount() -> void:
 	if _rider == null or _mount_cooldown > 0.0:
 		return
 	if is_inside_tree() and _rider.is_inside_tree():
-		_rider.global_position = global_position + transform.basis.x * 2.4 + Vector3(0.0, 0.6, 0.0)
+		_rider.global_position = _find_safe_dismount_position()
+		_rider.velocity = Vector3.ZERO
+	_steer_smoothed = 0.0
+	_visual_pitch = 0.0
 	_rider.collision_layer = _rider_collision_layer
 	_rider.collision_mask = _rider_collision_mask
 	remove_collision_exception_with(_rider)
@@ -484,19 +524,23 @@ func _push_vehicle_hud(show: bool) -> void:
 		hud.call("update_vehicle_hud", show, _boost_energy, maxf(0.0, 100.0 - _jump_cooldown * 35.0), _shield_charge)
 
 
-func _apply_visual_bank(target_bank: float, delta: float, rate: float) -> void:
-	var weight := minf(delta * rate, 1.0)
+func _apply_visual_lean(target_bank: float, target_pitch: float, delta: float, rate: float) -> void:
+	var weight := 1.0 - exp(-rate * delta)
 	var visual_root := get_node_or_null("VisualRoot") as Node3D
 	if visual_root != null:
 		visual_root.rotation.z = lerp_angle(visual_root.rotation.z, target_bank, weight)
+		visual_root.rotation.x = lerp_angle(visual_root.rotation.x, target_pitch, weight)
 	if _cockpit_rig != null:
-		_cockpit_rig.rotation.z = lerp_angle(_cockpit_rig.rotation.z, target_bank, weight)
+		_cockpit_rig.rotation.z = lerp_angle(_cockpit_rig.rotation.z, target_bank * 0.6, weight)
+		_cockpit_rig.rotation.x = lerp_angle(_cockpit_rig.rotation.x, target_pitch * 0.5, weight)
 	var chassis := get_node_or_null("Chassis") as Node3D
 	if chassis != null:
 		chassis.rotation.z = lerp_angle(chassis.rotation.z, target_bank, weight)
+		chassis.rotation.x = lerp_angle(chassis.rotation.x, target_pitch, weight)
 	var neon_trim := get_node_or_null("NeonTrim") as Node3D
 	if neon_trim != null:
 		neon_trim.rotation.z = lerp_angle(neon_trim.rotation.z, target_bank, weight)
+		neon_trim.rotation.x = lerp_angle(neon_trim.rotation.x, target_pitch, weight)
 
 
 func _physics_process(delta: float) -> void:
@@ -532,11 +576,19 @@ func _physics_process(delta: float) -> void:
 
 	if _rider != null:
 		var throttle := Input.get_axis("move_back", "move_forward")
-		var steer := Input.get_axis("move_right", "move_left")
-		rotate_y(steer * turn_speed * delta)
-		# Subtle banking tilt on visual meshes & cockpit only so HoverRay and Camera3D stay upright
-		var target_bank := steer * deg_to_rad(MAX_BANK_DEG)
-		_apply_visual_bank(target_bank, delta, 8.0)
+		var steer_input := Input.get_axis("move_right", "move_left")
+		var steer_rate := STEER_ACCEL_RATE if absf(steer_input) > 0.01 else STEER_CENTER_RATE
+		_steer_smoothed = lerpf(_steer_smoothed, steer_input, 1.0 - exp(-steer_rate * delta))
+		rotate_y(_steer_smoothed * turn_speed * delta)
+		# Subtle banking & pitch lean on visual meshes & cockpit only so HoverRay and Camera3D stay upright
+		var forward_speed := velocity.dot(-transform.basis.z)
+		var accel := (forward_speed - _prev_forward_speed) / maxf(delta, 0.001)
+		_prev_forward_speed = forward_speed
+		var speed_lean_scale := lerpf(0.65, 1.25, clampf(absf(forward_speed) / maxf(cruise_speed, 1.0), 0.0, 1.0))
+		var target_bank := _steer_smoothed * deg_to_rad(MAX_BANK_DEG) * speed_lean_scale
+		var target_pitch := clampf(-accel / 45.0, -1.0, 1.0) * deg_to_rad(MAX_PITCH_LEAN_DEG)
+		_visual_pitch = lerpf(_visual_pitch, target_pitch, 1.0 - exp(-7.5 * delta))
+		_apply_visual_lean(target_bank, _visual_pitch, delta, 9.0)
 		if throttle > 0.05:
 			var recenter_weight := minf(delta * 2.2 * throttle, 1.0)
 			_look_yaw = lerpf(_look_yaw, 0.0, recenter_weight)
@@ -568,7 +620,7 @@ func _physics_process(delta: float) -> void:
 			_turbo_trail.emitting = wants_boost
 		if bike_camera != null:
 			var target_fov := _base_fov + (12.0 + tier_turbo_boost * 1.5 if wants_boost else 0.0)
-			bike_camera.fov = move_toward(bike_camera.fov, target_fov, 45.0 * delta)
+			bike_camera.fov = lerpf(bike_camera.fov, target_fov, 1.0 - exp(-8.0 * delta))
 		if Input.is_action_just_pressed("ui_accept"):
 			_trigger_jump_thruster()
 		if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
@@ -583,7 +635,10 @@ func _physics_process(delta: float) -> void:
 			_rider.global_position = global_position
 		_push_vehicle_hud(true)
 	else:
-		_apply_visual_bank(0.0, delta, 6.0)
+		_steer_smoothed = lerpf(_steer_smoothed, 0.0, 1.0 - exp(-STEER_CENTER_RATE * delta))
+		_prev_forward_speed = velocity.dot(-transform.basis.z)
+		_visual_pitch = lerpf(_visual_pitch, 0.0, 1.0 - exp(-6.0 * delta))
+		_apply_visual_lean(0.0, 0.0, delta, 6.0)
 		velocity.x = move_toward(velocity.x, 0.0, 16.0 * delta)
 		velocity.z = move_toward(velocity.z, 0.0, 16.0 * delta)
 		if _turbo_trail != null:

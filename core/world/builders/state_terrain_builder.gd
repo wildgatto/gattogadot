@@ -1,0 +1,487 @@
+extends RefCounted
+class_name StateTerrainBuilder
+
+## Geography loading, cached noise banks, terrain height sampling, heightmap mesh
+## generation, water basins, and biome color/theme tables for state hubs.
+
+const TERRAIN_SHADER: Shader = preload("res://core/visuals/terrain_stylized.gdshader")
+const WATER_SHADER: Shader = preload("res://core/visuals/stylized_water.gdshader")
+const TERRAIN_DIFF_TEX: Texture2D = preload("res://packs/base_campaign/assets/textures/terrain/rocky_terrain_02_diff_2k.jpg")
+const TERRAIN_NOR_TEX: Texture2D = preload("res://packs/base_campaign/assets/textures/terrain/rocky_terrain_02_nor_gl_2k.jpg")
+const TERRAIN_ROUGH_TEX: Texture2D = preload("res://packs/base_campaign/assets/textures/terrain/rocky_terrain_02_rough_2k.jpg")
+const TERRAIN_PEAK_DIFF_TEX: Texture2D = preload("res://packs/base_campaign/assets/textures/terrain/snow_02_diff_2k.jpg")
+const TERRAIN_PEAK_NOR_TEX: Texture2D = preload("res://packs/base_campaign/assets/textures/terrain/snow_02_nor_gl_2k.jpg")
+const TERRAIN_PEAK_ROUGH_TEX: Texture2D = preload("res://packs/base_campaign/assets/textures/terrain/snow_02_rough_2k.jpg")
+const STATE_GEOGRAPHY_PATH: String = "res://packs/base_campaign/data/state_geography.json"
+
+const TERRAIN_SIZE: float = 640.0
+const TERRAIN_GRID: int = 160
+const TERRAIN_GRID_LOW: int = 72
+const PLATEAU_INNER_RADIUS: float = 15.0
+const PLATEAU_OUTER_RADIUS: float = 28.0
+const LANDMARK_PLATEAU_INNER: float = 14.0
+const LANDMARK_PLATEAU_OUTER: float = 28.0
+const DROP_PAD_TOP_Y: float = 0.45
+const DROP_PAD_BASE_Y: float = -2.0
+
+static var geo_loaded: bool = false
+static var geo_by_hub: Dictionary = {}
+static var active_geo: Dictionary = {}
+static var active_anchor_y: float = 0.0
+static var noise_cache: Dictionary = {}
+static var trimesh_shape_cache: Dictionary = {}
+
+
+static func get_effective_terrain_grid() -> int:
+	return TERRAIN_GRID if CombatJuice.is_high_quality() else TERRAIN_GRID_LOW
+
+
+static func ensure_geo_loaded() -> void:
+	if geo_loaded:
+		return
+	geo_loaded = true
+	geo_by_hub.clear()
+	if not FileAccess.file_exists(STATE_GEOGRAPHY_PATH):
+		return
+	var f := FileAccess.open(STATE_GEOGRAPHY_PATH, FileAccess.READ)
+	if f == null:
+		return
+	var parsed: Variant = JSON.parse_string(f.get_as_text())
+	if parsed is Dictionary:
+		var list: Variant = (parsed as Dictionary).get("states", [])
+		if list is Array:
+			for entry in (list as Array):
+				if entry is Dictionary:
+					var d := entry as Dictionary
+					geo_by_hub[str(d.get("hub_id", ""))] = d
+
+
+static func get_state_geography(hub_id: String) -> Dictionary:
+	ensure_geo_loaded()
+	var rid := USWorldMap.resolve_hub_id(hub_id)
+	if geo_by_hub.has(rid):
+		return (geo_by_hub[rid] as Dictionary).duplicate(true)
+	if geo_by_hub.has(hub_id):
+		return (geo_by_hub[hub_id] as Dictionary).duplicate(true)
+	return {}
+
+
+static func get_noise_bank(hub_id: String, nscale: float) -> Dictionary:
+	var key := "%s:%.4f" % [hub_id, nscale]
+	if noise_cache.has(key):
+		return noise_cache[key] as Dictionary
+	var seed_val := hub_id.hash()
+
+	var broad := FastNoiseLite.new()
+	broad.seed = seed_val
+	broad.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	broad.fractal_type = FastNoiseLite.FRACTAL_FBM
+	broad.fractal_octaves = 5
+	broad.fractal_lacunarity = 2.05
+	broad.fractal_gain = 0.50
+	broad.frequency = maxf(nscale * 0.65, 0.004)
+
+	var ridge := FastNoiseLite.new()
+	ridge.seed = seed_val + 1337
+	ridge.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	ridge.fractal_type = FastNoiseLite.FRACTAL_RIDGED
+	ridge.fractal_octaves = 4
+	ridge.fractal_lacunarity = 2.15
+	ridge.fractal_gain = 0.52
+	ridge.frequency = maxf(nscale * 0.85, 0.005)
+
+	var micro := FastNoiseLite.new()
+	micro.seed = seed_val + 4099
+	micro.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	micro.fractal_type = FastNoiseLite.FRACTAL_FBM
+	micro.fractal_octaves = 2
+	micro.frequency = 0.085
+
+	var bank := {"broad": broad, "ridge": ridge, "micro": micro}
+	noise_cache[key] = bank
+	return bank
+
+
+static func smooth_terrace(v: float, steps: float = 4.0) -> float:
+	var s := clampf(v, 0.0, 1.0) * steps
+	var base := floorf(s)
+	var frac := smoothstep(0.18, 0.82, s - base)
+	return (base + frac) / steps
+
+
+static func sample_terrain_height(x: float, z: float, hub_id: String = "") -> float:
+	var geo := active_geo
+	var effective_hub := hub_id
+	if not hub_id.is_empty():
+		var g := get_state_geography(hub_id)
+		if not g.is_empty():
+			geo = g
+	elif not geo.is_empty():
+		effective_hub = str(geo.get("hub_id", "default"))
+	if geo.is_empty() or str(geo.get("landmark_type", "")) == "nyc_hero":
+		return active_anchor_y
+	var max_h := float(geo.get("max_height", 12.0))
+	if max_h <= 0.01:
+		return active_anchor_y
+	var profile := str(geo.get("elevation_profile", "rolling_hills"))
+	var nscale := float(geo.get("noise_scale", 0.018))
+	var rdir_rad := deg_to_rad(float(geo.get("ridge_direction", 0.0)))
+	var rx := x * cos(rdir_rad) - z * sin(rdir_rad)
+	var rz := x * sin(rdir_rad) + z * cos(rdir_rad)
+
+	var bank := get_noise_bank(effective_hub, nscale)
+	var broad_n := bank["broad"] as FastNoiseLite
+	var ridge_n := bank["ridge"] as FastNoiseLite
+	var micro_n := bank["micro"] as FastNoiseLite
+
+	var fbm_val := clampf(broad_n.get_noise_2d(rx, rz) * 0.5 + 0.5, 0.0, 1.0)
+	var ridge_val := clampf(ridge_n.get_noise_2d(rx * 1.15, rz * 0.85) * 0.5 + 0.5, 0.0, 1.0)
+	var micro_val := micro_n.get_noise_2d(x, z) * 0.45
+	var raw_h := 0.0
+	var dist := Vector2(x, z).length()
+
+	match profile:
+		"rockies_wall":
+			var wall := smoothstep(-10.0, 165.0, -z)
+			var crest := pow(ridge_val, 1.25) * 0.65 + fbm_val * 0.35
+			raw_h = max_h * (0.14 + 0.86 * wall) * crest + micro_val * 1.1
+		"volcanic_island":
+			var radial_dist := Vector2(x, z + 62.0).length()
+			var d_norm := clampf(absf(radial_dist - 36.0) / 78.0, 0.0, 1.0)
+			var caldera := pow(1.0 - d_norm * 0.85, 1.15)
+			raw_h = max_h * caldera * (0.55 + 0.45 * ridge_val) + micro_val * 0.9
+			var outer_bay := smoothstep(95.0, 155.0, radial_dist)
+			raw_h = lerpf(raw_h, -1.45 + micro_val * 0.3, outer_bay)
+		"red_rock_canyon":
+			var mesa_blend := smooth_terrace(fbm_val * 0.62 + ridge_val * 0.38, 5.0)
+			raw_h = max_h * (0.08 + 0.92 * mesa_blend) + micro_val * 0.55
+		"glacier_fjord":
+			var valley := smoothstep(14.0, 105.0, absf(x))
+			var peak_shape := ridge_val * 0.68 + fbm_val * 0.32
+			raw_h = max_h * valley * peak_shape + micro_val * 0.9
+		"coastal_peninsula":
+			var slope := clampf((-z + 36.0) / 185.0, 0.0, 1.0)
+			var dune := fbm_val * 0.72 + ridge_val * 0.28
+			raw_h = lerpf(-1.6, max_h * (0.28 + 0.72 * dune), slope) + micro_val * 0.5
+		"bayou_basin":
+			var hummock := smooth_terrace(fbm_val, 3.0) * 0.55 + fbm_val * 0.45
+			raw_h = lerpf(-1.2, max_h * 0.55, hummock) + micro_val * 0.35
+		"great_lakes_bluff":
+			var bluff := smoothstep(-65.0, 48.0, -x)
+			raw_h = lerpf(-1.3, max_h * (0.35 + 0.65 * (fbm_val * 0.65 + ridge_val * 0.35)), bluff) + micro_val * 0.55
+		"appalachian_ridges":
+			var fold := absf(sin(rx * nscale * 1.9 + fbm_val * 2.2))
+			var ridge_h := fold * 0.60 + ridge_val * 0.40
+			raw_h = max_h * (0.14 + 0.86 * ridge_h) + micro_val * 0.75
+		"river_valley":
+			var river_bank := smoothstep(16.0, 108.0, absf(x))
+			raw_h = max_h * river_bank * (0.38 + 0.62 * fbm_val) + micro_val * 0.65
+		"desert_basin":
+			var dune_terrace := smooth_terrace(ridge_val * 0.55 + fbm_val * 0.45, 4.0)
+			raw_h = max_h * (0.10 + 0.90 * dune_terrace) + micro_val * 0.6
+		"great_plains":
+			var swell := fbm_val * 0.78 + ridge_val * 0.22
+			raw_h = max_h * (0.12 + 0.64 * swell) + micro_val * 0.45
+		_:
+			var rolling := fbm_val * 0.68 + ridge_val * 0.32
+			raw_h = max_h * (0.14 + 0.86 * rolling) + micro_val * 0.65
+
+	# Smoothly flatten Arrival Pad plateau around (0, 0) (radius 15m, soft blend out to 28m)
+	var h := raw_h
+	if dist <= PLATEAU_INNER_RADIUS:
+		h = 0.0
+	else:
+		var blend := smoothstep(PLATEAU_INNER_RADIUS, PLATEAU_OUTER_RADIUS, dist)
+		h = lerpf(0.0, raw_h, blend)
+	# Smoothly flatten micro-plateaus under each landmark's coordinates
+	var lms: Variant = geo.get("landmarks", [])
+	if lms is Array:
+		for lm in (lms as Array):
+			if lm is Dictionary:
+				var off: Variant = (lm as Dictionary).get("offset", [])
+				if off is Array and (off as Array).size() >= 2:
+					var ld := Vector2(x - float(off[0]), z - float(off[1])).length()
+					if ld <= LANDMARK_PLATEAU_INNER:
+						return active_anchor_y + h * 0.15
+					elif ld < LANDMARK_PLATEAU_OUTER:
+						var lblend := smoothstep(LANDMARK_PLATEAU_INNER, LANDMARK_PLATEAU_OUTER, ld)
+						h = lerpf(h * 0.15, h, lblend)
+	return active_anchor_y + h
+
+
+static func sample_terrain_normal(wx: float, wz: float, hub_id: String, eps: float = 1.0) -> Vector3:
+	var h_l := sample_terrain_height(wx - eps, wz, hub_id)
+	var h_r := sample_terrain_height(wx + eps, wz, hub_id)
+	var h_d := sample_terrain_height(wx, wz - eps, hub_id)
+	var h_u := sample_terrain_height(wx, wz + eps, hub_id)
+	return Vector3(h_l - h_r, 2.0 * eps, h_d - h_u).normalized()
+
+
+static func is_clear_of_landmarks(wx: float, wz: float, geo: Dictionary, min_dist: float = 16.0) -> bool:
+	if Vector2(wx, wz).length() < 18.0:
+		return false
+	var lms: Variant = geo.get("landmarks", [])
+	if lms is Array:
+		for lm in (lms as Array):
+			if lm is Dictionary:
+				var off: Variant = (lm as Dictionary).get("offset", [])
+				if off is Array and (off as Array).size() >= 2:
+					if Vector2(wx - float(off[0]), wz - float(off[1])).length() < min_dist:
+						return false
+	return true
+
+
+static func get_state_terrain_family(hub_id: String) -> String:
+	var h := USWorldMap.get_hub(hub_id)
+	if not h.is_empty():
+		var tf := str(h.get("terrain_family", ""))
+		if not tf.is_empty():
+			return tf
+	match hub_id:
+		"tampa_bay_node", "miami_bio_swamp":
+			return "florida_bay"
+		"denver_cryo_peak":
+			return "rockies_snow"
+		"seattle_geothermal_foundry":
+			return "pacific_nw"
+		"vegas_orbital_scrapyard":
+			return "desert_neon"
+		"phoenix_sun_forge":
+			return "red_rock_canyon"
+		"la_neon_basin":
+			return "california_coast"
+		"chicago_cryo_hub":
+			return "great_lakes"
+		"dallas_wasteland_depot":
+			return "texas_plains"
+		"boston_relay":
+			return "new_england_lighthouse"
+		"nyc_spire":
+			return "nyc_hero"
+		_:
+			return "prairie_wind"
+
+
+static func get_state_theme(hub_id: String) -> Dictionary:
+	var family := get_state_terrain_family(hub_id)
+	match family:
+		"florida_bay":
+			return {"sky_top": Color(0.18, 0.58, 0.88), "sky_horizon": Color(0.85, 0.90, 0.78), "fog": Color(0.65, 0.88, 0.86), "fog_density": 0.0028}
+		"alaska_fjord":
+			return {"sky_top": Color(0.05, 0.14, 0.28), "sky_horizon": Color(0.16, 0.68, 0.58), "fog": Color(0.55, 0.80, 0.90), "fog_density": 0.0024}
+		"hawaii_caldera":
+			return {"sky_top": Color(0.12, 0.50, 0.86), "sky_horizon": Color(0.95, 0.62, 0.42), "fog": Color(0.86, 0.72, 0.64), "fog_density": 0.0024}
+		"rockies_snow":
+			return {"sky_top": Color(0.22, 0.52, 0.85), "sky_horizon": Color(0.80, 0.92, 1.0), "fog": Color(0.75, 0.88, 0.98), "fog_density": 0.0022}
+		"pacific_nw":
+			return {"sky_top": Color(0.32, 0.40, 0.46), "sky_horizon": Color(0.62, 0.68, 0.70), "fog": Color(0.55, 0.64, 0.66), "fog_density": 0.0045}
+		"red_rock_canyon", "desert_neon":
+			return {"sky_top": Color(0.72, 0.40, 0.20), "sky_horizon": Color(0.95, 0.74, 0.46), "fog": Color(0.90, 0.62, 0.35), "fog_density": 0.0026}
+		"california_coast":
+			return {"sky_top": Color(0.38, 0.48, 0.78), "sky_horizon": Color(0.98, 0.66, 0.44), "fog": Color(0.92, 0.62, 0.45), "fog_density": 0.0024}
+		"great_lakes":
+			return {"sky_top": Color(0.28, 0.42, 0.62), "sky_horizon": Color(0.70, 0.80, 0.90), "fog": Color(0.62, 0.74, 0.86), "fog_density": 0.0032}
+		"bayou_swamp":
+			return {"sky_top": Color(0.24, 0.36, 0.32), "sky_horizon": Color(0.62, 0.72, 0.58), "fog": Color(0.52, 0.66, 0.54), "fog_density": 0.0052}
+		"prairie_wind":
+			return {"sky_top": Color(0.32, 0.56, 0.86), "sky_horizon": Color(0.94, 0.86, 0.64), "fog": Color(0.86, 0.82, 0.68), "fog_density": 0.0020}
+		"texas_plains":
+			return {"sky_top": Color(0.45, 0.52, 0.68), "sky_horizon": Color(0.92, 0.76, 0.56), "fog": Color(0.86, 0.68, 0.48), "fog_density": 0.0020}
+		"appalachian_ridge":
+			return {"sky_top": Color(0.26, 0.42, 0.62), "sky_horizon": Color(0.72, 0.80, 0.86), "fog": Color(0.58, 0.68, 0.76), "fog_density": 0.0036}
+		_:
+			return {"sky_top": Color(0.26, 0.36, 0.54), "sky_horizon": Color(0.74, 0.72, 0.68), "fog": Color(0.66, 0.68, 0.72), "fog_density": 0.0026}
+
+
+static func get_biome_terrain_palette(hub_id: String, geo: Dictionary) -> Dictionary:
+	var state_code := str(geo.get("state_code", "")).to_upper()
+	var low_col := Color(0.20, 0.31, 0.16)
+	var mid_col := Color(0.30, 0.38, 0.21)
+	var high_col := Color(0.42, 0.40, 0.35)
+	var peak_col := Color(0.88, 0.92, 0.96)
+	var rock_col := Color(0.33, 0.31, 0.29)
+	var basin_col := Color(0.14, 0.13, 0.10)
+	var peak_snow_strength := 0.0
+
+	var family := get_state_terrain_family(hub_id)
+	match family:
+		"florida_bay", "bayou_swamp":
+			low_col = Color(0.42, 0.39, 0.28) if family == "florida_bay" else Color(0.16, 0.25, 0.15)
+			mid_col = Color(0.22, 0.34, 0.18)
+			high_col = Color(0.28, 0.34, 0.22)
+			rock_col = Color(0.28, 0.27, 0.24)
+			basin_col = Color(0.13, 0.14, 0.10)
+		"red_rock_canyon", "desert_neon":
+			low_col = Color(0.46, 0.30, 0.20)
+			mid_col = Color(0.54, 0.34, 0.22)
+			high_col = Color(0.48, 0.29, 0.19)
+			rock_col = Color(0.40, 0.23, 0.15)
+			basin_col = Color(0.26, 0.18, 0.13)
+		"rockies_snow", "alaska_fjord":
+			low_col = Color(0.18, 0.27, 0.19)
+			mid_col = Color(0.30, 0.33, 0.35)
+			high_col = Color(0.48, 0.51, 0.55)
+			peak_col = Color(0.92, 0.96, 1.0)
+			rock_col = Color(0.30, 0.33, 0.38)
+			basin_col = Color(0.15, 0.16, 0.17)
+			peak_snow_strength = 1.0
+		"pacific_nw", "appalachian_ridge", "new_england_lighthouse", "new_england_coast":
+			low_col = Color(0.16, 0.26, 0.15)
+			mid_col = Color(0.23, 0.33, 0.19)
+			high_col = Color(0.36, 0.38, 0.34)
+			rock_col = Color(0.31, 0.32, 0.31)
+			basin_col = Color(0.14, 0.13, 0.10)
+			peak_snow_strength = 0.25 if family == "pacific_nw" else 0.0
+		"california_coast", "hawaii_caldera":
+			low_col = Color(0.48, 0.42, 0.28) if family == "california_coast" else Color(0.22, 0.20, 0.18)
+			mid_col = Color(0.34, 0.38, 0.22) if family == "california_coast" else Color(0.20, 0.31, 0.17)
+			high_col = Color(0.44, 0.40, 0.34)
+			rock_col = Color(0.26, 0.24, 0.23)
+			basin_col = Color(0.15, 0.14, 0.12)
+		"great_lakes", "nyc_hero", "piedmont_skyline":
+			low_col = Color(0.24, 0.26, 0.27)
+			mid_col = Color(0.30, 0.32, 0.33)
+			high_col = Color(0.38, 0.39, 0.40)
+			rock_col = Color(0.25, 0.27, 0.30)
+			basin_col = Color(0.14, 0.15, 0.16)
+		"texas_plains", "prairie_wind":
+			low_col = Color(0.36, 0.34, 0.20)
+			mid_col = Color(0.44, 0.38, 0.23)
+			high_col = Color(0.48, 0.41, 0.29)
+			rock_col = Color(0.36, 0.31, 0.25)
+			basin_col = Color(0.20, 0.16, 0.12)
+
+	if state_code in ["CO", "AK", "WY", "MT", "ID", "UT", "WA"]:
+		peak_snow_strength = maxf(peak_snow_strength, 0.90)
+
+	return {
+		"low_col": low_col,
+		"mid_col": mid_col,
+		"high_col": high_col,
+		"peak_col": peak_col,
+		"rock_col": rock_col,
+		"basin_col": basin_col,
+		"peak_snow_strength": peak_snow_strength,
+	}
+
+
+static func build_heightmap_terrain(root: Node3D, hub_id: String, geo: Dictionary) -> Dictionary:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+	var grid := get_effective_terrain_grid()
+	var half := TERRAIN_SIZE * 0.5
+	var step := TERRAIN_SIZE / float(grid)
+	var max_h := maxf(float(geo.get("max_height", 12.0)), 1.0)
+	var water_level := float(geo.get("water_level", -2.0))
+	var has_water := bool(geo.get("has_water", false))
+	var palette := get_biome_terrain_palette(hub_id, geo)
+
+	var stride := grid + 1
+	for gz in range(stride):
+		var wz := -half + float(gz) * step
+		var vz := float(gz) / float(grid)
+		for gx in range(stride):
+			var wx := -half + float(gx) * step
+			var vx := float(gx) / float(grid)
+			var hy := sample_terrain_height(wx, wz, hub_id) - active_anchor_y
+			var nrm := sample_terrain_normal(wx, wz, hub_id, step * 0.5)
+			st.set_normal(nrm)
+			st.set_uv(Vector2(vx, vz))
+			st.add_vertex(Vector3(wx, hy, wz))
+
+	for gz in range(grid):
+		for gx in range(grid):
+			var i00 := gz * stride + gx
+			var i10 := gz * stride + (gx + 1)
+			var i01 := (gz + 1) * stride + gx
+			var i11 := (gz + 1) * stride + (gx + 1)
+			st.add_index(i00)
+			st.add_index(i10)
+			st.add_index(i01)
+			st.add_index(i10)
+			st.add_index(i11)
+			st.add_index(i01)
+
+	st.generate_tangents()
+	var mesh := st.commit()
+
+	var mat := ShaderMaterial.new()
+	mat.shader = TERRAIN_SHADER
+	mat.set_shader_parameter("tex_albedo", TERRAIN_DIFF_TEX)
+	mat.set_shader_parameter("tex_normal", TERRAIN_NOR_TEX)
+	mat.set_shader_parameter("tex_rough", TERRAIN_ROUGH_TEX)
+	mat.set_shader_parameter("tex_peak_albedo", TERRAIN_PEAK_DIFF_TEX)
+	mat.set_shader_parameter("tex_peak_normal", TERRAIN_PEAK_NOR_TEX)
+	mat.set_shader_parameter("tex_peak_rough", TERRAIN_PEAK_ROUGH_TEX)
+	mat.set_shader_parameter("low_color", palette["low_col"])
+	mat.set_shader_parameter("mid_color", palette["mid_col"])
+	mat.set_shader_parameter("high_color", palette["high_col"])
+	mat.set_shader_parameter("peak_color", palette["peak_col"])
+	mat.set_shader_parameter("rock_color", palette["rock_col"])
+	mat.set_shader_parameter("basin_color", palette["basin_col"])
+	mat.set_shader_parameter("max_height", max_h)
+	mat.set_shader_parameter("water_level", water_level)
+	mat.set_shader_parameter("has_water_plane", 1.0 if has_water else 0.0)
+	mat.set_shader_parameter("peak_snow_strength", palette["peak_snow_strength"])
+
+	var mi := MeshInstance3D.new()
+	mi.name = "StateHeightmapTerrain_%s" % hub_id
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	mi.create_trimesh_collision()
+	root.add_child(mi)
+
+	return {
+		"terrain_mesh": mi,
+		"low_col": palette["low_col"],
+		"rock_col": palette["rock_col"],
+	}
+
+
+static func add_water_plane(parent: Node3D, pos: Vector3, sz: Vector2, col: Color, family: String = "", hub_id: String = "") -> void:
+	var is_high := CombatJuice.is_high_quality()
+	var mi := MeshInstance3D.new()
+	mi.name = "ReflectiveWaterBasin"
+	mi.add_to_group("state_water_planes")
+	var pm := PlaneMesh.new()
+	pm.size = sz
+	pm.subdivide_width = 48 if is_high else 12
+	pm.subdivide_depth = 48 if is_high else 12
+
+	var wmat := ShaderMaterial.new()
+	wmat.shader = WATER_SHADER
+	var shallow_c := Color(col.r, col.g, col.b, 0.74)
+	var deep_c := Color(col.r * 0.35, col.g * 0.42, col.b * 0.45, 0.94)
+	var foam_c := Color(0.72, 0.84, 0.82, 0.55)
+	if family == "bayou_swamp":
+		shallow_c = Color(0.14, 0.36, 0.25, 0.78)
+		deep_c = Color(0.04, 0.14, 0.10, 0.95)
+		foam_c = Color(0.55, 0.65, 0.48, 0.50)
+	elif family in ["florida_bay", "hawaii_caldera", "california_coast"]:
+		shallow_c = Color(0.10, 0.54, 0.60, 0.72)
+		deep_c = Color(0.03, 0.22, 0.34, 0.93)
+		foam_c = Color(0.84, 0.92, 0.94, 0.62)
+	elif family in ["pacific_nw", "alaska_fjord", "great_lakes", "new_england_lighthouse", "new_england_coast", "atlantic_coast"]:
+		shallow_c = Color(0.10, 0.34, 0.42, 0.76)
+		deep_c = Color(0.03, 0.13, 0.22, 0.94)
+		foam_c = Color(0.76, 0.85, 0.90, 0.55)
+
+	var sky_reflect := Color(0.72, 0.84, 0.88, 1.0)
+	if not hub_id.is_empty():
+		var t := get_state_theme(hub_id)
+		var hor: Color = t.get("sky_horizon", sky_reflect)
+		sky_reflect = hor.lerp(Color(1.0, 0.86, 0.68), 0.25)
+
+	wmat.set_shader_parameter("shallow_color", shallow_c)
+	wmat.set_shader_parameter("deep_color", deep_c)
+	wmat.set_shader_parameter("sky_reflect_color", sky_reflect)
+	wmat.set_shader_parameter("foam_color", foam_c)
+	wmat.set_shader_parameter("reflections_enabled", 1.0 if is_high else 0.0)
+
+	mi.mesh = pm
+	mi.material_override = wmat
+	mi.position = pos
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)

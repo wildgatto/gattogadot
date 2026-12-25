@@ -1,0 +1,619 @@
+extends RefCounted
+class_name StateRoadAndPlazaBuilder
+
+## Tactical arrival drop pad, GLB model resolution with trimesh collider caching,
+## landmark consoles, shared PBR/urban materials, and primitive geometry helpers.
+
+const TerrainBuilder = preload("res://core/world/builders/state_terrain_builder.gd")
+const GLBModelLoader = preload("res://core/world/glb_model_loader.gd")
+const URBAN_FACADE_SHADER: Shader = preload("res://core/visuals/urban_facade.gdshader")
+
+
+static func resolve_landmark_model(landmark_id: String, hub_id: String, world_xz: Vector2, target_height: float = 18.0) -> Node3D:
+	if landmark_id.is_empty():
+		return null
+	var folder := "%s/landmarks/%s" % [AssetResolver.MODELS_ROOT, landmark_id]
+	var models := AssetResolver.list_models(folder)
+	if models.is_empty():
+		return null
+	var node := GLBModelLoader.load_glb(models[0])
+	if node == null:
+		return null
+	node.name = "LandmarkGLB_%s" % landmark_id
+	AssetResolver.normalize_bounds(node, target_height)
+	var gy := TerrainBuilder.sample_terrain_height(world_xz.x, world_xz.y, hub_id) - TerrainBuilder.active_anchor_y
+	node.position = Vector3(world_xz.x, gy, world_xz.y)
+	enable_shadows_and_collision(node)
+	return node
+
+
+static func enable_shadows_and_collision(node: Node) -> void:
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		if mi.mesh != null:
+			mi.create_trimesh_collision()
+	for child in node.get_children():
+		enable_shadows_and_collision(child)
+
+
+static func find_existing_world_glb(rel_candidates: Array[String]) -> String:
+	for raw_rel in rel_candidates:
+		var rel := raw_rel.strip_edges().trim_prefix("/")
+		if rel.is_empty():
+			continue
+		var paths_to_try: Array[String] = [rel]
+		var fname := rel.get_file()
+		if not fname.is_empty():
+			if not rel.begins_with("buildings/"):
+				paths_to_try.append("buildings/" + fname)
+			if not rel.begins_with("props_and_units/"):
+				paths_to_try.append("props_and_units/" + fname)
+			if not rel.begins_with("props/"):
+				paths_to_try.append("props/" + fname)
+		for rel_path in paths_to_try:
+			var res_path := AssetResolver.MODELS_ROOT.path_join(rel_path)
+			if ResourceLoader.exists(res_path):
+				return res_path
+			var global_path := ProjectSettings.globalize_path(res_path)
+			if FileAccess.file_exists(global_path) or FileAccess.file_exists(res_path):
+				return res_path
+	return ""
+
+
+static func compute_combined_aabb(root: Node3D) -> AABB:
+	var has_bounds := false
+	var combined := AABB()
+	var stack: Array = [[root, Transform3D.IDENTITY]]
+	while not stack.is_empty():
+		var item: Array = stack.pop_back()
+		var cur: Node = item[0]
+		var parent_xform: Transform3D = item[1]
+		var cur_xform := parent_xform
+		if cur != root and cur is Node3D:
+			cur_xform = parent_xform * (cur as Node3D).transform
+		if cur is MeshInstance3D:
+			var mi := cur as MeshInstance3D
+			if mi.mesh != null:
+				var transformed := cur_xform * mi.mesh.get_aabb()
+				if not has_bounds:
+					combined = transformed
+					has_bounds = true
+				else:
+					combined = combined.merge(transformed)
+		for child in cur.get_children():
+			stack.append([child, cur_xform])
+	return combined
+
+
+static func configure_world_glb_meshes(node: Node, cast_shadows: bool, add_trimesh: bool) -> void:
+	var children := node.get_children()
+	for child in children:
+		configure_world_glb_meshes(child, cast_shadows, add_trimesh)
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if add_trimesh and mi.mesh != null:
+			var shape: Shape3D = TerrainBuilder.trimesh_shape_cache.get(mi.mesh, null) as Shape3D
+			if shape == null:
+				shape = mi.mesh.create_trimesh_shape()
+				if shape != null:
+					TerrainBuilder.trimesh_shape_cache[mi.mesh] = shape
+			if shape != null:
+				var body := StaticBody3D.new()
+				var cs := CollisionShape3D.new()
+				cs.shape = shape
+				body.add_child(cs)
+				mi.add_child(body)
+
+
+static func try_spawn_world_glb(
+	parent: Node3D,
+	rel_candidates: Array[String],
+	world_pos: Vector3,
+	target_height: float,
+	yaw_deg: float = 0.0,
+	add_trimesh: bool = true,
+	add_ladder_zone: bool = false
+) -> Node3D:
+	if parent == null or target_height <= 0.0 or rel_candidates.is_empty():
+		return null
+	var res_path := find_existing_world_glb(rel_candidates)
+	if res_path.is_empty():
+		return null
+	var model := GLBModelLoader.load_glb(res_path)
+	if model == null:
+		return null
+
+	model.position = Vector3.ZERO
+	model.rotation = Vector3.ZERO
+	model.scale = Vector3.ONE
+
+	var bounds := compute_combined_aabb(model)
+	var raw_h := bounds.size.y
+	if raw_h <= 0.001:
+		raw_h = maxf(bounds.size.x, maxf(bounds.size.z, 0.01))
+	var scale_factor := target_height / maxf(raw_h, 0.01)
+
+	var sink_y := 0.0
+	if not TerrainBuilder.active_geo.is_empty():
+		var active_hub := str(TerrainBuilder.active_geo.get("hub_id", ""))
+		var terrain_y := TerrainBuilder.sample_terrain_height(world_pos.x, world_pos.z, active_hub) - TerrainBuilder.active_anchor_y
+		if absf(world_pos.y - terrain_y) < 1.2:
+			var nrm := TerrainBuilder.sample_terrain_normal(world_pos.x, world_pos.z, active_hub, 1.0)
+			if nrm.y < 0.995:
+				sink_y = 0.15
+
+	var holder := Node3D.new()
+	var base_name := res_path.get_file().get_basename()
+	holder.name = "WorldGLB_%s" % base_name
+	holder.position = Vector3(world_pos.x, world_pos.y - sink_y, world_pos.z)
+	holder.rotation_degrees.y = yaw_deg
+
+	model.scale = Vector3.ONE * scale_factor
+	model.position = Vector3(0.0, -bounds.position.y * scale_factor, 0.0)
+	holder.add_child(model)
+
+	configure_world_glb_meshes(model, CombatJuice.is_high_quality(), add_trimesh)
+
+	if add_ladder_zone:
+		var min_x := bounds.position.x * scale_factor
+		var max_x := (bounds.position.x + bounds.size.x) * scale_factor
+		var max_z := (bounds.position.z + bounds.size.z) * scale_factor
+		var ladder_bottom := 0.2
+		var ladder_top := maxf(target_height - 0.5, ladder_bottom + 0.5)
+		var ladder_h := ladder_top - ladder_bottom
+		var zone_w := clampf((max_x - min_x) * 0.45, 1.4, 2.4)
+
+		var ladder_area := Area3D.new()
+		ladder_area.name = "GLBLadderZone"
+		ladder_area.add_to_group("climbable_ladders")
+		ladder_area.collision_layer = 0
+		ladder_area.collision_mask = 1
+		ladder_area.monitoring = true
+		ladder_area.position = Vector3((min_x + max_x) * 0.5, ladder_bottom + ladder_h * 0.5, max_z + 0.45)
+
+		var cs := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = Vector3(zone_w, ladder_h, 1.25)
+		cs.shape = box
+		ladder_area.add_child(cs)
+		holder.add_child(ladder_area)
+
+	parent.add_child(holder)
+	return holder
+
+
+static func attach_landmark_console(root: Node3D, hub_id: String, world_xz: Vector2, landmark_id: String = "", mission_id: String = "") -> Area3D:
+	var console_area := Area3D.new()
+	console_area.name = "LandmarkConsole_%s" % (landmark_id if not landmark_id.is_empty() else hub_id)
+	console_area.add_to_group("landmark_consoles")
+	console_area.set_meta("hub_id", hub_id)
+	if not landmark_id.is_empty():
+		console_area.set_meta("landmark_id", landmark_id)
+	if not mission_id.is_empty():
+		console_area.set_meta("mission_id", mission_id)
+	console_area.set_meta("prompt", "[E] Inspect Landmark & History")
+	var gy := TerrainBuilder.sample_terrain_height(world_xz.x, world_xz.y, hub_id) - TerrainBuilder.active_anchor_y
+	console_area.position = Vector3(world_xz.x, gy, world_xz.y)
+
+	var col := CollisionShape3D.new()
+	var shape := SphereShape3D.new()
+	shape.radius = 4.2
+	col.shape = shape
+	col.position = Vector3(0.0, 1.2, 0.0)
+	console_area.add_child(col)
+
+	var pedestal := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = Vector3(0.75, 1.25, 0.5)
+	var pmat := StandardMaterial3D.new()
+	pmat.albedo_color = Color(0.14, 0.18, 0.26)
+	pmat.metallic = 0.65
+	pmat.roughness = 0.35
+	box.material = pmat
+	pedestal.mesh = box
+	pedestal.position = Vector3(0.0, 0.625, 0.0)
+	console_area.add_child(pedestal)
+
+	var screen := MeshInstance3D.new()
+	var sbox := BoxMesh.new()
+	sbox.size = Vector3(0.62, 0.38, 0.08)
+	var smat := StandardMaterial3D.new()
+	smat.albedo_color = Color(0.16, 0.92, 1.0)
+	smat.emission_enabled = true
+	smat.emission = Color(0.16, 0.92, 1.0)
+	smat.emission_energy_multiplier = 3.0
+	sbox.material = smat
+	screen.mesh = sbox
+	screen.position = Vector3(0.0, 1.38, 0.0)
+	console_area.add_child(screen)
+
+	if CombatJuice.is_high_quality():
+		var glow := OmniLight3D.new()
+		glow.light_color = Color(0.16, 0.92, 1.0)
+		glow.light_energy = 1.6
+		glow.omni_range = 6.5
+		glow.shadow_enabled = false
+		glow.position = Vector3(0.0, 1.6, 0.0)
+		console_area.add_child(glow)
+
+	root.add_child(console_area)
+	return console_area
+
+
+static func make_bark_mat(col: Color) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = col
+	mat.normal_enabled = true
+	mat.normal_texture = TerrainBuilder.TERRAIN_NOR_TEX
+	mat.normal_scale = 0.75
+	mat.roughness = 0.94
+	mat.uv1_scale = Vector3(2.0, 4.0, 1.0)
+	return mat
+
+
+static func make_weathered_steel_mat(col: Color = Color(0.14, 0.16, 0.19), metallic: float = 0.72, roughness: float = 0.46) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = col
+	mat.metallic = metallic
+	mat.roughness = roughness
+	mat.normal_enabled = true
+	mat.normal_texture = TerrainBuilder.TERRAIN_NOR_TEX
+	mat.normal_scale = 0.35
+	mat.roughness_texture = TerrainBuilder.TERRAIN_ROUGH_TEX
+	mat.uv1_triplanar = true
+	mat.uv1_scale = Vector3(0.28, 0.28, 0.28)
+	return mat
+
+
+static func make_pbr_concrete_mat(col: Color = Color(0.26, 0.27, 0.29), roughness: float = 0.88) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = col
+	mat.albedo_texture = TerrainBuilder.TERRAIN_DIFF_TEX
+	mat.normal_enabled = true
+	mat.normal_texture = TerrainBuilder.TERRAIN_NOR_TEX
+	mat.normal_scale = 0.65
+	mat.roughness_texture = TerrainBuilder.TERRAIN_ROUGH_TEX
+	mat.roughness = roughness
+	mat.metallic = 0.06
+	mat.uv1_triplanar = true
+	mat.uv1_scale = Vector3(0.22, 0.22, 0.22)
+	return mat
+
+
+static func make_urban_facade_mat(neon_col: Color, concrete_col: Color = Color(0.08, 0.10, 0.14), window_density: float = 10.0) -> ShaderMaterial:
+	var fmat := ShaderMaterial.new()
+	fmat.shader = URBAN_FACADE_SHADER
+	fmat.set_shader_parameter("concrete_color", concrete_col)
+	fmat.set_shader_parameter("grime_color", Color(0.04, 0.04, 0.06, 1.0))
+	fmat.set_shader_parameter("window_color", Color(1.0, 0.72, 0.36, 1.0))
+	fmat.set_shader_parameter("neon_color", neon_col)
+	fmat.set_shader_parameter("window_density", window_density)
+	fmat.set_shader_parameter("emissive_strength", 2.2)
+	return fmat
+
+
+static func add_box(parent: Node3D, pos: Vector3, sz: Vector3, col: Color, with_collision: bool) -> void:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = sz
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = col
+	mat.roughness = 0.85
+	bm.material = mat
+	mi.mesh = bm
+	mi.position = pos
+	if with_collision:
+		var body := StaticBody3D.new()
+		body.position = pos
+		mi.position = Vector3.ZERO
+		body.add_child(mi)
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = sz
+		cs.shape = bs
+		body.add_child(cs)
+		parent.add_child(body)
+	else:
+		parent.add_child(mi)
+
+
+static func add_mesh_box(parent: Node3D, pos: Vector3, sz: Vector3, mat: Material, rot_deg: Vector3 = Vector3.ZERO, with_collision: bool = true) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = sz
+	bm.material = mat
+	mi.mesh = bm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if CombatJuice.is_high_quality() else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if with_collision:
+		var body := StaticBody3D.new()
+		body.position = pos
+		body.rotation_degrees = rot_deg
+		body.add_child(mi)
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = sz
+		cs.shape = bs
+		body.add_child(cs)
+		parent.add_child(body)
+	else:
+		mi.position = pos
+		mi.rotation_degrees = rot_deg
+		parent.add_child(mi)
+	return mi
+
+
+static func add_solid_box(parent: Node3D, pos: Vector3, sz: Vector3, col: Color, rot_deg: Vector3 = Vector3.ZERO, metallic: float = 0.2, roughness: float = 0.72) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.position = pos
+	body.rotation_degrees = rot_deg
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = sz
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = col
+	mat.metallic = metallic
+	mat.roughness = roughness
+	bm.material = mat
+	mi.mesh = bm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if CombatJuice.is_high_quality() else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	body.add_child(mi)
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = sz
+	cs.shape = bs
+	body.add_child(cs)
+	parent.add_child(body)
+	return body
+
+
+static func add_emissive_box(parent: Node3D, pos: Vector3, size: Vector3, col: Color) -> void:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = col
+	mat.emission_enabled = true
+	mat.emission = col
+	mat.emission_energy_multiplier = 2.4
+	bm.material = mat
+	mi.mesh = bm
+	mi.position = pos
+	parent.add_child(mi)
+
+
+static func add_emissive_cylinder(parent: Node3D, pos: Vector3, radius: float, height: float, col: Color) -> void:
+	var mi := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = radius
+	cm.bottom_radius = radius
+	cm.height = height
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = col
+	mat.emission_enabled = true
+	mat.emission = col
+	mat.emission_energy_multiplier = 2.6
+	cm.material = mat
+	mi.mesh = cm
+	mi.position = pos
+	parent.add_child(mi)
+
+
+static func add_emissive_pillar(parent: Node3D, pos: Vector3, col: Color) -> void:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(1.2, 12.0, 1.2)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = col
+	mat.emission_enabled = true
+	mat.emission = col
+	mat.emission_energy_multiplier = 2.8
+	bm.material = mat
+	mi.mesh = bm
+	mi.position = pos
+	parent.add_child(mi)
+
+
+static func add_mountain_peak(parent: Node3D, pos: Vector3, radius: float, height: float, rock_col: Color, snow_col: Color) -> void:
+	var rock := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = radius * 0.18
+	cyl.bottom_radius = radius
+	cyl.height = height
+	cyl.radial_segments = 7
+	var rmat := make_pbr_concrete_mat(rock_col, 0.94)
+	cyl.material = rmat
+	rock.mesh = cyl
+	rock.position = pos
+	parent.add_child(rock)
+	rock.create_trimesh_collision()
+
+	var cap := MeshInstance3D.new()
+	var scyl := CylinderMesh.new()
+	scyl.top_radius = 0.5
+	scyl.bottom_radius = radius * 0.42
+	scyl.height = height * 0.34
+	scyl.radial_segments = 7
+	var smat := StandardMaterial3D.new()
+	smat.albedo_color = snow_col
+	smat.roughness = 0.72
+	scyl.material = smat
+	cap.mesh = scyl
+	cap.position = pos + Vector3(0.0, height * 0.38, 0.0)
+	parent.add_child(cap)
+	cap.create_trimesh_collision()
+
+
+static func build_tactical_drop_pad() -> StaticBody3D:
+	var pad := StaticBody3D.new()
+	pad.name = "ArrivalPad"
+	var top_y := TerrainBuilder.DROP_PAD_TOP_Y
+	var base_y := TerrainBuilder.DROP_PAD_BASE_Y
+	var skirt_h := top_y - base_y
+	var skirt_cy := (top_y + base_y) * 0.5
+
+	var deck_mat := StandardMaterial3D.new()
+	deck_mat.albedo_color = Color(0.16, 0.18, 0.21)
+	deck_mat.roughness = 0.80
+	deck_mat.metallic = 0.15
+
+	var deck_mesh := MeshInstance3D.new()
+	deck_mesh.name = "OctagonalDeck"
+	var deck_cyl := CylinderMesh.new()
+	deck_cyl.radial_segments = 8
+	deck_cyl.top_radius = 6.8
+	deck_cyl.bottom_radius = 7.8
+	deck_cyl.height = skirt_h
+	deck_cyl.material = deck_mat
+	deck_mesh.mesh = deck_cyl
+	deck_mesh.position = Vector3(0.0, skirt_cy, 0.0)
+	deck_mesh.rotation_degrees.y = 22.5
+	pad.add_child(deck_mesh)
+
+	var pcol := CollisionShape3D.new()
+	var pshape := CylinderShape3D.new()
+	pshape.radius = 7.2
+	pshape.height = skirt_h
+	pcol.shape = pshape
+	pcol.position = Vector3(0.0, skirt_cy, 0.0)
+	pad.add_child(pcol)
+
+	var decal_mat := StandardMaterial3D.new()
+	decal_mat.albedo_texture = create_drop_pad_texture()
+	decal_mat.roughness = 0.80
+	decal_mat.metallic = 0.15
+	decal_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var decal_mesh := MeshInstance3D.new()
+	decal_mesh.name = "DropPadMarkings"
+	var decal_quad := PlaneMesh.new()
+	decal_quad.size = Vector2(12.4, 12.4)
+	decal_quad.material = decal_mat
+	decal_mesh.mesh = decal_quad
+	decal_mesh.position = Vector3(0.0, top_y + 0.008, 0.0)
+	pad.add_child(decal_mesh)
+
+	var trim_mat := StandardMaterial3D.new()
+	trim_mat.albedo_color = Color(0.10, 0.12, 0.15)
+	trim_mat.roughness = 0.82
+	trim_mat.metallic = 0.2
+	var trim := MeshInstance3D.new()
+	trim.name = "PerimeterTrim"
+	var trim_cyl := CylinderMesh.new()
+	trim_cyl.radial_segments = 8
+	trim_cyl.top_radius = 7.65
+	trim_cyl.bottom_radius = 8.15
+	trim_cyl.height = 0.16
+	trim_cyl.material = trim_mat
+	trim.mesh = trim_cyl
+	trim.position = Vector3(0.0, 0.02, 0.0)
+	trim.rotation_degrees.y = 22.5
+	pad.add_child(trim)
+
+	var ring_mat := StandardMaterial3D.new()
+	ring_mat.albedo_color = Color(0.20, 0.86, 1.0, 0.85)
+	ring_mat.emission_enabled = true
+	ring_mat.emission = Color(0.20, 0.86, 1.0)
+	ring_mat.emission_energy_multiplier = 1.25
+	ring_mat.roughness = 0.65
+	var ring := MeshInstance3D.new()
+	ring.name = "InteractionRing"
+	var torus := TorusMesh.new()
+	torus.inner_radius = 5.45
+	torus.outer_radius = 5.58
+	torus.material = ring_mat
+	ring.mesh = torus
+	ring.position = Vector3(0.0, top_y + 0.03, 0.0)
+	pad.add_child(ring)
+
+	var pylon_mat := StandardMaterial3D.new()
+	pylon_mat.albedo_color = Color(0.20, 0.23, 0.27)
+	pylon_mat.roughness = 0.78
+	pylon_mat.metallic = 0.22
+	var beacon_colors := [
+		Color(0.20, 0.88, 1.0),
+		Color(1.0, 0.68, 0.18),
+		Color(0.20, 0.88, 1.0),
+		Color(1.0, 0.68, 0.18),
+	]
+	var corners: Array[Vector3] = [
+		Vector3(4.8, top_y, 4.8),
+		Vector3(-4.8, top_y, 4.8),
+		Vector3(-4.8, top_y, -4.8),
+		Vector3(4.8, top_y, -4.8),
+	]
+	for i in range(4):
+		var pylon := MeshInstance3D.new()
+		pylon.name = "BeaconPylon_%d" % i
+		var pm := BoxMesh.new()
+		pm.size = Vector3(0.36, 0.95, 0.36)
+		pm.material = pylon_mat
+		pylon.mesh = pm
+		pylon.position = corners[i] + Vector3(0.0, 0.42, 0.0)
+		var out_dir: Vector3 = Vector3(corners[i].x, 0.0, corners[i].z).normalized()
+		pylon.look_at_from_position(pylon.position, pylon.position + out_dir, Vector3.UP)
+		pylon.rotate_object_local(Vector3.RIGHT, deg_to_rad(14.0))
+		pad.add_child(pylon)
+
+		var cap := MeshInstance3D.new()
+		var cm := BoxMesh.new()
+		cm.size = Vector3(0.28, 0.14, 0.28)
+		var cmat := StandardMaterial3D.new()
+		cmat.albedo_color = beacon_colors[i]
+		cmat.emission_enabled = true
+		cmat.emission = beacon_colors[i]
+		cmat.emission_energy_multiplier = 1.6
+		cm.material = cmat
+		cap.mesh = cm
+		cap.position = Vector3(0.0, 0.50, 0.0)
+		pylon.add_child(cap)
+
+	var ramp := MeshInstance3D.new()
+	ramp.name = "AccessRamp"
+	var rbox := BoxMesh.new()
+	rbox.size = Vector3(3.6, 0.22, 3.0)
+	rbox.material = deck_mat
+	ramp.mesh = rbox
+	ramp.position = Vector3(0.0, top_y * 0.45, 7.3)
+	ramp.rotation_degrees.x = 12.0
+	pad.add_child(ramp)
+
+	return pad
+
+
+static func create_drop_pad_texture() -> ImageTexture:
+	var size := 512
+	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0.0, 0.0, 0.0, 0.0))
+
+	var center := Vector2(size * 0.5, size * 0.5)
+	var seam_col := Color(0.08, 0.09, 0.11, 0.72)
+	var white_col := Color(0.88, 0.91, 0.94, 0.90)
+	var amber_col := Color(0.96, 0.68, 0.16, 0.92)
+
+	for y in range(size):
+		for x in range(size):
+			var p := Vector2(x, y) - center
+			var d := p.length()
+			if d < 215.0 and (absf(p.x) < 2.0 or absf(p.y) < 2.0 or absf(absf(p.x) - 108.0) < 1.5 or absf(absf(p.y) - 108.0) < 1.5):
+				img.set_pixel(x, y, seam_col)
+			if d >= 218.0 and d <= 242.0:
+				var angle := atan2(p.y, p.x)
+				var stripe := int(floor((angle + PI) / (TAU / 36.0))) % 2
+				if stripe == 0:
+					img.set_pixel(x, y, amber_col)
+				else:
+					img.set_pixel(x, y, Color(0.10, 0.11, 0.13, 0.92))
+			elif d >= 140.0 and d <= 150.0:
+				img.set_pixel(x, y, white_col)
+
+	var draw_rect := func(rx: int, ry: int, rw: int, rh: int, col: Color) -> void:
+		for yy in range(maxi(0, ry), mini(size, ry + rh)):
+			for xx in range(maxi(0, rx), mini(size, rx + rw)):
+				img.set_pixel(xx, yy, col)
+
+	draw_rect.call(196, 176, 22, 160, white_col)
+	draw_rect.call(294, 176, 22, 160, white_col)
+	draw_rect.call(218, 245, 76, 22, amber_col)
+
+	return ImageTexture.create_from_image(img)
