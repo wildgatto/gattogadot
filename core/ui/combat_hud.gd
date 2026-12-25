@@ -66,6 +66,13 @@ var _target_hp_text: Label = null
 var _target_hide_timer: float = 0.0
 var _toast_label: Label = null
 var _toast_timer: float = 0.0
+var _stage_banner_panel: PanelContainer = null
+var _stage_banner_title: Label = null
+var _stage_banner_subtitle: Label = null
+var _stage_banner_timer: float = 0.0
+var _stage_banner_duration: float = 2.5
+var _boss_armor_bar: ProgressBar = null
+var _boss_vitals_label: Label = null
 var _heat_panel: PanelContainer = null
 var _heat_stars_label: Label = null
 var _heat_bonus_label: Label = null
@@ -165,6 +172,13 @@ func _process(delta: float) -> void:
 		if _toast_label != null:
 			_toast_label.visible = _toast_timer > 0.0
 			_toast_label.modulate = Color(1.0, 1.0, 1.0, clampf(_toast_timer / 0.65, 0.0, 1.0))
+	if _stage_banner_timer > 0.0:
+		_stage_banner_timer = maxf(_stage_banner_timer - delta, 0.0)
+		if _stage_banner_panel != null:
+			_stage_banner_panel.visible = _stage_banner_timer > 0.0
+			var fade_in := clampf((_stage_banner_duration - _stage_banner_timer) / 0.22, 0.0, 1.0)
+			var fade_out := clampf(_stage_banner_timer / 0.45, 0.0, 1.0)
+			_stage_banner_panel.modulate = Color(1.0, 1.0, 1.0, minf(fade_in, fade_out))
 
 
 func _build_milestone10_overlays() -> void:
@@ -429,6 +443,63 @@ func _build_milestone10_overlays() -> void:
 	_toast_label.visible = false
 	_toast_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_toast_label)
+
+	# Centered sci-fi Stage Complete / Next Objective banner (2.5s transition)
+	_stage_banner_panel = PanelContainer.new()
+	_stage_banner_panel.name = "StageTransitionBanner"
+	_stage_banner_panel.set_anchors_preset(Control.PRESET_CENTER)
+	_stage_banner_panel.offset_left = -290.0
+	_stage_banner_panel.offset_right = 290.0
+	_stage_banner_panel.offset_top = -148.0
+	_stage_banner_panel.offset_bottom = -64.0
+	var banner_style := _make_panel_style(Color(0.24, 0.94, 1.0, 0.95))
+	banner_style.bg_color = Color(0.03, 0.07, 0.14, 0.88)
+	banner_style.set_border_width_all(2)
+	banner_style.set_content_margin_all(14)
+	_stage_banner_panel.add_theme_stylebox_override("panel", banner_style)
+	_stage_banner_panel.visible = false
+	_stage_banner_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_stage_banner_panel)
+
+	var sb_vbox := VBoxContainer.new()
+	sb_vbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	sb_vbox.add_theme_constant_override("separation", 4)
+	_stage_banner_panel.add_child(sb_vbox)
+
+	_stage_banner_title = Label.new()
+	_stage_banner_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_stage_banner_title.add_theme_font_size_override("font_size", 22)
+	_stage_banner_title.modulate = Color(1.0, 0.86, 0.24)
+	sb_vbox.add_child(_stage_banner_title)
+
+	_stage_banner_subtitle = Label.new()
+	_stage_banner_subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_stage_banner_subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_stage_banner_subtitle.add_theme_font_size_override("font_size", 14)
+	_stage_banner_subtitle.modulate = Color(0.84, 0.96, 1.0)
+	sb_vbox.add_child(_stage_banner_subtitle)
+
+	# Optional armored bar & numeric readout inside BossPanel
+	if _boss_backdrop != null:
+		var boss_panel := _boss_backdrop.get_node_or_null("BossPanel") as VBoxContainer
+		if boss_panel != null:
+			_boss_armor_bar = ProgressBar.new()
+			_boss_armor_bar.name = "BossArmorBar"
+			_boss_armor_bar.custom_minimum_size = Vector2(440, 7)
+			_boss_armor_bar.show_percentage = false
+			_boss_armor_bar.visible = false
+			_boss_armor_bar.add_theme_stylebox_override("background", _make_bar_style(Color(0.14, 0.10, 0.04, 0.88)))
+			_boss_armor_bar.add_theme_stylebox_override("fill", _make_bar_style(Color(1.0, 0.72, 0.14, 0.96)))
+			boss_panel.add_child(_boss_armor_bar)
+			var hp_idx := _boss_hp_bar.get_index() if _boss_hp_bar != null else boss_panel.get_child_count() - 1
+			boss_panel.move_child(_boss_armor_bar, maxi(0, hp_idx))
+
+			_boss_vitals_label = Label.new()
+			_boss_vitals_label.name = "BossVitalsLabel"
+			_boss_vitals_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			_boss_vitals_label.add_theme_font_size_override("font_size", 11)
+			_boss_vitals_label.modulate = Color(0.92, 0.95, 1.0, 0.92)
+			boss_panel.add_child(_boss_vitals_label)
 
 
 func _build_heat_indicator() -> void:
@@ -781,7 +852,20 @@ func get_minimap() -> TacticalMinimap:
 	return get_node_or_null("TacticalMinimap") as TacticalMinimap
 
 
-func show_boss_bar(boss_name: String, hp: float, max_hp: float, shield: float = 0.0, max_shield: float = 0.0, accent: Color = Color(1.0, 0.35, 0.2)) -> void:
+func show_stage_banner(completed_text: String, next_objective_text: String, duration: float = 2.5) -> void:
+	if _stage_banner_panel == null:
+		return
+	if _stage_banner_title != null:
+		_stage_banner_title.text = completed_text.to_upper()
+	if _stage_banner_subtitle != null:
+		_stage_banner_subtitle.text = next_objective_text
+	_stage_banner_duration = maxf(duration, 1.0)
+	_stage_banner_timer = _stage_banner_duration
+	_stage_banner_panel.visible = true
+	_stage_banner_panel.modulate = Color(1.0, 1.0, 1.0, 0.0)
+
+
+func show_boss_bar(boss_name: String, hp: float, max_hp: float, shield: float = 0.0, max_shield: float = 0.0, accent: Color = Color(1.0, 0.35, 0.2), armor: float = 0.0, max_armor: float = 0.0) -> void:
 	if _boss_backdrop == null:
 		return
 	_boss_backdrop.visible = true
@@ -797,6 +881,18 @@ func show_boss_bar(boss_name: String, hp: float, max_hp: float, shield: float = 
 		_boss_shield_bar.visible = max_shield > 0.0
 		_boss_shield_bar.max_value = maxf(max_shield, 1.0)
 		_boss_shield_bar.value = clampf(shield, 0.0, _boss_shield_bar.max_value)
+	if _boss_armor_bar != null:
+		_boss_armor_bar.visible = max_armor > 0.0
+		_boss_armor_bar.max_value = maxf(max_armor, 1.0)
+		_boss_armor_bar.value = clampf(armor, 0.0, _boss_armor_bar.max_value)
+	if _boss_vitals_label != null:
+		var parts: Array[String] = []
+		if max_shield > 0.0:
+			parts.append("SHD %d/%d" % [int(ceil(shield)), int(ceil(max_shield))])
+		if max_armor > 0.0:
+			parts.append("ARM %d/%d" % [int(ceil(armor)), int(ceil(max_armor))])
+		parts.append("HP %d/%d" % [int(ceil(hp)), int(ceil(max_hp))])
+		_boss_vitals_label.text = "  |  ".join(parts)
 
 
 func hide_boss_bar() -> void:

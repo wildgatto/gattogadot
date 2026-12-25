@@ -133,6 +133,7 @@ func _ready() -> void:
 	mission_manager.name = "MissionManager"
 	add_child(mission_manager)
 	mission_manager.mission_state_changed.connect(_on_gov_mission_state_changed)
+	mission_manager.stage_advanced.connect(_on_gov_mission_stage_advanced)
 	if SaveManager != null:
 		SaveManager.set("_mission_manager", mission_manager)
 
@@ -548,9 +549,18 @@ func _on_gov_mission_state_changed(_hub_id: String, state: String, hud_text: Str
 		_active_governor.set_mission_state(state)
 
 
+func _on_gov_mission_stage_advanced(_hub_id: String, _new_stage: int, _stage_title: String, hud_text: String) -> void:
+	if not hud_text.is_empty():
+		_active_region_banner = hud_text
+		_update_minimap_and_ticker()
+
+
 func _update_minimap_and_ticker() -> void:
 	if hud.has_method("update_mission_tracker"):
-		hud.update_mission_tracker(_active_region_banner, "1/3", _omni_stock_price)
+		var stage_txt := ""
+		if mission_manager != null and not mission_manager.active_hub_id.is_empty():
+			stage_txt = "%d/3" % clampi(mission_manager.current_stage, 1, 3)
+		hud.update_mission_tracker(_active_region_banner, stage_txt, _omni_stock_price)
 
 
 func _load_neon_megacity_plaza() -> void:

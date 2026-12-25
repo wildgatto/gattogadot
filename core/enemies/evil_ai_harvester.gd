@@ -18,6 +18,8 @@ signal boss_defeated(harvester: EvilAIHarvester)
 @export var state_code: String = "FL"
 @export var tier: int = 1
 @export var resource_vein: Node3D = null
+@export var force_boss: bool = false
+@export var skip_auto_vo: bool = false
 
 var tier_id: String = "t1_survey_skimmer"
 var display_role: String = "Survey Skimmer"
@@ -38,6 +40,8 @@ var _beam_mesh: MeshInstance3D = null
 var _beam_mat: StandardMaterial3D = null
 var _beam_pulse_t: float = 0.0
 var _special_timer: float = 4.0
+var _boss_attack_timer: float = 3.2
+var _boss_attack_index: int = 0
 var _summon_count: int = 0
 var _flank_sign: float = 1.0
 
@@ -130,7 +134,7 @@ func configure(p_state_code: String, p_tier: int, p_vein: Node3D = null) -> void
 
 	enemy_id = tier_id
 	body_color = resource_color
-	is_boss = tier >= 8
+	is_boss = force_boss or tier >= 8
 	display_name = "[T%d] %s %s %s" % [tier, st_name, resource_name, display_role]
 	_flank_sign = -1.0 if (randi() % 2 == 0) else 1.0
 
@@ -157,12 +161,21 @@ func _ready() -> void:
 		add_to_group("bosses")
 	_build_extraction_beam()
 	_update_status_label()
-	if is_inside_tree():
+	if is_inside_tree() and not skip_auto_vo:
 		var comms := get_tree().get_first_node_in_group("comms_banner")
 		if comms != null and comms.has_method("play_harvester_vo"):
 			comms.call("play_harvester_vo", tier, display_name)
 	if is_boss:
 		_notify_boss_hud()
+
+
+func set_boss_mode(enabled: bool) -> void:
+	force_boss = enabled
+	is_boss = enabled or tier >= 8
+	if is_boss:
+		add_to_group("bosses")
+		if is_inside_tree():
+			_notify_boss_hud()
 
 
 func _get_model_folder() -> String:
@@ -296,16 +309,18 @@ func _physics_process(delta: float) -> void:
 
 	_target = _acquire_target()
 	var player_in_range := false
-	if _target != null:
+	if _target != null and is_inside_tree() and _target.is_inside_tree():
 		var flat_dist := Vector2(_target.global_position.x - global_position.x, _target.global_position.z - global_position.z).length()
-		player_in_range = flat_dist <= detection_range
+		player_in_range = flat_dist <= detection_range or _aggro_forced
 
 	if player_in_range:
 		is_mining = false
 		_hide_beam()
 		_tick_special_behavior(delta)
+		if is_boss:
+			_tick_boss_telegraphed_attacks(delta)
 		super._physics_process(delta)
-		if behavior == "flank_alert" and _target != null:
+		if behavior == "flank_alert" and _target != null and is_inside_tree() and _target.is_inside_tree():
 			var side := (global_position - _target.global_position).cross(Vector3.UP).normalized() * _flank_sign
 			velocity.x += side.x * move_speed * 0.35
 			velocity.z += side.z * move_speed * 0.35
@@ -315,7 +330,10 @@ func _physics_process(delta: float) -> void:
 
 
 func _update_mining_beam(delta: float) -> void:
-	if not is_mining or _beam_mesh == null or resource_vein == null:
+	if not is_mining or _beam_mesh == null or resource_vein == null or not is_instance_valid(resource_vein):
+		_hide_beam()
+		return
+	if not is_inside_tree() or not resource_vein.is_inside_tree() or not _beam_mesh.is_inside_tree():
 		_hide_beam()
 		return
 	_beam_pulse_t += delta * 5.0
@@ -332,6 +350,61 @@ func _update_mining_beam(delta: float) -> void:
 	_beam_mesh.rotate_object_local(Vector3.RIGHT, PI * 0.5)
 	if _beam_mat != null:
 		_beam_mat.emission_energy_multiplier = 2.0 + sin(_beam_pulse_t * 1.4) * 0.9
+
+
+func _tick_boss_telegraphed_attacks(delta: float) -> void:
+	if _dead or not is_inside_tree() or _target == null or not is_instance_valid(_target) or not _target.is_inside_tree():
+		return
+	_boss_attack_timer -= delta
+	if _boss_attack_timer > 0.0:
+		return
+	_boss_attack_timer = maxf(2.6, 5.2 - float(boss_phase - 1) * 0.85)
+	_boss_attack_index += 1
+	if _boss_attack_index % 2 == 1:
+		_perform_telegraphed_aoe_slam()
+	else:
+		_perform_telegraphed_beam_attack()
+
+
+func _perform_telegraphed_aoe_slam() -> void:
+	if not is_inside_tree() or get_tree() == null:
+		return
+	var slam_center := global_position
+	var slam_radius := 8.5 if tier >= 8 else 7.0
+	var telegraph_time := 1.25
+	_spawn_ground_warning_ring(slam_center, slam_radius, Color(1.0, 0.25, 0.16), telegraph_time)
+	var dmg := attack_damage * 1.35
+	get_tree().create_timer(telegraph_time).timeout.connect(func() -> void:
+		if _dead or not is_inside_tree() or get_tree() == null:
+			return
+		_spawn_combo_burst(slam_center + Vector3(0.0, 0.5, 0.0), resource_color, slam_radius * 0.95)
+		var player := get_tree().get_first_node_in_group("player") as Node3D
+		if player != null and is_instance_valid(player) and player.is_inside_tree():
+			var d := Vector2(player.global_position.x - slam_center.x, player.global_position.z - slam_center.z).length()
+			if d <= slam_radius and player.has_method("receive_damage"):
+				player.receive_damage(dmg, WeaponData.Element.INCENDIARY)
+	)
+
+
+func _perform_telegraphed_beam_attack() -> void:
+	if not is_inside_tree() or get_tree() == null or _target == null or not is_instance_valid(_target) or not _target.is_inside_tree():
+		return
+	var origin := global_position + Vector3(0.0, body_height * 0.72, 0.0)
+	var locked_dest := _target.global_position + Vector3(0.0, 1.0, 0.0)
+	var telegraph_time := 1.05
+	_spawn_laser_telegraph(origin, locked_dest, resource_color, telegraph_time)
+	_spawn_ground_warning_ring(Vector3(locked_dest.x, locked_dest.y - 0.9, locked_dest.z), 3.4, resource_color, telegraph_time)
+	var dmg := attack_damage * 1.5
+	get_tree().create_timer(telegraph_time).timeout.connect(func() -> void:
+		if _dead or not is_inside_tree() or get_tree() == null:
+			return
+		_spawn_laser_telegraph(origin, locked_dest, Color(1.0, 0.95, 0.85), 0.25)
+		_spawn_combo_burst(locked_dest, resource_color, 3.2)
+		var player := get_tree().get_first_node_in_group("player") as Node3D
+		if player != null and is_instance_valid(player) and player.is_inside_tree():
+			if player.global_position.distance_to(locked_dest) <= 3.6 and player.has_method("receive_damage"):
+				player.receive_damage(dmg, WeaponData.Element.SHOCK)
+	)
 
 
 func _hide_beam() -> void:
@@ -355,11 +428,11 @@ func _tick_special_behavior(delta: float) -> void:
 					h.current_shield = minf(h.max_shield, h.current_shield + h.max_shield * 0.15)
 		"minion_summon":
 			_special_timer = 9.0
-			if _summon_count < 3 and get_parent() != null:
+			if _summon_count < 3 and get_parent() != null and is_inside_tree():
 				_summon_count += 1
 				var drone := EvilAIHarvester.new()
 				drone.configure(state_code, 1, resource_vein)
-				drone.global_position = global_position + Vector3(randf_range(-3.0, 3.0), 0.0, randf_range(-3.0, 3.0))
+				drone.position = position + Vector3(randf_range(-3.0, 3.0), 0.0, randf_range(-3.0, 3.0))
 				get_parent().add_child(drone)
 		"multi_phase_boss":
 			_special_timer = 3.5
@@ -406,7 +479,9 @@ func _notify_boss_hud() -> void:
 			health.max_bio,
 			health.current_shield,
 			health.max_shield,
-			resource_color
+			resource_color,
+			health.current_armor,
+			health.max_armor
 		)
 
 
@@ -431,9 +506,9 @@ func _find_combat_hud() -> Node:
 func _on_died(owner_node: Node, killer: Node) -> void:
 	if _dead:
 		return
-	if behavior == "exploding_canister" and get_tree() != null:
+	if behavior == "exploding_canister" and get_tree() != null and is_inside_tree():
 		var player := get_tree().get_first_node_in_group("player") as Node3D
-		if player != null and player.global_position.distance_to(global_position) < 6.0 and player.has_method("receive_damage"):
+		if player != null and player.is_inside_tree() and player.global_position.distance_to(global_position) < 6.0 and player.has_method("receive_damage"):
 			player.receive_damage(attack_damage * 1.4, WeaponData.Element.INCENDIARY)
 	if is_boss:
 		boss_defeated.emit(self)

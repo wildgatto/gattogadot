@@ -20,6 +20,7 @@ const MUSIC_MAIN_MENU_PATH: String = "res://packs/base_campaign/assets/audio/mus
 const MUSIC_EXPLORATION_PATH: String = "res://packs/base_campaign/assets/audio/music/music_exploration.ogg"
 const MUSIC_COMBAT_PATH: String = "res://packs/base_campaign/assets/audio/music/music_combat.ogg"
 const MUSIC_BOSS_PATH: String = "res://packs/base_campaign/assets/audio/music/music_boss.ogg"
+const MUSIC_VICTORY_PATH: String = "res://packs/base_campaign/assets/audio/music/music_victory.ogg"
 const MUSIC_CROSSFADE_DURATION: float = 1.5
 const MUSIC_SILENT_DB: float = -60.0
 const MUSIC_BUS_NAME: String = "Music"
@@ -32,6 +33,7 @@ const ADAPTIVE_TRACK_PATHS: Dictionary = {
 	"exploration": MUSIC_EXPLORATION_PATH,
 	"combat": MUSIC_COMBAT_PATH,
 	"boss": MUSIC_BOSS_PATH,
+	"victory": MUSIC_VICTORY_PATH,
 }
 
 const HARVESTER_TIER_VO: Array[String] = [
@@ -343,6 +345,14 @@ func play_main_menu_music() -> bool:
 	return crossfade_to_track("menu", 0.5)
 
 
+func play_victory_music() -> bool:
+	if not _enabled:
+		return false
+	if not ResourceLoader.exists(MUSIC_VICTORY_PATH) and not FileAccess.file_exists(MUSIC_VICTORY_PATH):
+		return false
+	return crossfade_to_track("victory", 0.65)
+
+
 func set_adaptive_music_enabled(enabled: bool) -> void:
 	_adaptive_music_enabled = enabled
 	_music_poll_accum = 0.0
@@ -363,7 +373,7 @@ func crossfade_to_track(track_key: String, duration: float = MUSIC_CROSSFADE_DUR
 		return false
 	var key := track_key.to_lower()
 	var path := str(ADAPTIVE_TRACK_PATHS.get(key, ""))
-	if path.is_empty() or not ResourceLoader.exists(path):
+	if path.is_empty() or (not ResourceLoader.exists(path) and not FileAccess.file_exists(path)):
 		# Gracefully fall back to the active track without interrupting playback.
 		return false
 	if path == _current_music_path and _active_music_player != null and _active_music_player.playing:
@@ -371,6 +381,8 @@ func crossfade_to_track(track_key: String, duration: float = MUSIC_CROSSFADE_DUR
 		return true
 
 	_ensure_music_players()
+	if not ResourceLoader.exists(path):
+		return false
 	var stream := load(path) as AudioStream
 	if stream == null:
 		return false
