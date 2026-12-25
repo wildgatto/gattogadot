@@ -397,6 +397,106 @@ func clear_spawned_objectives() -> void:
 	_stage3_boss = null
 
 
+func restart_current_state_mission(hub_id: String, world_parent: Node3D, zones: Dictionary) -> Dictionary:
+	clear_spawned_objectives()
+	_restore_music_after_boss()
+	_hide_boss_bar_if_present()
+
+	var main_active := (not hub_id.is_empty() and active_hub_id == hub_id and not active_mission.is_empty())
+	var side_active := (not hub_id.is_empty() and active_side_hub_id == hub_id and not active_side_mission.is_empty())
+
+	if main_active or side_active:
+		if main_active:
+			completed_hubs.erase(hub_id)
+			var m := get_mission(hub_id)
+			if not m.is_empty():
+				_operation_token += 1
+				active_hub_id = hub_id
+				active_mission = m
+				_active_world_parent = world_parent
+				_active_zones = zones.duplicate(true)
+				current_stage = 1
+				stage_title = str(m.get("title", "RECON & DISRUPTION")).to_upper()
+				current_progress = 0
+				target_count = maxi(1, int(m.get("target_count", 1)))
+				is_ready_to_turn_in = false
+				_reset_stage_runtime_flags()
+				if _active_world_parent != null and is_instance_valid(_active_world_parent):
+					_spawn_stage1_objectives(_active_world_parent, m, _active_zones, _operation_token)
+				mission_state_changed.emit(hub_id, "in_progress", get_hud_objective_text())
+		if side_active:
+			side_progress = 0
+			side_target_count = maxi(1, int(active_side_mission.get("target_count", 1)))
+			side_ready_to_turn_in = false
+			side_mission_state_changed.emit(hub_id, "in_progress", get_hud_side_objective_text())
+		return {
+			"ok": true,
+			"mode": "restarted",
+			"hub_id": hub_id,
+			"message": "State mission restarted",
+		}
+
+	var had_completed := false
+	if not hub_id.is_empty():
+		if completed_hubs.has(hub_id):
+			completed_hubs.erase(hub_id)
+			had_completed = true
+		if completed_side_hubs.has(hub_id):
+			completed_side_hubs.erase(hub_id)
+			had_completed = true
+		var state_side_list := get_state_side_missions(hub_id)
+		for entry in state_side_list:
+			if entry is Dictionary:
+				var smid := str((entry as Dictionary).get("id", ""))
+				if not smid.is_empty() and completed_side_mission_ids.has(smid):
+					completed_side_mission_ids.erase(smid)
+					had_completed = true
+	if had_completed:
+		mission_state_changed.emit(hub_id, "available", "")
+		side_mission_state_changed.emit(hub_id, "available", "")
+		return {
+			"ok": true,
+			"mode": "unlocked",
+			"hub_id": hub_id,
+			"message": "State unlocked for replay",
+		}
+
+	mission_state_changed.emit(hub_id, "available", "")
+	return {
+		"ok": false,
+		"mode": "unlocked",
+		"hub_id": hub_id,
+		"message": "State unlocked for replay",
+	}
+
+
+func reset_all_missions() -> void:
+	clear_spawned_objectives()
+	_restore_music_after_boss()
+	_hide_boss_bar_if_present()
+	_active_world_parent = null
+	_active_zones.clear()
+	active_hub_id = ""
+	active_mission = {}
+	current_stage = 1
+	stage_title = ""
+	current_progress = 0
+	target_count = 0
+	is_ready_to_turn_in = false
+	active_side_hub_id = ""
+	active_side_mission = {}
+	side_progress = 0
+	side_target_count = 0
+	side_ready_to_turn_in = false
+	completed_hubs.clear()
+	completed_side_hubs.clear()
+	completed_side_mission_ids.clear()
+	unlocked_act_perks.clear()
+	_reset_stage_runtime_flags()
+	mission_state_changed.emit("", "available", "")
+	side_mission_state_changed.emit("", "available", "")
+
+
 func _reset_stage_runtime_flags() -> void:
 	_stage2_wave = 0
 	_stage2_wave_remaining = 0

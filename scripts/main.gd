@@ -99,6 +99,10 @@ func _ready() -> void:
 	player.interaction_triggered.connect(_on_interaction_triggered)
 	if player.has_signal("player_stats_changed"):
 		player.player_stats_changed.connect(_on_player_stats_changed)
+	if player.has_signal("camera_view_changed") and hud.has_method("set_camera_mode_display"):
+		player.camera_view_changed.connect(func(mode_idx: int, shoulder_sign: float) -> void:
+			hud.call("set_camera_mode_display", mode_idx, shoulder_sign, true)
+		)
 	SignalBus.sector_travel_requested.connect(_on_sector_travel_requested)
 	SignalBus.weapon_loadout_changed.connect(_on_weapon_loadout_changed)
 
@@ -186,6 +190,10 @@ func _ready() -> void:
 		pause_menu.connect("scrapyard_hub_requested", enter_scrapyard_hub)
 	if pause_menu.has_signal("sidekick_selected"):
 		pause_menu.connect("sidekick_selected", set_active_sidekick)
+	if pause_menu.has_signal("restart_mission_requested"):
+		pause_menu.connect("restart_mission_requested", _on_restart_mission_requested)
+	if pause_menu.has_signal("reset_all_missions_requested"):
+		pause_menu.connect("reset_all_missions_requested", _on_reset_all_missions_requested)
 	add_child(pause_menu)
 
 	tutorial_hud = TutorialHUDScript.new()
@@ -283,6 +291,10 @@ func _sync_hud_from_player() -> void:
 	if hud.has_method("update_vitals") and player.get("health_component") != null:
 		var hc = player.health_component
 		hud.update_vitals(hc.current_health, hc.max_health, hc.current_shield, hc.max_shield)
+	if hud.has_method("set_camera_mode_display") and player.has_method("get_camera_mode"):
+		var cam_mode: int = int(player.call("get_camera_mode"))
+		var shoulder_sign: float = float(player.call("get_camera_shoulder_sign")) if player.has_method("get_camera_shoulder_sign") else 1.0
+		hud.call("set_camera_mode_display", cam_mode, shoulder_sign, false)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -1029,6 +1041,55 @@ func _on_gov_mission_state_changed(_hub_id: String, state: String, hud_text: Str
 		_update_minimap_and_ticker()
 	if _active_governor != null and is_instance_valid(_active_governor):
 		_active_governor.set_mission_state(state)
+
+
+func _on_restart_mission_requested() -> void:
+	if mission_manager == null:
+		return
+	var result: Dictionary = mission_manager.restart_current_state_mission(_active_hub_id, world_container, _active_zones)
+	var hub_state: String = mission_manager.get_hub_mission_state(_active_hub_id)
+	if _active_governor != null and is_instance_valid(_active_governor):
+		_active_governor.set_mission_state(hub_state)
+	var mode: String = str(result.get("mode", "unlocked"))
+	if mode == "restarted":
+		var obj_txt: String = mission_manager.get_hud_objective_text()
+		if not obj_txt.is_empty():
+			_active_region_banner = obj_txt
+		if hud != null and hud.has_method("update_side_mission_tracker"):
+			hud.call("update_side_mission_tracker", mission_manager.get_hud_side_objective_text())
+		_show_hud_toast("State mission restarted", 3.2)
+	else:
+		var hub: Dictionary = USWorldMap.get_hub(_active_hub_id)
+		var hub_name: String = str(hub.get("name", _active_hub_id)).to_upper() if not hub.is_empty() else _active_hub_id.to_upper()
+		_active_region_banner = "%s // READY FOR REPLAY" % hub_name
+		if hud != null and hud.has_method("update_side_mission_tracker"):
+			hud.call("update_side_mission_tracker", "")
+		_show_hud_toast("State unlocked for replay", 3.2)
+	_update_minimap_and_ticker()
+	if world_map_ui != null and world_map_ui.has_method("refresh"):
+		world_map_ui.call("refresh")
+	_trigger_autosave()
+
+
+func _on_reset_all_missions_requested() -> void:
+	if mission_manager != null:
+		mission_manager.reset_all_missions()
+	if SaveManager != null:
+		if SaveManager.has_method("sync_from_mission_manager"):
+			SaveManager.call("sync_from_mission_manager")
+		if SaveManager.has_method("save_profile"):
+			SaveManager.call("save_profile")
+	if _active_governor != null and is_instance_valid(_active_governor):
+		_active_governor.set_mission_state("available")
+	var hub: Dictionary = USWorldMap.get_hub(_active_hub_id)
+	var hub_name: String = str(hub.get("name", _active_hub_id)).to_upper() if not hub.is_empty() else _active_hub_id.to_upper()
+	_active_region_banner = "%s // MISSIONS RESET" % hub_name
+	if hud != null and hud.has_method("update_side_mission_tracker"):
+		hud.call("update_side_mission_tracker", "")
+	_update_minimap_and_ticker()
+	if world_map_ui != null and world_map_ui.has_method("refresh"):
+		world_map_ui.call("refresh")
+	_show_hud_toast("All 50-state missions reset (gear & skins kept)", 4.0)
 
 
 func _on_gov_mission_stage_advanced(_hub_id: String, new_stage: int, _stage_title: String, hud_text: String) -> void:

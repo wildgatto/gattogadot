@@ -3,6 +3,7 @@ extends CharacterBody3D
 signal interaction_prompt_changed(prompt_text: String)
 signal interaction_triggered(target: Node, message: String)
 signal player_stats_changed(hp: float, max_hp: float, shield: float, max_shield: float)
+signal camera_view_changed(mode_index: int, shoulder_sign: float)
 
 @export var walk_speed: float = 6.2
 @export var sprint_speed: float = 10.2
@@ -260,6 +261,7 @@ func set_camera_mode(mode: int, show_toast: bool = false, snap: bool = false) ->
 	_sync_camera_mode_to_save()
 	if snap:
 		_update_camera_rig(0.0, false, true)
+	camera_view_changed.emit(int(_camera_mode), _camera_shoulder_sign)
 	if show_toast:
 		var label := "Camera: First-Person"
 		match _camera_mode:
@@ -282,6 +284,7 @@ func get_camera_shoulder_sign() -> float:
 func set_camera_shoulder_sign(sign_val: float, show_toast: bool = false) -> void:
 	_camera_shoulder_sign = -1.0 if sign_val < 0.0 else 1.0
 	_sync_shoulder_to_save()
+	camera_view_changed.emit(int(_camera_mode), _camera_shoulder_sign)
 	if show_toast:
 		var side := "Right" if _camera_shoulder_sign > 0.0 else "Left"
 		_show_camera_toast("Camera Shoulder: %s" % side)

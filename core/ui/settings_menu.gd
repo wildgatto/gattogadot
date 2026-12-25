@@ -282,6 +282,7 @@ func _build_ui() -> void:
 		"WASD: Move    |    Space: Jump / Glide    |    Shift: Sprint\n" +
 		"Left Click: Fire    |    Right Click: Aim / Zoom    |    R: Reload\n" +
 		"E: Interact    |    1-4 / Tab: Switch Weapon    |    V: Hover Bike\n" +
+		"F4: Camera View (1P / 3P) | F3: Swap Shoulder\n" +
 		"M / N: 50-State Map & Missions    |    I / B: Inventory / Workbench\n" +
 		"H: Toggle Controls Help    |    Esc: Pause Menu"
 	)

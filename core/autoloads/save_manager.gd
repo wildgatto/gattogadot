@@ -250,7 +250,44 @@ func _normalize_player_state(raw: Variant) -> Dictionary:
 	return out
 
 
+func sync_from_mission_manager() -> void:
+	if _mission_manager == null or not is_instance_valid(_mission_manager):
+		return
+	if _mission_manager.has_method("to_save_dict"):
+		var md: Dictionary = _mission_manager.call("to_save_dict")
+		completed_mission_hubs.clear()
+		var ch_v: Variant = md.get("completed_hubs", [])
+		if ch_v is Array:
+			for entry in (ch_v as Array):
+				var sid := str(entry)
+				if not sid.is_empty() and not completed_mission_hubs.has(sid):
+					completed_mission_hubs.append(sid)
+		completed_side_mission_hubs.clear()
+		var csh_v: Variant = md.get("completed_side_hubs", [])
+		if csh_v is Array:
+			for entry in (csh_v as Array):
+				var ssid := str(entry)
+				if not ssid.is_empty() and not completed_side_mission_hubs.has(ssid):
+					completed_side_mission_hubs.append(ssid)
+		completed_side_mission_ids.clear()
+		var csmid_v: Variant = md.get("completed_side_mission_ids", [])
+		if csmid_v is Array:
+			for entry in (csmid_v as Array):
+				var mid := str(entry)
+				if not mid.is_empty() and not completed_side_mission_ids.has(mid):
+					completed_side_mission_ids.append(mid)
+		unlocked_act_perks.clear()
+		var ap_v: Variant = md.get("unlocked_act_perks", [])
+		if ap_v is Array:
+			for entry in (ap_v as Array):
+				var pid := str(entry)
+				if not pid.is_empty() and not unlocked_act_perks.has(pid):
+					unlocked_act_perks.append(pid)
+		mission_credits = maxi(0, int(md.get("credits", mission_credits)))
+
+
 func build_save_dict() -> Dictionary:
+	sync_from_mission_manager()
 	var live_player_state := _capture_live_player_state()
 	var data: Dictionary = {
 		"version": SAVE_VERSION,

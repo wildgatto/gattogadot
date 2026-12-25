@@ -83,6 +83,8 @@ var _sidekick_name_label: Label = null
 var _sidekick_status_label: Label = null
 var _sidekick_hp_bar: ProgressBar = null
 var _shield_sys_label: Label = null
+var _camera_mode_pill: Label = null
+var _camera_pill_flash_timer: float = 0.0
 var _unlock_banner: PanelContainer = null
 var _unlock_portrait: TextureRect = null
 var _unlock_badge: Label = null
@@ -198,6 +200,14 @@ func _process(delta: float) -> void:
 			_unlock_banner.visible = _unlock_banner_timer > 0.0
 			var alpha := clampf(_unlock_banner_timer / 0.8, 0.0, 1.0)
 			_unlock_banner.modulate = Color(1.0, 1.0, 1.0, alpha)
+	if _camera_pill_flash_timer > 0.0:
+		_camera_pill_flash_timer = maxf(_camera_pill_flash_timer - delta, 0.0)
+		if _camera_mode_pill != null:
+			var t := clampf(_camera_pill_flash_timer / 0.65, 0.0, 1.0)
+			var base_border := Color(0.18, 0.85, 1.0, 0.65)
+			var flash_border := Color(0.45, 1.0, 1.0, 1.0)
+			_camera_mode_pill.add_theme_stylebox_override("normal", _make_panel_style(base_border.lerp(flash_border, t)))
+			_camera_mode_pill.modulate = Color.WHITE.lerp(Color(0.55, 1.0, 1.0), t * 0.85)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -337,6 +347,20 @@ func _build_milestone10_overlays() -> void:
 	_shield_sys_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_shield_sys_label)
 
+	# Compact Camera View & Shoulder Swap indicator pill (above ShieldSystemChip)
+	_camera_mode_pill = Label.new()
+	_camera_mode_pill.name = "CameraModePill"
+	_camera_mode_pill.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	_camera_mode_pill.offset_left = 18.0
+	_camera_mode_pill.offset_right = 338.0
+	_camera_mode_pill.offset_top = -268.0
+	_camera_mode_pill.offset_bottom = -242.0
+	_camera_mode_pill.add_theme_font_size_override("font_size", 11)
+	_camera_mode_pill.add_theme_stylebox_override("normal", _make_panel_style(Color(0.18, 0.85, 1.0, 0.65)))
+	_camera_mode_pill.text = "[F4] CAM: 1ST PERSON"
+	_camera_mode_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_camera_mode_pill)
+
 	# Crisp center crosshair
 	_crosshair_label = Label.new()
 	_crosshair_label.name = "Crosshair"
@@ -371,10 +395,10 @@ func _build_milestone10_overlays() -> void:
 	# Compact bottom-left keybind strip
 	_keybind_strip = Label.new()
 	_keybind_strip.name = "KeybindStrip"
-	_keybind_strip.text = "LMB Shoot | E Interact | G Vehicles | X Shield | M Map | Esc Pause | H Help"
+	_keybind_strip.text = "LMB Shoot | E Interact | G Vehicles | X Shield | F4 View | F3 Shoulder | M Map | Esc Pause | H Help"
 	_keybind_strip.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	_keybind_strip.offset_left = 18.0
-	_keybind_strip.offset_right = 560.0
+	_keybind_strip.offset_right = 760.0
 	_keybind_strip.offset_top = -34.0
 	_keybind_strip.offset_bottom = -10.0
 	_keybind_strip.add_theme_font_size_override("font_size", 13)
@@ -401,6 +425,7 @@ func _build_milestone10_overlays() -> void:
 		"LMB: Shoot    |    RMB: Aim / Zoom    |    R: Reload\n" +
 		"1-4 / Tab: Switch Weapon    |    E: Interact\n" +
 		"G: Vehicle Selector    |    V: Summon Vehicle    |    X: Holo-Shield\n" +
+		"F4: Camera View (1P / 3P)    |    F3: Swap 3P Shoulder\n" +
 		"M / N: 50-State Map    |    I / B: Workbench    |    Esc: Pause / Sidekick"
 	)
 	help_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -751,6 +776,26 @@ func update_shield_system_hud(core_name: String, holo_active: bool, holo_pct: fl
 	_shield_sys_label.text = "CORE: %s  |  %s HOLO %d%%" % [core_txt, state_txt, int(round(clampf(holo_pct, 0.0, 100.0)))]
 	var border := Color(1.0, 0.32, 0.22, 0.85) if holo_pct < 25.0 else (Color(1.0, 0.72, 0.16, 0.85) if holo_pct < 55.0 else Color(0.18, 0.92, 1.0, 0.85))
 	_shield_sys_label.add_theme_stylebox_override("normal", _make_panel_style(border))
+
+
+func set_camera_mode_display(mode_index: int, shoulder_sign: float, flash: bool = false) -> void:
+	if _camera_mode_pill == null:
+		return
+	var side := "R" if shoulder_sign >= 0.0 else "L"
+	match clampi(mode_index, 0, 2):
+		1:
+			_camera_mode_pill.text = "[F4] CAM: 3RD SHOULDER (%s)  |  [F3] SWAP" % side
+		2:
+			_camera_mode_pill.text = "[F4] CAM: 3RD WIDE (%s)  |  [F3] SWAP" % side
+		_:
+			_camera_mode_pill.text = "[F4] CAM: 1ST PERSON"
+	if flash:
+		_camera_pill_flash_timer = 0.65
+		_camera_mode_pill.add_theme_stylebox_override("normal", _make_panel_style(Color(0.45, 1.0, 1.0, 1.0)))
+		_camera_mode_pill.modulate = Color(0.55, 1.0, 1.0)
+	elif _camera_pill_flash_timer <= 0.0:
+		_camera_mode_pill.add_theme_stylebox_override("normal", _make_panel_style(Color(0.18, 0.85, 1.0, 0.65)))
+		_camera_mode_pill.modulate = Color.WHITE
 
 
 func update_vehicle_hud(mounted: bool, boost_pct: float, jump_pct: float, shield_pct: float) -> void:

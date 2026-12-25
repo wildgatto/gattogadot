@@ -8,6 +8,8 @@ signal main_menu_requested()
 signal sidekick_selected(sidekick_id: String)
 signal war_room_map_requested()
 signal scrapyard_hub_requested()
+signal restart_mission_requested()
+signal reset_all_missions_requested()
 
 const SettingsMenuScript = preload("res://core/ui/settings_menu.gd")
 const ModManagerUIScript = preload("res://core/ui/mod_manager_ui.gd")
@@ -26,12 +28,22 @@ var _save_load_panel: CanvasLayer = null
 var _roster_btn: Button = null
 var _status_lbl: Label = null
 var _music_btn: Button = null
+var _reset_missions_btn: Button = null
+var _reset_confirm_armed: bool = false
+var _reset_confirm_timer: Timer = null
 var _sidekick_btns: Dictionary = {}
 
 
 func _ready() -> void:
 	layer = 35
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_reset_confirm_timer = Timer.new()
+	_reset_confirm_timer.name = "ResetConfirmTimer"
+	_reset_confirm_timer.one_shot = true
+	_reset_confirm_timer.wait_time = 5.0
+	_reset_confirm_timer.process_mode = Node.PROCESS_MODE_ALWAYS
+	_reset_confirm_timer.timeout.connect(_disarm_reset_confirm)
+	add_child(_reset_confirm_timer)
 	_settings = SettingsMenuScript.new()
 	_settings.name = "SettingsMenu"
 	add_child(_settings)
@@ -125,6 +137,7 @@ func open_pause() -> void:
 	visible = true
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_disarm_reset_confirm()
 	_refresh_music_button()
 	_refresh_sidekick_buttons()
 	if _status_lbl:
@@ -132,6 +145,7 @@ func open_pause() -> void:
 
 
 func close_pause() -> void:
+	_disarm_reset_confirm()
 	if _settings != null and _settings.visible:
 		_settings.close_panel()
 	if _codex_overlay != null and _codex_overlay.visible:
@@ -193,6 +207,23 @@ func _build_ui() -> void:
 		war_room_map_requested.emit()
 	)
 	vbox.add_child(map_btn)
+
+	var mission_row := HBoxContainer.new()
+	mission_row.add_theme_constant_override("separation", 6)
+	var restart_btn := Button.new()
+	restart_btn.text = "Restart State Mission"
+	restart_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	restart_btn.custom_minimum_size = Vector2(0, 34)
+	restart_btn.pressed.connect(_on_restart_state_mission)
+	mission_row.add_child(restart_btn)
+
+	_reset_missions_btn = Button.new()
+	_reset_missions_btn.text = "Reset All Missions"
+	_reset_missions_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_reset_missions_btn.custom_minimum_size = Vector2(0, 34)
+	_reset_missions_btn.pressed.connect(_on_reset_all_missions_pressed)
+	mission_row.add_child(_reset_missions_btn)
+	vbox.add_child(mission_row)
 
 	var codex_btn := _make_btn("Codex / Achievements / Cosmetics", func() -> void:
 		if _codex_overlay != null:
@@ -303,6 +334,34 @@ func _make_btn(label: String, callback: Callable) -> Button:
 func _on_scrapyard_garage() -> void:
 	close_pause()
 	scrapyard_hub_requested.emit()
+
+
+func _on_restart_state_mission() -> void:
+	close_pause()
+	restart_mission_requested.emit()
+
+
+func _on_reset_all_missions_pressed() -> void:
+	if not _reset_confirm_armed:
+		_reset_confirm_armed = true
+		if _reset_missions_btn != null:
+			_reset_missions_btn.text = "Confirm Reset All Missions? (Keeps Gear)"
+			_reset_missions_btn.modulate = Color(1.0, 0.42, 0.28)
+		if _reset_confirm_timer != null:
+			_reset_confirm_timer.start(5.0)
+		return
+	_disarm_reset_confirm()
+	close_pause()
+	reset_all_missions_requested.emit()
+
+
+func _disarm_reset_confirm() -> void:
+	_reset_confirm_armed = false
+	if _reset_confirm_timer != null and not _reset_confirm_timer.is_stopped():
+		_reset_confirm_timer.stop()
+	if _reset_missions_btn != null:
+		_reset_missions_btn.text = "Reset All Missions"
+		_reset_missions_btn.modulate = Color.WHITE
 
 
 func open_sidekick_selector() -> void:
