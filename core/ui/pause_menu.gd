@@ -7,9 +7,11 @@ signal resumed()
 signal main_menu_requested()
 
 const SettingsMenuScript = preload("res://core/ui/settings_menu.gd")
+const ModManagerUIScript = preload("res://core/ui/mod_manager_ui.gd")
 const MAIN_MENU_SCENE_PATH: String = "res://core/ui/main_menu.tscn"
 
 var _settings: CanvasLayer = null
+var _mod_ui: CanvasLayer = null
 var _status_lbl: Label = null
 var _music_btn: Button = null
 
@@ -20,12 +22,15 @@ func _ready() -> void:
 	_settings = SettingsMenuScript.new()
 	_settings.name = "SettingsMenu"
 	add_child(_settings)
+	_mod_ui = ModManagerUIScript.new()
+	_mod_ui.name = "ModManagerUI"
+	add_child(_mod_ui)
 	_build_ui()
 	visible = false
 
 
 func is_settings_open() -> bool:
-	return _settings != null and _settings.visible
+	return (_settings != null and _settings.visible) or (_mod_ui != null and _mod_ui.visible)
 
 
 func open_pause() -> void:
@@ -60,8 +65,8 @@ func _build_ui() -> void:
 	panel.set_anchors_preset(Control.PRESET_CENTER)
 	panel.offset_left = -210.0
 	panel.offset_right = 210.0
-	panel.offset_top = -185.0
-	panel.offset_bottom = 185.0
+	panel.offset_top = -215.0
+	panel.offset_bottom = 215.0
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.06, 0.09, 0.14, 0.96)
 	sb.border_color = Color(0.18, 0.85, 1.0, 0.80)
@@ -98,6 +103,12 @@ func _build_ui() -> void:
 			_settings.open_panel()
 	)
 	vbox.add_child(settings_btn)
+
+	var mods_btn := _make_btn("Mods", func() -> void:
+		if _mod_ui:
+			_mod_ui.open_panel()
+	)
+	vbox.add_child(mods_btn)
 
 	var menu_btn := _make_btn("Return to Main Menu", _on_main_menu)
 	vbox.add_child(menu_btn)

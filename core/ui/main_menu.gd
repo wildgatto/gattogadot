@@ -5,8 +5,10 @@ extends Control
 const TITLE_ART_PATH: String = "res://packs/base_campaign/assets/ui/title_key_art.jpg"
 const MAIN_SCENE_PATH: String = "res://scenes/main.tscn"
 const SettingsMenuScript = preload("res://core/ui/settings_menu.gd")
+const ModManagerUIScript = preload("res://core/ui/mod_manager_ui.gd")
 
 var _settings: CanvasLayer = null
+var _mod_ui: CanvasLayer = null
 var _intro_overlay: Control = null
 var _intro_active: bool = false
 var _continue_btn: Button = null
@@ -19,6 +21,10 @@ func _ready() -> void:
 	_settings.name = "SettingsMenu"
 	add_child(_settings)
 	_settings.apply_all()
+
+	_mod_ui = ModManagerUIScript.new()
+	_mod_ui.name = "ModManagerUI"
+	add_child(_mod_ui)
 
 	_build_background()
 	_build_menu_ui()
@@ -108,6 +114,11 @@ func _build_menu_ui() -> void:
 	vbox.add_child(_make_menu_button("Settings", func() -> void:
 		if _settings:
 			_settings.open_panel()
+	))
+
+	vbox.add_child(_make_menu_button("Mods", func() -> void:
+		if _mod_ui:
+			_mod_ui.open_panel()
 	))
 
 	vbox.add_child(_make_menu_button("Quit", func() -> void:

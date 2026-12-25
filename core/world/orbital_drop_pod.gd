@@ -1,0 +1,246 @@
+class_name OrbitalDropPod
+extends Node3D
+
+## Glowing orbital reinforcement pod that drops from 45m up with a smoky reentry
+## trail, ground warning ring, impact shockwave, and flash, spawning an elite
+## megacorp squad (and at Heat 5, an Evil AI Harvester hunter).
+
+signal impacted(pod: OrbitalDropPod, spawn_pos: Vector3)
+
+@export var drop_height: float = 45.0
+@export var fall_speed: float = 34.0
+@export var squad_size: int = 2
+@export var spawn_harvester: bool = false
+@export var state_code: String = "NY"
+@export var heat_level: int = 2
+
+var _target_pos: Vector3 = Vector3.ZERO
+var _pod_mesh: Node3D = null
+var _warning_ring: MeshInstance3D = null
+var _trail: GPUParticles3D = null
+var _impacted: bool = false
+var _fall_time: float = 0.0
+var _despawn_timer: float = 0.0
+
+
+static func spawn_drop(parent: Node, target_pos: Vector3, level: int = 2, state_cd: String = "NY", with_harvester: bool = false) -> Node3D:
+	if parent == null:
+		return null
+	var script_res := load("res://core/world/orbital_drop_pod.gd") as Script
+	var pod := script_res.new() as Node3D
+	pod.name = "OrbitalDropPod_H%d" % level
+	pod.heat_level = level
+	pod.squad_size = clampi(level, 2, 4)
+	pod.state_code = state_cd
+	pod.spawn_harvester = with_harvester
+	pod._target_pos = target_pos
+	parent.add_child(pod)
+	pod.global_position = target_pos + Vector3(0.0, pod.drop_height, 0.0)
+	return pod
+
+
+func _ready() -> void:
+	if _target_pos == Vector3.ZERO and is_inside_tree():
+		_target_pos = global_position - Vector3(0.0, drop_height, 0.0)
+	_build_pod_visuals()
+	_build_warning_ring()
+
+
+func _build_pod_visuals() -> void:
+	_pod_mesh = Node3D.new()
+	_pod_mesh.name = "PodHull"
+	add_child(_pod_mesh)
+
+	var hull := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.65
+	cyl.bottom_radius = 1.15
+	cyl.height = 3.2
+	cyl.radial_segments = 8
+	var hull_mat := StandardMaterial3D.new()
+	hull_mat.albedo_color = Color(0.14, 0.16, 0.22)
+	hull_mat.metallic = 0.85
+	hull_mat.roughness = 0.28
+	hull_mat.emission_enabled = true
+	hull_mat.emission = Color(1.0, 0.36, 0.12)
+	hull_mat.emission_energy_multiplier = 1.4
+	cyl.material = hull_mat
+	hull.mesh = cyl
+	hull.position = Vector3(0.0, 1.6, 0.0)
+	_pod_mesh.add_child(hull)
+
+	var glow_ring := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 1.05
+	tm.outer_radius = 1.28
+	var rm := StandardMaterial3D.new()
+	rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	rm.albedo_color = Color(1.0, 0.45, 0.1) if not spawn_harvester else Color(1.0, 0.15, 0.42)
+	rm.emission_enabled = true
+	rm.emission = rm.albedo_color
+	rm.emission_energy_multiplier = 4.0
+	tm.material = rm
+	glow_ring.mesh = tm
+	glow_ring.position = Vector3(0.0, 0.35, 0.0)
+	_pod_mesh.add_child(glow_ring)
+
+	var beacon := OmniLight3D.new()
+	beacon.light_color = Color(1.0, 0.42, 0.12)
+	beacon.light_energy = 5.0
+	beacon.omni_range = 14.0
+	beacon.position = Vector3(0.0, 0.6, 0.0)
+	_pod_mesh.add_child(beacon)
+
+	_trail = GPUParticles3D.new()
+	_trail.name = "ReentryTrail"
+	_trail.amount = 28
+	_trail.lifetime = 0.75
+	_trail.emitting = true
+	var pmat := ParticleProcessMaterial.new()
+	pmat.direction = Vector3(0.0, 1.0, 0.0)
+	pmat.spread = 22.0
+	pmat.initial_velocity_min = 2.0
+	pmat.initial_velocity_max = 6.0
+	pmat.gravity = Vector3(0.0, 1.2, 0.0)
+	pmat.scale_min = 0.4
+	pmat.scale_max = 1.4
+	_trail.process_material = pmat
+	var q := QuadMesh.new()
+	q.size = Vector2(0.55, 0.55)
+	var qm := StandardMaterial3D.new()
+	qm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	qm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	qm.albedo_color = Color(0.85, 0.52, 0.25, 0.65)
+	qm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	q.material = qm
+	_trail.draw_pass_1 = q
+	_trail.position = Vector3(0.0, 0.4, 0.0)
+	add_child(_trail)
+
+
+func _build_warning_ring() -> void:
+	if not is_inside_tree() or get_tree().current_scene == null:
+		return
+	var host := get_tree().current_scene
+	_warning_ring = MeshInstance3D.new()
+	_warning_ring.name = "DropWarningRing"
+	var torus := TorusMesh.new()
+	torus.inner_radius = 2.4
+	torus.outer_radius = 2.85
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(1.0, 0.28, 0.14, 0.85) if not spawn_harvester else Color(1.0, 0.12, 0.52, 0.92)
+	mat.emission_enabled = true
+	mat.emission = mat.albedo_color
+	mat.emission_energy_multiplier = 3.8
+	torus.material = mat
+	_warning_ring.mesh = torus
+	host.add_child(_warning_ring)
+	_warning_ring.global_position = _target_pos + Vector3(0.0, 0.12, 0.0)
+
+
+func _physics_process(delta: float) -> void:
+	if _impacted:
+		_despawn_timer += delta
+		if _despawn_timer >= 9.0:
+			queue_free()
+		return
+	if not is_inside_tree():
+		return
+
+	_fall_time += delta
+	var cur_speed := fall_speed + _fall_time * 18.0
+	var next_y := global_position.y - cur_speed * delta
+	if _warning_ring != null and is_instance_valid(_warning_ring):
+		var pulse := 0.85 + 0.18 * sin(_fall_time * 18.0)
+		_warning_ring.scale = Vector3(pulse, 1.0, pulse)
+
+	if next_y <= _target_pos.y:
+		global_position = _target_pos
+		_on_impact()
+	else:
+		global_position.y = next_y
+
+
+func _on_impact() -> void:
+	_impacted = true
+	if _trail != null and is_instance_valid(_trail):
+		_trail.emitting = false
+	if _warning_ring != null and is_instance_valid(_warning_ring):
+		_warning_ring.queue_free()
+		_warning_ring = null
+
+	_spawn_impact_shockwave()
+	_spawn_reinforcements()
+	impacted.emit(self, _target_pos)
+
+
+func _spawn_impact_shockwave() -> void:
+	if not is_inside_tree() or get_tree().current_scene == null:
+		return
+	var host := get_tree().current_scene
+
+	var ring := MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.72
+	torus.outer_radius = 1.0
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(1.0, 0.56, 0.18, 0.9)
+	mat.emission_enabled = true
+	mat.emission = Color(1.0, 0.48, 0.12)
+	mat.emission_energy_multiplier = 4.5
+	torus.material = mat
+	ring.mesh = torus
+	host.add_child(ring)
+	ring.global_position = _target_pos + Vector3(0.0, 0.18, 0.0)
+	ring.scale = Vector3(0.5, 0.5, 0.5)
+	var tw := ring.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(ring, "scale", Vector3(8.5, 1.0, 8.5), 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(mat, "albedo_color:a", 0.0, 0.45)
+	tw.chain().tween_callback(ring.queue_free)
+
+	var flash := OmniLight3D.new()
+	flash.light_color = Color(1.0, 0.62, 0.2)
+	flash.light_energy = 14.0
+	flash.omni_range = 20.0
+	host.add_child(flash)
+	flash.global_position = _target_pos + Vector3(0.0, 1.6, 0.0)
+	var ltw := flash.create_tween()
+	ltw.tween_property(flash, "light_energy", 0.0, 0.55)
+	ltw.tween_callback(flash.queue_free)
+
+
+func _spawn_reinforcements() -> void:
+	if not is_inside_tree() or get_tree().current_scene == null:
+		return
+	var host := get_tree().current_scene
+	for i in range(squad_size):
+		var angle := (TAU * float(i)) / float(maxi(squad_size, 1))
+		var offset := Vector3(cos(angle) * 2.8, 0.2, sin(angle) * 2.8)
+		var unit := EnemyBase.new()
+		var is_enforcer := (i % 2 == 0)
+		unit.enemy_id = "corp_enforcer_elite" if is_enforcer else "corp_drone_elite"
+		unit.faction = "HOSTILE"
+		unit.max_bio = (140.0 if is_enforcer else 95.0) + float(heat_level) * 20.0
+		unit.max_shield = (75.0 if is_enforcer else 45.0) + float(heat_level) * 12.0
+		unit.max_armor = 60.0 if is_enforcer else 20.0
+		unit.move_speed = 4.6 if is_enforcer else 5.8
+		unit.attack_damage = 12.0 + float(heat_level) * 2.2
+		unit.body_color = Color(1.0, 0.22, 0.14) if is_enforcer else Color(0.95, 0.35, 0.12)
+		unit.body_height = 1.9 if is_enforcer else 1.25
+		unit.body_radius = 0.52 if is_enforcer else 0.42
+		unit._aggro_forced = true
+		unit._spawn_aggro_delay = 0.0
+		host.add_child(unit)
+		unit.global_position = _target_pos + offset
+
+	if spawn_harvester:
+		var harvester := EvilAIHarvester.new()
+		harvester.name = "Heat5HarvesterHunter"
+		harvester.configure(state_code, clampi(heat_level, 4, 8), null)
+		host.add_child(harvester)
+		harvester.global_position = _target_pos + Vector3(0.0, 0.3, -3.5)

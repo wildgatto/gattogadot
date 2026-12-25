@@ -23,6 +23,11 @@ const UplinkZoneScript = preload("res://core/narrative/uplink_zone.gd")
 const ConvoyHaulerScript = preload("res://core/narrative/convoy_hauler.gd")
 const EnemyBaseScript = preload("res://core/enemies/enemy_base.gd")
 const TutorialHarvesterShowcaseScript = preload("res://core/enemies/tutorial_harvester_showcase.gd")
+const CorporateHeatManagerScript = preload("res://core/world/corporate_heat_manager.gd")
+const HoverBikeRaceScript = preload("res://core/world/hover_bike_race.gd")
+const BountyBoardScript = preload("res://core/world/bounty_board.gd")
+const ReconDroneScript = preload("res://core/player/recon_drone.gd")
+const PhotoModeScript = preload("res://core/ui/photo_mode.gd")
 const SUNSET_HDRI_PATH := "res://packs/base_campaign/assets/environments/hdri/industrial_sunset_puresky_2k.exr"
 const CLEAR_SKY_HDRI_PATH := "res://packs/base_campaign/assets/environments/hdri/syferfontein_0d_clear_puresky_2k.exr"
 const URBAN_FACADE_SHADER: Shader = preload("res://core/visuals/urban_facade.gdshader")
@@ -49,6 +54,9 @@ var dialogue_ui: DialogueUI = null
 var pause_menu: CanvasLayer = null
 var tutorial_hud: CanvasLayer = null
 var comms_banner: CanvasLayer = null
+var corporate_heat_manager: Node = null
+var recon_drone: Node3D = null
+var photo_mode: CanvasLayer = null
 var _tutorial_aggro_pause_node: Node = null
 var _active_governor: GovernorNPC = null
 var _active_zones: Dictionary = {}
@@ -144,6 +152,20 @@ func _ready() -> void:
 	comms_banner.name = "CommsBanner"
 	add_child(comms_banner)
 
+	corporate_heat_manager = CorporateHeatManagerScript.new()
+	corporate_heat_manager.name = "CorporateHeatManager"
+	add_child(corporate_heat_manager)
+
+	recon_drone = ReconDroneScript.new() as Node3D
+	recon_drone.name = "ReconDrone"
+	add_child(recon_drone)
+	if recon_drone.has_method("bind_player"):
+		recon_drone.call("bind_player", player)
+
+	photo_mode = PhotoModeScript.new() as CanvasLayer
+	photo_mode.name = "PhotoMode"
+	add_child(photo_mode)
+
 	AssetResolver.print_model_diagnostics()
 	_upgrade_megastructure_spire()
 	_load_neon_megacity_plaza()
@@ -202,6 +224,16 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif code == KEY_H:
 		if hud != null and hud.has_method("toggle_controls_help"):
 			hud.call("toggle_controls_help")
+		if get_viewport():
+			get_viewport().set_input_as_handled()
+	elif code == KEY_V:
+		if recon_drone != null and recon_drone.has_method("toggle_deploy"):
+			recon_drone.call("toggle_deploy")
+		if get_viewport():
+			get_viewport().set_input_as_handled()
+	elif code == KEY_P:
+		if photo_mode != null and photo_mode.has_method("toggle_photo_mode"):
+			photo_mode.call("toggle_photo_mode")
 		if get_viewport():
 			get_viewport().set_input_as_handled()
 	elif code == KEY_F8:
@@ -642,6 +674,18 @@ func _load_neon_megacity_plaza() -> void:
 		bike_ring.position = Vector3(bike_pos.x, 0.04, bike_pos.z)
 		plaza.add_child(bike_ring)
 		print("[TUTORIAL] HoverBike pos: %s" % str(bike.position))
+
+	var race_beacon := HoverBikeRaceScript.new() as Node3D
+	race_beacon.name = "HoverBikeRaceBeacon"
+	race_beacon.set("hub_id", _active_hub_id)
+	race_beacon.position = Vector3(11.5, 0.0, 2.0)
+	plaza.add_child(race_beacon)
+
+	var bounty_board := BountyBoardScript.new() as Node3D
+	bounty_board.name = "StateBountyBoard"
+	bounty_board.set("hub_id", _active_hub_id)
+	bounty_board.position = Vector3(-9.5, 0.0, 2.5)
+	plaza.add_child(bounty_board)
 
 	# 1 friendly cyan subverted corp_drone hovering upper-right
 	var ally_drone := EnemyBaseScript.new()

@@ -21,24 +21,40 @@ const AUTO_ANIM_PRIORITY: Array[String] = ["Idle", "Walk", "Run", "Attack", "Dea
 
 static func list_models(folder_path: String) -> Array[String]:
 	var results: Array[String] = []
-	var dir := DirAccess.open(folder_path)
-	if dir != null:
-		dir.list_dir_begin()
-		var name := dir.get_next()
-		while not name.is_empty():
-			if not dir.current_is_dir():
-				var lower := name.to_lower()
-				if lower.ends_with(".glb") or lower.ends_with(".gltf"):
-					results.append(folder_path.path_join(name))
-			name = dir.get_next()
-		dir.list_dir_end()
-	# Also support flat <folder_path>.glb / <folder_path>.gltf files when no subfolder match exists
-	if results.is_empty():
-		var clean_path := folder_path.trim_suffix("/")
+	var search_folders: Array[String] = []
+	# Check active user mod asset roots first so mods override base_campaign assets.
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree != null and tree.root != null:
+		var mm := tree.root.get_node_or_null("ModManager")
+		if mm != null and mm.has_method("get_active_asset_roots"):
+			var rel := folder_path.trim_prefix("res://packs/base_campaign/assets/")
+			if rel != folder_path:
+				var mod_roots: Array = mm.call("get_active_asset_roots")
+				for mr in mod_roots:
+					search_folders.append(str(mr).path_join(rel))
+	search_folders.append(folder_path)
+
+	for cur_folder in search_folders:
+		var dir := DirAccess.open(cur_folder)
+		if dir != null:
+			dir.list_dir_begin()
+			var name := dir.get_next()
+			while not name.is_empty():
+				if not dir.current_is_dir():
+					var lower := name.to_lower()
+					if lower.ends_with(".glb") or lower.ends_with(".gltf"):
+						results.append(cur_folder.path_join(name))
+				name = dir.get_next()
+			dir.list_dir_end()
+		if not results.is_empty():
+			break
+		var clean_path := cur_folder.trim_suffix("/")
 		for ext in [".glb", ".gltf"]:
 			var candidate: String = clean_path + str(ext)
 			if ResourceLoader.exists(candidate) or FileAccess.file_exists(candidate):
 				results.append(candidate)
+		if not results.is_empty():
+			break
 	results.sort()
 	return results
 

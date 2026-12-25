@@ -66,6 +66,9 @@ var _target_hp_text: Label = null
 var _target_hide_timer: float = 0.0
 var _toast_label: Label = null
 var _toast_timer: float = 0.0
+var _heat_panel: PanelContainer = null
+var _heat_stars_label: Label = null
+var _heat_bonus_label: Label = null
 
 @onready var _boss_backdrop: PanelContainer = get_node_or_null("%BossBackdrop") as PanelContainer
 @onready var _boss_name_label: Label = get_node_or_null("%BossNameLabel") as Label
@@ -90,6 +93,7 @@ func _ready() -> void:
 	add_to_group("combat_hud")
 	_apply_hud_styles()
 	_build_milestone10_overlays()
+	_build_heat_indicator()
 	var sb := get_node_or_null("/root/SignalBus")
 	if sb != null and sb.has_signal("ai_log_message") and not sb.ai_log_message.is_connected(show_log):
 		sb.ai_log_message.connect(show_log)
@@ -229,6 +233,46 @@ func _build_milestone10_overlays() -> void:
 	_vehicle_jump_lbl = Label.new()
 	_vehicle_jump_lbl.add_theme_stylebox_override("normal", _make_panel_style(Color(1.0, 0.78, 0.18, 0.85)))
 	_vehicle_bar.add_child(_vehicle_jump_lbl)
+
+
+func _build_heat_indicator() -> void:
+	_heat_panel = PanelContainer.new()
+	_heat_panel.name = "CorporateHeatPanel"
+	_heat_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_heat_panel.offset_left = -250.0
+	_heat_panel.offset_right = -18.0
+	_heat_panel.offset_top = 128.0
+	_heat_panel.offset_bottom = 176.0
+	_heat_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(1.0, 0.36, 0.14, 0.85)))
+	_heat_panel.visible = false
+	var hb := HBoxContainer.new()
+	hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	hb.add_theme_constant_override("separation", 8)
+	_heat_stars_label = Label.new()
+	_heat_stars_label.text = "☆☆☆☆☆"
+	_heat_stars_label.add_theme_font_size_override("font_size", 16)
+	_heat_stars_label.modulate = Color(1.0, 0.56, 0.14)
+	hb.add_child(_heat_stars_label)
+	_heat_bonus_label = Label.new()
+	_heat_bonus_label.text = "+0% LOOT"
+	_heat_bonus_label.add_theme_font_size_override("font_size", 12)
+	_heat_bonus_label.modulate = Color(1.0, 0.88, 0.32)
+	hb.add_child(_heat_bonus_label)
+	_heat_panel.add_child(hb)
+	add_child(_heat_panel)
+
+
+func update_heat(level: int, loot_bonus_pct: int) -> void:
+	if _heat_panel == null or _heat_stars_label == null or _heat_bonus_label == null:
+		return
+	var clamped := clampi(level, 0, 5)
+	_heat_panel.visible = clamped > 0
+	var filled := ""
+	for i in range(5):
+		filled += "★" if i < clamped else "☆"
+	_heat_stars_label.text = "HEAT " + filled
+	_heat_stars_label.modulate = Color(1.0, 0.22, 0.18) if clamped >= 5 else Color(1.0, 0.62, 0.18)
+	_heat_bonus_label.text = "+%d%% LOOT" % loot_bonus_pct
 	_vehicle_shield_lbl = Label.new()
 	_vehicle_shield_lbl.add_theme_stylebox_override("normal", _make_panel_style(Color(0.45, 1.0, 0.55, 0.85)))
 	_vehicle_bar.add_child(_vehicle_shield_lbl)

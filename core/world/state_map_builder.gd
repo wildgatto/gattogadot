@@ -1550,6 +1550,43 @@ static func build_hub_set_piece(parent: Node3D, hub_id: String, anchor_y: float 
 
 	var encounter_props := _scatter_encounter_props(root, hub_id, anchor_y, geo)
 
+	# Walk-in Surface Outposts (1-2 per state) & Enterable Cave/Vault entrance
+	var outpost_script := load("res://core/world/enterable_building.gd") as Script
+	if outpost_script != null:
+		var outpost_spots: Array[Dictionary] = [
+			{"xz": Vector2(-24.0, 12.0), "yaw": 35.0, "accent": Color(0.18, 0.90, 1.0)},
+			{"xz": Vector2(26.0, 14.0), "yaw": -40.0, "accent": Color(1.0, 0.62, 0.16)},
+		]
+		var outpost_count := 1 if family == "nyc_hero" else 2
+		for oi in range(outpost_count):
+			var sp: Dictionary = outpost_spots[oi]
+			var oxz: Vector2 = sp["xz"]
+			if _is_clear_of_landmarks(oxz.x, oxz.y, geo, 14.0):
+				var oy := sample_terrain_height(oxz.x, oxz.y, hub_id) - anchor_y
+				var building := outpost_script.new() as Node3D
+				if building != null:
+					building.name = "WalkInOutpost_%d" % oi
+					building.set("hub_id", hub_id)
+					building.set("accent_color", sp["accent"])
+					building.position = Vector3(oxz.x, oy, oxz.y)
+					building.rotation_degrees.y = float(sp["yaw"])
+					root.add_child(building)
+
+	var cave_script := load("res://core/world/cave_dungeon.gd") as Script
+	if cave_script != null:
+		var cxz := Vector2(28.0, -24.0)
+		if not _is_clear_of_landmarks(cxz.x, cxz.y, geo, 12.0):
+			cxz = Vector2(-32.0, -18.0)
+		var cy := sample_terrain_height(cxz.x, cxz.y, hub_id) - anchor_y
+		var cave := cave_script.new() as Node3D
+		if cave != null:
+			cave.name = "CaveEntrance_%s" % hub_id
+			cave.set("hub_id", hub_id)
+			cave.set("is_vault", family in ["nyc_hero", "great_lakes", "piedmont_skyline", "desert_neon", "texas_plains"])
+			cave.position = Vector3(cxz.x, cy, cxz.y)
+			cave.rotation_degrees.y = -32.0
+			root.add_child(cave)
+
 	var zones := {
 		"outpost": Vector3(0.0, sample_terrain_height(0.0, -28.0, hub_id), -28.0),
 		"relays": [

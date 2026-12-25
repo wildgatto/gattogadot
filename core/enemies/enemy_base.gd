@@ -53,6 +53,14 @@ var _burst_shots_left: int = 0
 var _burst_timer: float = 0.0
 var _cover_seek_timer: float = 0.0
 var _cover_target: Vector3 = Vector3.ZERO
+# Elemental Primer & Combo Reaction state
+var _primer_element: int = -1
+var _primer_timer: float = 0.0
+const PRIMER_DURATION: float = 5.0
+var _stun_timer: float = 0.0
+var _toxic_decay_timer: float = 0.0
+var _toxic_decay_tick: float = 0.0
+var _combo_cooldown: float = 0.0
 var _muzzle_light: OmniLight3D = null
 var _health_bar_3d: EnemyHealthBar3D = null
 var _taunt_label: Label3D = null
@@ -199,6 +207,17 @@ func _physics_process(delta: float) -> void:
 
 	if not is_on_floor():
 		velocity += get_gravity() * delta
+
+	_tick_elemental_states(delta)
+	if _stun_timer > 0.0:
+		velocity.x = move_toward(velocity.x, 0.0, move_speed * 6.0 * delta)
+		velocity.z = move_toward(velocity.z, 0.0, move_speed * 6.0 * delta)
+		move_and_slide()
+		if _flash_timer > 0.0:
+			_flash_timer -= delta
+			if _flash_timer <= 0.0:
+				_apply_override_material(_ally_mat if faction == "ALLY" else null)
+		return
 
 	if _spawn_aggro_delay > 0.0 and not _aggro_forced:
 		_spawn_aggro_delay = maxf(0.0, _spawn_aggro_delay - delta)
@@ -441,12 +460,208 @@ func receive_hit(amount: float, element: int, is_crit: bool, hit_pos: Vector3) -
 	_spawn_aggro_delay = 0.0
 	if element == DamageTypes.Element.SHOCK:
 		_shocked = true
-	health.apply_damage(amount, element as DamageTypes.Element, null)
-	_damage_number(hit_pos, amount, element, is_crit)
+	var final_amount := amount * (1.25 if _toxic_decay_timer > 0.0 else 1.0)
+	health.apply_damage(final_amount, element as DamageTypes.Element, null)
+	_damage_number(hit_pos, final_amount, element, is_crit)
+	if not _dead:
+		_process_elemental_primer(element, hit_pos, final_amount)
 	if _flash_mat:
 		_apply_override_material(_flash_mat)
 		_flash_timer = 0.09
 	return _dead
+
+
+func _tick_elemental_states(delta: float) -> void:
+	if _primer_timer > 0.0:
+		_primer_timer -= delta
+		if _primer_timer <= 0.0:
+			_primer_timer = 0.0
+			_primer_element = -1
+	if _combo_cooldown > 0.0:
+		_combo_cooldown = maxf(0.0, _combo_cooldown - delta)
+	if _stun_timer > 0.0:
+		_stun_timer = maxf(0.0, _stun_timer - delta)
+	if _toxic_decay_timer > 0.0:
+		_toxic_decay_timer -= delta
+		_toxic_decay_tick -= delta
+		if _toxic_decay_tick <= 0.0 and health != null and not _dead:
+			_toxic_decay_tick = 0.5
+			var dot_dmg := maxf(6.0, max_bio * 0.035)
+			health.apply_damage(dot_dmg, DamageTypes.Element.CORROSIVE, null)
+			if is_inside_tree():
+				_damage_number(global_position + Vector3(0.0, body_height * 0.7, 0.0), dot_dmg, DamageTypes.Element.CORROSIVE, false)
+		if _toxic_decay_timer <= 0.0:
+			_toxic_decay_timer = 0.0
+			_toxic_decay_tick = 0.0
+
+
+static func _is_primer_element(elem: int) -> bool:
+	return (
+		elem == DamageTypes.Element.INCENDIARY
+		or elem == DamageTypes.Element.SHOCK
+		or elem == DamageTypes.Element.CORROSIVE
+		or elem == DamageTypes.Element.RADIATION
+	)
+
+
+func _process_elemental_primer(element: int, hit_pos: Vector3, hit_damage: float) -> void:
+	if not _is_primer_element(element):
+		return
+	if _primer_element == -1 or _primer_timer <= 0.0:
+		_primer_element = element
+		_primer_timer = PRIMER_DURATION
+		return
+	if _primer_element == element:
+		_primer_timer = PRIMER_DURATION
+		return
+	if _combo_cooldown > 0.0:
+		return
+
+	var pair := [_primer_element, element]
+	var has_fire := pair.has(DamageTypes.Element.INCENDIARY)
+	var has_shock := pair.has(DamageTypes.Element.SHOCK)
+	var has_corr := pair.has(DamageTypes.Element.CORROSIVE)
+	var has_rad := pair.has(DamageTypes.Element.RADIATION)
+
+	if has_corr and has_fire:
+		_primer_element = -1
+		_primer_timer = 0.0
+		_combo_cooldown = 0.25
+		_trigger_thermal_meltdown(hit_pos, maxf(45.0, hit_damage * 2.1))
+	elif has_shock and has_rad:
+		_primer_element = -1
+		_primer_timer = 0.0
+		_combo_cooldown = 0.25
+		_trigger_arc_overload(hit_pos, maxf(32.0, hit_damage * 1.45))
+	elif has_fire and has_shock:
+		_primer_element = -1
+		_primer_timer = 0.0
+		_combo_cooldown = 0.25
+		_trigger_shield_surge(hit_pos)
+	elif has_corr and has_rad:
+		_primer_element = -1
+		_primer_timer = 0.0
+		_combo_cooldown = 0.25
+		_trigger_toxic_decay(hit_pos)
+	else:
+		_primer_element = element
+		_primer_timer = PRIMER_DURATION
+
+
+func _trigger_thermal_meltdown(hit_pos: Vector3, bonus_dmg: float) -> void:
+	_spawn_combo_popup(hit_pos + Vector3(0.0, 0.7, 0.0), "THERMAL MELTDOWN!", Color(1.0, 0.42, 0.08))
+	_spawn_combo_burst(hit_pos, Color(1.0, 0.40, 0.08), 6.0)
+	if not is_inside_tree():
+		return
+	var origin := global_position
+	for n in get_tree().get_nodes_in_group("enemies"):
+		if not (n is EnemyBase) or not is_instance_valid(n):
+			continue
+		var e := n as EnemyBase
+		if e._dead or not e.is_inside_tree() or e.faction != faction:
+			continue
+		if e.global_position.distance_to(origin) <= 6.0 and e.health != null:
+			# Armor-piercing bonus damage directly hits armor/bio
+			if e.health.current_armor > 0.0:
+				e.health.current_armor = maxf(0.0, e.health.current_armor - bonus_dmg * 0.65)
+			e.health.apply_damage(bonus_dmg, DamageTypes.Element.INCENDIARY, null)
+			e._damage_number(e.global_position + Vector3(0.0, e.body_height * 0.75, 0.0), bonus_dmg, DamageTypes.Element.INCENDIARY, true)
+
+
+func _trigger_arc_overload(hit_pos: Vector3, chain_dmg: float) -> void:
+	_spawn_combo_popup(hit_pos + Vector3(0.0, 0.7, 0.0), "ARC OVERLOAD!", Color(0.24, 0.92, 1.0))
+	_spawn_combo_burst(hit_pos, Color(0.28, 0.92, 1.0), 3.6)
+	if not is_inside_tree():
+		return
+	var candidates: Array[EnemyBase] = []
+	for n in get_tree().get_nodes_in_group("enemies"):
+		if n == self or not (n is EnemyBase) or not is_instance_valid(n):
+			continue
+		var e := n as EnemyBase
+		if e._dead or not e.is_inside_tree() or e.faction != faction:
+			continue
+		if e.global_position.distance_to(global_position) <= 10.0:
+			candidates.append(e)
+	candidates.sort_custom(func(a: EnemyBase, b: EnemyBase) -> bool:
+		return global_position.distance_squared_to(a.global_position) < global_position.distance_squared_to(b.global_position)
+	)
+	var hits := mini(3, candidates.size())
+	var prev_pos := hit_pos
+	for i in range(hits):
+		var target_e := candidates[i]
+		var tpos := target_e.global_position + Vector3(0.0, target_e.body_height * 0.55, 0.0)
+		_spawn_laser_telegraph(prev_pos, tpos, Color(0.25, 0.92, 1.0), 0.28)
+		if target_e.health != null:
+			target_e.health.apply_damage(chain_dmg, DamageTypes.Element.SHOCK, null)
+			target_e._damage_number(tpos, chain_dmg, DamageTypes.Element.SHOCK, true)
+		prev_pos = tpos
+
+
+func _trigger_shield_surge(hit_pos: Vector3) -> void:
+	_spawn_combo_popup(hit_pos + Vector3(0.0, 0.7, 0.0), "SHIELD SURGE!", Color(1.0, 0.88, 0.22))
+	_spawn_combo_burst(hit_pos, Color(1.0, 0.88, 0.22), 3.4)
+	if health != null and health.current_shield > 0.0:
+		health.current_shield = 0.0
+		health.shield_changed.emit(0.0, health.max_shield)
+		health.health_changed.emit(health.current_bio, health.max_bio, health.current_shield, health.max_shield, health.current_armor, health.max_armor)
+	_stun_timer = 1.8
+	_shocked = true
+	_telegraph_timer = 0.0
+	_burst_shots_left = 0
+
+
+func _trigger_toxic_decay(hit_pos: Vector3) -> void:
+	_spawn_combo_popup(hit_pos + Vector3(0.0, 0.7, 0.0), "TOXIC DECAY! +25% DMG", Color(0.55, 1.0, 0.22))
+	_spawn_combo_burst(hit_pos, Color(0.55, 1.0, 0.22), 3.2)
+	_toxic_decay_timer = 6.0
+	_toxic_decay_tick = 0.5
+
+
+func _spawn_combo_popup(world_pos: Vector3, text: String, col: Color) -> void:
+	if not is_inside_tree() or get_tree().current_scene == null:
+		return
+	var host := get_tree().current_scene
+	var lbl := Label3D.new()
+	lbl.text = text
+	lbl.font_size = 42
+	lbl.pixel_size = 0.0085
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.no_depth_test = true
+	lbl.outline_size = 8
+	lbl.modulate = col
+	host.add_child(lbl)
+	lbl.global_position = world_pos
+	var tw := lbl.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(lbl, "global_position:y", world_pos.y + 1.8, 1.05).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(lbl, "modulate:a", 0.0, 1.05).set_delay(0.25)
+	tw.chain().tween_callback(lbl.queue_free)
+
+
+func _spawn_combo_burst(world_pos: Vector3, col: Color, radius: float) -> void:
+	if not is_inside_tree() or get_tree().current_scene == null:
+		return
+	var host := get_tree().current_scene
+	var orb := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.5
+	sm.height = 1.0
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(col.r, col.g, col.b, 0.72)
+	mat.emission_enabled = true
+	mat.emission = col
+	mat.emission_energy_multiplier = 4.2
+	sm.material = mat
+	orb.mesh = sm
+	host.add_child(orb)
+	orb.global_position = world_pos
+	var tw := orb.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(orb, "scale", Vector3.ONE * radius, 0.34).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(mat, "albedo_color:a", 0.0, 0.34)
+	tw.chain().tween_callback(orb.queue_free)
 
 
 func _resolve_tactic() -> String:
