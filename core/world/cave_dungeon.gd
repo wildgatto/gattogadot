@@ -57,11 +57,15 @@ func _build_surface_entrance() -> void:
 		frame_mat.roughness = 0.94
 		accent_color = Color(0.22, 0.92, 0.74)
 
-	# Solid rock/blast-door archway piers + lintel
-	_add_solid_box(self, Vector3(-2.6, 2.2, 0.0), Vector3(1.8, 5.2, 3.0), frame_mat)
-	_add_solid_box(self, Vector3(2.6, 2.2, 0.0), Vector3(1.8, 5.2, 3.0), frame_mat)
-	_add_solid_box(self, Vector3(0.0, 4.4, 0.0), Vector3(7.0, 1.8, 3.2), frame_mat)
-	_add_solid_box(self, Vector3(0.0, 1.9, -1.2), Vector3(4.2, 4.0, 0.6), frame_mat)
+	# Solid rock/blast-door archway (hot-swap with custom cave entrance arch GLB when present)
+	var arch_glb := StateMapBuilder._try_spawn_world_glb(
+		self, ["buildings/bldg_cave_entrance_arch.glb"], Vector3.ZERO, 6.0, 0.0, true, false
+	)
+	if arch_glb == null:
+		_add_solid_box(self, Vector3(-2.6, 2.2, 0.0), Vector3(1.8, 5.2, 3.0), frame_mat)
+		_add_solid_box(self, Vector3(2.6, 2.2, 0.0), Vector3(1.8, 5.2, 3.0), frame_mat)
+		_add_solid_box(self, Vector3(0.0, 4.4, 0.0), Vector3(7.0, 1.8, 3.2), frame_mat)
+		_add_solid_box(self, Vector3(0.0, 1.9, -1.2), Vector3(4.2, 4.0, 0.6), frame_mat)
 
 	# Glowing portal plane
 	var portal := MeshInstance3D.new()

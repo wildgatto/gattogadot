@@ -4,7 +4,10 @@ extends StaticBody3D
 ## T05 + M5 Phase 5A: Procedural loot drop — tall translucent additive rarity beam,
 ## pulsing ground ring, bobbing weapon box, and a weapon-compare prompt.
 
+const ShieldSystemScript = preload("res://core/combat/shield_system.gd")
+
 var weapon: ProceduralWeaponData = null
+var shield_core_id: String = ""
 
 @onready var _weapon_box: MeshInstance3D = get_node_or_null("WeaponBox") as MeshInstance3D
 @onready var _beam: MeshInstance3D = get_node_or_null("RarityBeam") as MeshInstance3D
@@ -19,7 +22,7 @@ var _pickup_card: Label3D = null
 
 func _ready() -> void:
 	add_to_group("loot_pickups")
-	if weapon == null:
+	if weapon == null and shield_core_id.is_empty():
 		weapon = ProceduralWeaponGenerator.generate()
 	_apply_rarity_visuals()
 	_build_pickup_card()
@@ -59,7 +62,9 @@ func _build_pickup_card() -> void:
 
 
 func _update_pickup_card() -> void:
-	if _pickup_card == null or weapon == null or not is_inside_tree():
+	if _pickup_card == null or not is_inside_tree():
+		return
+	if weapon == null and shield_core_id.is_empty():
 		return
 	var player := get_tree().get_first_node_in_group("player") as Node3D
 	if player == null or not is_instance_valid(player) or not player.is_inside_tree():
@@ -70,6 +75,11 @@ func _update_pickup_card() -> void:
 		_pickup_card.visible = false
 		return
 	_pickup_card.visible = true
+	if not shield_core_id.is_empty():
+		var spec: Dictionary = ShieldSystemScript.CORE_SPECS.get(shield_core_id, {})
+		_pickup_card.modulate = spec.get("color", Color(0.22, 0.92, 1.0)) as Color
+		_pickup_card.text = "%s\n[SHIELD CORE]\n[E] Equip & Unlock" % str(spec.get("name", shield_core_id.capitalize())).to_upper()
+		return
 	var elem_name := "KINETIC"
 	if weapon.element >= 0 and weapon.element < ProceduralWeaponData.ELEMENT_NAMES.size():
 		elem_name = ProceduralWeaponData.ELEMENT_NAMES[weapon.element]
@@ -84,6 +94,9 @@ func _update_pickup_card() -> void:
 
 
 func get_interaction_prompt() -> String:
+	if not shield_core_id.is_empty():
+		var spec: Dictionary = ShieldSystemScript.CORE_SPECS.get(shield_core_id, {})
+		return "[E] Equip Shield Core: %s" % str(spec.get("name", shield_core_id.capitalize()))
 	if weapon == null:
 		return ""
 	var drop_dps := _dps(weapon)
@@ -105,6 +118,17 @@ func set_highlighted(enabled: bool) -> void:
 
 
 func interact(interactor: Node) -> String:
+	if not shield_core_id.is_empty():
+		var cid := shield_core_id
+		shield_core_id = ""
+		var spec: Dictionary = ShieldSystemScript.CORE_SPECS.get(cid, {})
+		var sm := get_node_or_null("/root/SaveManager")
+		if sm != null and sm.has_method("equip_shield_core"):
+			sm.call("equip_shield_core", cid)
+		if interactor != null and interactor.has_method("equip_shield_core"):
+			interactor.call("equip_shield_core", cid)
+		queue_free()
+		return "Equipped Shield Core: %s." % str(spec.get("name", cid.capitalize()))
 	var drop := weapon
 	weapon = null
 	queue_free()
@@ -116,9 +140,13 @@ func interact(interactor: Node) -> String:
 
 
 func _apply_rarity_visuals() -> void:
-	if weapon == null:
+	if not shield_core_id.is_empty():
+		var spec: Dictionary = ShieldSystemScript.CORE_SPECS.get(shield_core_id, {})
+		_current_rarity_color = spec.get("color", Color(0.22, 0.92, 1.0)) as Color
+	elif weapon != null:
+		_current_rarity_color = get_rarity_beam_color(int(weapon.rarity))
+	else:
 		return
-	_current_rarity_color = get_rarity_beam_color(int(weapon.rarity))
 	if _weapon_box:
 		var mat := StandardMaterial3D.new()
 		mat.albedo_color = _current_rarity_color

@@ -5,6 +5,7 @@ extends CanvasLayer
 
 signal resumed()
 signal main_menu_requested()
+signal sidekick_selected(sidekick_id: String)
 
 const SettingsMenuScript = preload("res://core/ui/settings_menu.gd")
 const ModManagerUIScript = preload("res://core/ui/mod_manager_ui.gd")
@@ -14,6 +15,7 @@ var _settings: CanvasLayer = null
 var _mod_ui: CanvasLayer = null
 var _status_lbl: Label = null
 var _music_btn: Button = null
+var _sidekick_btns: Dictionary = {}
 
 
 func _ready() -> void:
@@ -38,6 +40,7 @@ func open_pause() -> void:
 	get_tree().paused = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_refresh_music_button()
+	_refresh_sidekick_buttons()
 	if _status_lbl:
 		_status_lbl.text = ""
 
@@ -63,10 +66,10 @@ func _build_ui() -> void:
 
 	var panel := PanelContainer.new()
 	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.offset_left = -210.0
-	panel.offset_right = 210.0
-	panel.offset_top = -215.0
-	panel.offset_bottom = 215.0
+	panel.offset_left = -225.0
+	panel.offset_right = 225.0
+	panel.offset_top = -255.0
+	panel.offset_bottom = 255.0
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.06, 0.09, 0.14, 0.96)
 	sb.border_color = Color(0.18, 0.85, 1.0, 0.80)
@@ -110,6 +113,32 @@ func _build_ui() -> void:
 	)
 	vbox.add_child(mods_btn)
 
+	var sk_label := Label.new()
+	sk_label.text = "COMBAT SIDEKICK"
+	sk_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sk_label.add_theme_font_size_override("font_size", 12)
+	sk_label.modulate = Color(0.55, 0.92, 1.0)
+	vbox.add_child(sk_label)
+
+	var sk_row := HBoxContainer.new()
+	sk_row.add_theme_constant_override("separation", 6)
+	sk_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	for spec in [
+		{"id": "scrapjaw", "label": "Scrapjaw"},
+		{"id": "patch9", "label": "Patch-9"},
+		{"id": "bastionx", "label": "Bastion-X"},
+	]:
+		var sid := str(spec["id"])
+		var sbtn := Button.new()
+		sbtn.text = str(spec["label"])
+		sbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sbtn.custom_minimum_size = Vector2(0, 34)
+		sbtn.pressed.connect(func() -> void: _on_pick_sidekick(sid))
+		sk_row.add_child(sbtn)
+		_sidekick_btns[sid] = sbtn
+	vbox.add_child(sk_row)
+	_refresh_sidekick_buttons()
+
 	var menu_btn := _make_btn("Return to Main Menu", _on_main_menu)
 	vbox.add_child(menu_btn)
 
@@ -128,9 +157,35 @@ func _make_btn(label: String, callback: Callable) -> Button:
 	return btn
 
 
+func _on_pick_sidekick(sidekick_id: String) -> void:
+	var sm := get_node_or_null("/root/SaveManager")
+	if sm != null and sm.has_method("set_selected_sidekick"):
+		sm.call("set_selected_sidekick", sidekick_id)
+	_refresh_sidekick_buttons()
+	sidekick_selected.emit(sidekick_id)
+	var scene := get_tree().current_scene
+	if scene != null and scene.has_method("set_active_sidekick"):
+		scene.call("set_active_sidekick", sidekick_id)
+	if _status_lbl != null:
+		_status_lbl.text = "Sidekick active: %s" % sidekick_id.to_upper()
+
+
+func _refresh_sidekick_buttons() -> void:
+	var sm := get_node_or_null("/root/SaveManager")
+	var active := "scrapjaw"
+	if sm != null and sm.has_method("get_selected_sidekick"):
+		active = str(sm.call("get_selected_sidekick"))
+	for sid in _sidekick_btns.keys():
+		var btn := _sidekick_btns[sid] as Button
+		if btn != null:
+			var is_cur := str(sid) == active
+			btn.modulate = Color(0.28, 1.0, 0.72) if is_cur else Color(0.75, 0.80, 0.88)
+
+
 func _on_toggle_music() -> void:
-	if AudioManager != null and AudioManager.has_method("toggle_music_mute"):
-		var muted := bool(AudioManager.toggle_music_mute())
+	var am := get_node_or_null("/root/AudioManager")
+	if am != null and am.has_method("toggle_music_mute"):
+		var muted := bool(am.call("toggle_music_mute"))
 		_refresh_music_button()
 		if _status_lbl:
 			_status_lbl.text = "Music: MUTED" if muted else "Music: ON"
@@ -140,15 +195,17 @@ func _refresh_music_button() -> void:
 	if _music_btn == null:
 		return
 	var muted := false
-	if AudioManager != null and AudioManager.has_method("is_music_muted"):
-		muted = bool(AudioManager.is_music_muted())
+	var am := get_node_or_null("/root/AudioManager")
+	if am != null and am.has_method("is_music_muted"):
+		muted = bool(am.call("is_music_muted"))
 	_music_btn.text = "Unmute Music (F8)" if muted else "Mute Music (F8)"
 
 
 func _on_save_game() -> void:
 	var ok := false
-	if SaveManager != null and SaveManager.has_method("save_profile"):
-		ok = bool(SaveManager.save_profile())
+	var sm := get_node_or_null("/root/SaveManager")
+	if sm != null and sm.has_method("save_profile"):
+		ok = bool(sm.call("save_profile"))
 	if _status_lbl:
 		_status_lbl.text = "Game saved." if ok else "Save failed."
 

@@ -69,6 +69,11 @@ var _toast_timer: float = 0.0
 var _heat_panel: PanelContainer = null
 var _heat_stars_label: Label = null
 var _heat_bonus_label: Label = null
+var _sidekick_panel: PanelContainer = null
+var _sidekick_name_label: Label = null
+var _sidekick_status_label: Label = null
+var _sidekick_hp_bar: ProgressBar = null
+var _shield_sys_label: Label = null
 
 @onready var _boss_backdrop: PanelContainer = get_node_or_null("%BossBackdrop") as PanelContainer
 @onready var _boss_name_label: Label = get_node_or_null("%BossNameLabel") as Label
@@ -233,49 +238,60 @@ func _build_milestone10_overlays() -> void:
 	_vehicle_jump_lbl = Label.new()
 	_vehicle_jump_lbl.add_theme_stylebox_override("normal", _make_panel_style(Color(1.0, 0.78, 0.18, 0.85)))
 	_vehicle_bar.add_child(_vehicle_jump_lbl)
-
-
-func _build_heat_indicator() -> void:
-	_heat_panel = PanelContainer.new()
-	_heat_panel.name = "CorporateHeatPanel"
-	_heat_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_heat_panel.offset_left = -250.0
-	_heat_panel.offset_right = -18.0
-	_heat_panel.offset_top = 128.0
-	_heat_panel.offset_bottom = 176.0
-	_heat_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(1.0, 0.36, 0.14, 0.85)))
-	_heat_panel.visible = false
-	var hb := HBoxContainer.new()
-	hb.alignment = BoxContainer.ALIGNMENT_CENTER
-	hb.add_theme_constant_override("separation", 8)
-	_heat_stars_label = Label.new()
-	_heat_stars_label.text = "☆☆☆☆☆"
-	_heat_stars_label.add_theme_font_size_override("font_size", 16)
-	_heat_stars_label.modulate = Color(1.0, 0.56, 0.14)
-	hb.add_child(_heat_stars_label)
-	_heat_bonus_label = Label.new()
-	_heat_bonus_label.text = "+0% LOOT"
-	_heat_bonus_label.add_theme_font_size_override("font_size", 12)
-	_heat_bonus_label.modulate = Color(1.0, 0.88, 0.32)
-	hb.add_child(_heat_bonus_label)
-	_heat_panel.add_child(hb)
-	add_child(_heat_panel)
-
-
-func update_heat(level: int, loot_bonus_pct: int) -> void:
-	if _heat_panel == null or _heat_stars_label == null or _heat_bonus_label == null:
-		return
-	var clamped := clampi(level, 0, 5)
-	_heat_panel.visible = clamped > 0
-	var filled := ""
-	for i in range(5):
-		filled += "★" if i < clamped else "☆"
-	_heat_stars_label.text = "HEAT " + filled
-	_heat_stars_label.modulate = Color(1.0, 0.22, 0.18) if clamped >= 5 else Color(1.0, 0.62, 0.18)
-	_heat_bonus_label.text = "+%d%% LOOT" % loot_bonus_pct
 	_vehicle_shield_lbl = Label.new()
 	_vehicle_shield_lbl.add_theme_stylebox_override("normal", _make_panel_style(Color(0.45, 1.0, 0.55, 0.85)))
 	_vehicle_bar.add_child(_vehicle_shield_lbl)
+
+	# Compact Sidekick HP / status mini-bar (bottom-left above vitals)
+	_sidekick_panel = PanelContainer.new()
+	_sidekick_panel.name = "SidekickMiniBar"
+	_sidekick_panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	_sidekick_panel.offset_left = 18.0
+	_sidekick_panel.offset_right = 248.0
+	_sidekick_panel.offset_top = -205.0
+	_sidekick_panel.offset_bottom = -148.0
+	_sidekick_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.24, 0.90, 1.0, 0.78)))
+	_sidekick_panel.visible = false
+	_sidekick_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_sidekick_panel)
+
+	var sk_vbox := VBoxContainer.new()
+	sk_vbox.add_theme_constant_override("separation", 3)
+	_sidekick_panel.add_child(sk_vbox)
+
+	var sk_hdr := HBoxContainer.new()
+	sk_vbox.add_child(sk_hdr)
+	_sidekick_name_label = Label.new()
+	_sidekick_name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_sidekick_name_label.add_theme_font_size_override("font_size", 12)
+	_sidekick_name_label.text = "SCRAPJAW"
+	sk_hdr.add_child(_sidekick_name_label)
+	_sidekick_status_label = Label.new()
+	_sidekick_status_label.add_theme_font_size_override("font_size", 11)
+	_sidekick_status_label.modulate = Color(0.75, 0.94, 1.0)
+	_sidekick_status_label.text = "ONLINE"
+	sk_hdr.add_child(_sidekick_status_label)
+
+	_sidekick_hp_bar = ProgressBar.new()
+	_sidekick_hp_bar.custom_minimum_size = Vector2(0, 8)
+	_sidekick_hp_bar.show_percentage = false
+	_sidekick_hp_bar.add_theme_stylebox_override("background", _make_bar_style(Color(0.06, 0.12, 0.16, 0.9)))
+	_sidekick_hp_bar.add_theme_stylebox_override("fill", _make_bar_style(Color(0.22, 0.96, 0.62, 0.95)))
+	sk_vbox.add_child(_sidekick_hp_bar)
+
+	# Compact Shield Core & Holo-Shield status chip
+	_shield_sys_label = Label.new()
+	_shield_sys_label.name = "ShieldSystemChip"
+	_shield_sys_label.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	_shield_sys_label.offset_left = 18.0
+	_shield_sys_label.offset_right = 278.0
+	_shield_sys_label.offset_top = -236.0
+	_shield_sys_label.offset_bottom = -210.0
+	_shield_sys_label.add_theme_font_size_override("font_size", 11)
+	_shield_sys_label.add_theme_stylebox_override("normal", _make_panel_style(Color(0.18, 0.88, 1.0, 0.72)))
+	_shield_sys_label.text = "CORE: NONE  |  [X] HOLO 100%"
+	_shield_sys_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_shield_sys_label)
 
 	# Crisp center crosshair
 	_crosshair_label = Label.new()
@@ -311,10 +327,10 @@ func update_heat(level: int, loot_bonus_pct: int) -> void:
 	# Compact bottom-left keybind strip
 	_keybind_strip = Label.new()
 	_keybind_strip.name = "KeybindStrip"
-	_keybind_strip.text = "LMB Shoot | E Interact | M Map | Esc Pause | H Help"
+	_keybind_strip.text = "LMB Shoot | E Interact | G Vehicles | X Shield | M Map | Esc Pause | H Help"
 	_keybind_strip.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	_keybind_strip.offset_left = 18.0
-	_keybind_strip.offset_right = 460.0
+	_keybind_strip.offset_right = 560.0
 	_keybind_strip.offset_top = -34.0
 	_keybind_strip.offset_bottom = -10.0
 	_keybind_strip.add_theme_font_size_override("font_size", 13)
@@ -340,8 +356,8 @@ func update_heat(level: int, loot_bonus_pct: int) -> void:
 		"WASD: Move    |    Space: Jump / Glide    |    Shift: Sprint\n" +
 		"LMB: Shoot    |    RMB: Aim / Zoom    |    R: Reload\n" +
 		"1-4 / Tab: Switch Weapon    |    E: Interact\n" +
-		"V: Summon Hover Bike    |    M / N: 50-State Map\n" +
-		"I / B: Inventory / Workbench    |    Esc: Pause Menu"
+		"G: Vehicle Selector    |    V: Summon Vehicle    |    X: Holo-Shield\n" +
+		"M / N: 50-State Map    |    I / B: Workbench    |    Esc: Pause / Sidekick"
 	)
 	help_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	help_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -413,6 +429,81 @@ func update_heat(level: int, loot_bonus_pct: int) -> void:
 	_toast_label.visible = false
 	_toast_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_toast_label)
+
+
+func _build_heat_indicator() -> void:
+	_heat_panel = PanelContainer.new()
+	_heat_panel.name = "CorporateHeatPanel"
+	_heat_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_heat_panel.offset_left = -250.0
+	_heat_panel.offset_right = -18.0
+	_heat_panel.offset_top = 128.0
+	_heat_panel.offset_bottom = 176.0
+	_heat_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(1.0, 0.36, 0.14, 0.85)))
+	_heat_panel.visible = false
+	var hb := HBoxContainer.new()
+	hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	hb.add_theme_constant_override("separation", 8)
+	_heat_stars_label = Label.new()
+	_heat_stars_label.text = "☆☆☆☆☆"
+	_heat_stars_label.add_theme_font_size_override("font_size", 16)
+	_heat_stars_label.modulate = Color(1.0, 0.56, 0.14)
+	hb.add_child(_heat_stars_label)
+	_heat_bonus_label = Label.new()
+	_heat_bonus_label.text = "+0% LOOT"
+	_heat_bonus_label.add_theme_font_size_override("font_size", 12)
+	_heat_bonus_label.modulate = Color(1.0, 0.88, 0.32)
+	hb.add_child(_heat_bonus_label)
+	_heat_panel.add_child(hb)
+	add_child(_heat_panel)
+
+
+func update_heat(level: int, loot_bonus_pct: int) -> void:
+	if _heat_panel == null or _heat_stars_label == null or _heat_bonus_label == null:
+		return
+	var clamped := clampi(level, 0, 5)
+	_heat_panel.visible = clamped > 0
+	var filled := ""
+	for i in range(5):
+		filled += "★" if i < clamped else "☆"
+	_heat_stars_label.text = "HEAT " + filled
+	_heat_stars_label.modulate = Color(1.0, 0.22, 0.18) if clamped >= 5 else Color(1.0, 0.62, 0.18)
+	_heat_bonus_label.text = "+%d%% LOOT" % loot_bonus_pct
+
+
+func update_sidekick_hud(snapshot: Dictionary) -> void:
+	if _sidekick_panel == null:
+		return
+	if snapshot.is_empty():
+		_sidekick_panel.visible = false
+		return
+	_sidekick_panel.visible = true
+	var accent: Color = snapshot.get("accent", Color(0.24, 0.92, 1.0)) as Color
+	_sidekick_panel.add_theme_stylebox_override("panel", _make_panel_style(accent))
+	if _sidekick_name_label != null:
+		_sidekick_name_label.text = str(snapshot.get("name", "SIDEKICK"))
+		_sidekick_name_label.modulate = accent
+	if _sidekick_status_label != null:
+		_sidekick_status_label.text = str(snapshot.get("status", "ONLINE"))
+	if _sidekick_hp_bar != null:
+		var max_hp := maxf(float(snapshot.get("max_hp", 100.0)), 1.0)
+		var cur_hp := clampf(float(snapshot.get("hp", max_hp)), 0.0, max_hp)
+		_sidekick_hp_bar.max_value = max_hp
+		_sidekick_hp_bar.value = cur_hp
+		var fill_col := Color(1.0, 0.28, 0.22) if bool(snapshot.get("downed", false)) else accent
+		_sidekick_hp_bar.add_theme_stylebox_override("fill", _make_bar_style(fill_col))
+
+
+func update_shield_system_hud(core_name: String, holo_active: bool, holo_pct: float, amp_ready: bool = false) -> void:
+	if _shield_sys_label == null:
+		return
+	var core_txt := core_name.to_upper() if not core_name.is_empty() else "NONE"
+	if amp_ready:
+		core_txt += " [AMP]"
+	var state_txt := "ON" if holo_active else "[X]"
+	_shield_sys_label.text = "CORE: %s  |  %s HOLO %d%%" % [core_txt, state_txt, int(round(clampf(holo_pct, 0.0, 100.0)))]
+	var border := Color(1.0, 0.32, 0.22, 0.85) if holo_pct < 25.0 else (Color(1.0, 0.72, 0.16, 0.85) if holo_pct < 55.0 else Color(0.18, 0.92, 1.0, 0.85))
+	_shield_sys_label.add_theme_stylebox_override("normal", _make_panel_style(border))
 
 
 func update_vehicle_hud(mounted: bool, boost_pct: float, jump_pct: float, shield_pct: float) -> void:

@@ -70,6 +70,147 @@ static func _enable_shadows_and_collision(node: Node) -> void:
 		_enable_shadows_and_collision(child)
 
 
+static func _find_existing_world_glb(rel_candidates: Array[String]) -> String:
+	for raw_rel in rel_candidates:
+		var rel := raw_rel.strip_edges().trim_prefix("/")
+		if rel.is_empty():
+			continue
+		var paths_to_try: Array[String] = [rel]
+		var fname := rel.get_file()
+		if not fname.is_empty():
+			if not rel.begins_with("buildings/"):
+				paths_to_try.append("buildings/" + fname)
+			if not rel.begins_with("props_and_units/"):
+				paths_to_try.append("props_and_units/" + fname)
+			if not rel.begins_with("props/"):
+				paths_to_try.append("props/" + fname)
+		for rel_path in paths_to_try:
+			var res_path := AssetResolver.MODELS_ROOT.path_join(rel_path)
+			if ResourceLoader.exists(res_path):
+				return res_path
+			var global_path := ProjectSettings.globalize_path(res_path)
+			if FileAccess.file_exists(global_path) or FileAccess.file_exists(res_path):
+				return res_path
+	return ""
+
+
+static func _compute_combined_aabb(root: Node3D) -> AABB:
+	var has_bounds := false
+	var combined := AABB()
+	var stack: Array = [[root, Transform3D.IDENTITY]]
+	while not stack.is_empty():
+		var item: Array = stack.pop_back()
+		var cur: Node = item[0]
+		var parent_xform: Transform3D = item[1]
+		var cur_xform := parent_xform
+		if cur != root and cur is Node3D:
+			cur_xform = parent_xform * (cur as Node3D).transform
+		if cur is MeshInstance3D:
+			var mi := cur as MeshInstance3D
+			if mi.mesh != null:
+				var transformed := cur_xform * mi.mesh.get_aabb()
+				if not has_bounds:
+					combined = transformed
+					has_bounds = true
+				else:
+					combined = combined.merge(transformed)
+		for child in cur.get_children():
+			stack.append([child, cur_xform])
+	return combined
+
+
+static func _configure_world_glb_meshes(node: Node, cast_shadows: bool, add_trimesh: bool) -> void:
+	var children := node.get_children()
+	for child in children:
+		_configure_world_glb_meshes(child, cast_shadows, add_trimesh)
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if add_trimesh and mi.mesh != null:
+			mi.create_trimesh_collision()
+
+
+## Loads the first existing .glb from rel_candidates under AssetResolver.MODELS_ROOT,
+## uniformly scales it to target_height via its combined mesh AABB, grounds its bottom
+## flush onto world_pos.y (sinking 0.15m on sloped terrain), optionally builds trimesh
+## collision, and optionally attaches a vertical "climbable_ladders" Area3D zone.
+static func _try_spawn_world_glb(
+	parent: Node3D,
+	rel_candidates: Array[String],
+	world_pos: Vector3,
+	target_height: float,
+	yaw_deg: float = 0.0,
+	add_trimesh: bool = true,
+	add_ladder_zone: bool = false
+) -> Node3D:
+	if parent == null or target_height <= 0.0 or rel_candidates.is_empty():
+		return null
+	var res_path := _find_existing_world_glb(rel_candidates)
+	if res_path.is_empty():
+		return null
+	var model := GLBModelLoader.load_glb(res_path)
+	if model == null:
+		return null
+
+	model.position = Vector3.ZERO
+	model.rotation = Vector3.ZERO
+	model.scale = Vector3.ONE
+
+	var bounds := _compute_combined_aabb(model)
+	var raw_h := bounds.size.y
+	if raw_h <= 0.001:
+		raw_h = maxf(bounds.size.x, maxf(bounds.size.z, 0.01))
+	var scale_factor := target_height / maxf(raw_h, 0.01)
+
+	var sink_y := 0.0
+	if not _active_geo.is_empty():
+		var active_hub := str(_active_geo.get("hub_id", ""))
+		var terrain_y := sample_terrain_height(world_pos.x, world_pos.z, active_hub) - _active_anchor_y
+		if absf(world_pos.y - terrain_y) < 1.2:
+			var nrm := _sample_terrain_normal(world_pos.x, world_pos.z, active_hub, 1.0)
+			if nrm.y < 0.995:
+				sink_y = 0.15
+
+	var holder := Node3D.new()
+	var base_name := res_path.get_file().get_basename()
+	holder.name = "WorldGLB_%s" % base_name
+	holder.position = Vector3(world_pos.x, world_pos.y - sink_y, world_pos.z)
+	holder.rotation_degrees.y = yaw_deg
+
+	model.scale = Vector3.ONE * scale_factor
+	model.position = Vector3(0.0, -bounds.position.y * scale_factor, 0.0)
+	holder.add_child(model)
+
+	_configure_world_glb_meshes(model, CombatJuice.is_high_quality(), add_trimesh)
+
+	if add_ladder_zone:
+		var min_x := bounds.position.x * scale_factor
+		var max_x := (bounds.position.x + bounds.size.x) * scale_factor
+		var max_z := (bounds.position.z + bounds.size.z) * scale_factor
+		var ladder_bottom := 0.2
+		var ladder_top := maxf(target_height - 0.5, ladder_bottom + 0.5)
+		var ladder_h := ladder_top - ladder_bottom
+		var zone_w := clampf((max_x - min_x) * 0.45, 1.4, 2.4)
+
+		var ladder_area := Area3D.new()
+		ladder_area.name = "GLBLadderZone"
+		ladder_area.add_to_group("climbable_ladders")
+		ladder_area.collision_layer = 0
+		ladder_area.collision_mask = 1
+		ladder_area.monitoring = true
+		ladder_area.position = Vector3((min_x + max_x) * 0.5, ladder_bottom + ladder_h * 0.5, max_z + 0.45)
+
+		var cs := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = Vector3(zone_w, ladder_h, 1.25)
+		cs.shape = box
+		ladder_area.add_child(cs)
+		holder.add_child(ladder_area)
+
+	parent.add_child(holder)
+	return holder
+
+
 ## Attaches an interactive Area3D + glowing Landmark Console (E prompt) to every state landmark.
 static func attach_landmark_console(root: Node3D, hub_id: String, world_xz: Vector2, landmark_id: String = "", mission_id: String = "") -> Area3D:
 	var console_area := Area3D.new()
@@ -860,13 +1001,42 @@ static func _create_saguaro_meshes() -> Dictionary:
 
 static func _get_foliage_biome_mode(state_code: String, family: String) -> String:
 	var sc := state_code.to_upper()
-	if sc in ["LA", "FL", "GA", "SC", "MS"] or family == "bayou_swamp":
+	if sc in ["LA", "MS", "AR"] or family == "bayou_swamp":
 		return "swamp_bayou"
-	if sc in ["CA", "HI"] or family in ["california_coast", "hawaii_caldera"]:
+	if sc in ["FL", "HI", "CA", "AL", "SC", "GA"] or family in ["florida_bay", "california_coast", "hawaii_caldera"]:
 		return "coastal_tropical"
 	if sc in ["AZ", "NM", "NV", "UT", "TX"] or family in ["red_rock_canyon", "desert_neon"]:
 		return "desert_southwest"
-	return "mountain_forest"
+	if sc in ["CO", "WY", "MT", "ID", "WA", "OR", "AK"] or family in ["rockies_snow", "alaska_fjord", "pacific_nw"]:
+		return "mountain_pnw"
+	return "northeast_midwest_appalachian"
+
+
+static func _scatter_glb_batch(
+	root: Node3D,
+	rel_path: String,
+	count: int,
+	min_h: float,
+	max_h: float,
+	min_r: float,
+	max_r: float,
+	pick_spot: Callable,
+	rng: RandomNumberGenerator,
+	allow_shallow: bool = false,
+	add_trimesh: bool = true,
+	add_ladder_zone: bool = false
+) -> int:
+	if count <= 0 or _find_existing_world_glb([rel_path]).is_empty():
+		return 0
+	var spawned := 0
+	for _i in range(count):
+		var sp: Vector3 = pick_spot.call(min_r, max_r, allow_shallow)
+		var h := rng.randf_range(min_h, max_h)
+		var yaw_deg := rng.randf() * 360.0
+		var node := _try_spawn_world_glb(root, [rel_path], sp, h, yaw_deg, add_trimesh, add_ladder_zone)
+		if node != null:
+			spawned += 1
+	return spawned
 
 
 static func _build_environmental_scatter(root: Node3D, hub_id: String, geo: Dictionary, grass_col: Color, rock_col: Color) -> void:
@@ -905,25 +1075,34 @@ static func _build_environmental_scatter(root: Node3D, hub_id: String, geo: Dict
 		var fz := sin(fallback_ang) * fallback_r
 		return Vector3(fx, sample_terrain_height(fx, fz, hub_id) - _active_anchor_y, fz)
 
-	# 1. Multi-faceted displaced angular rock clusters with rocky_terrain_02 PBR maps
-	var rock_mm := MultiMesh.new()
-	rock_mm.transform_format = MultiMesh.TRANSFORM_3D
-	rock_mm.instance_count = rock_count
-	rock_mm.mesh = _create_angular_rock_cluster_mesh(rock_col, hub_id.hash() + 17)
+	# 1. Multi-faceted displaced angular rock clusters (hot-swapped with boulder cluster GLB when present)
+	var boulder_max_h := 4.5 if foliage_mode in ["mountain_pnw", "desert_southwest"] else 4.0
+	var boulder_glb_count := 0
+	if foliage_mode in ["swamp_bayou", "mountain_pnw", "northeast_midwest_appalachian", "desert_southwest"]:
+		boulder_glb_count = _scatter_glb_batch(
+			root, "props_and_units/prop_rocky_boulder_cluster.glb",
+			14 if is_high else 6, 2.5, boulder_max_h, 20.0, 210.0, pick_spot, rng,
+			foliage_mode == "swamp_bayou", true, false
+		)
+	if boulder_glb_count == 0:
+		var rock_mm := MultiMesh.new()
+		rock_mm.transform_format = MultiMesh.TRANSFORM_3D
+		rock_mm.instance_count = rock_count
+		rock_mm.mesh = _create_angular_rock_cluster_mesh(rock_col, hub_id.hash() + 17)
 
-	for i in range(rock_count):
-		var sp: Vector3 = pick_spot.call(19.0, 235.0, true)
-		var s := rng.randf_range(0.55, 2.45)
-		var tilt_x := rng.randf_range(-0.18, 0.18)
-		var tilt_z := rng.randf_range(-0.18, 0.18)
-		var b := Basis().rotated(Vector3.UP, rng.randf() * TAU).rotated(Vector3.RIGHT, tilt_x).rotated(Vector3.FORWARD, tilt_z).scaled(Vector3(s * rng.randf_range(0.85, 1.35), s * rng.randf_range(0.65, 1.25), s * rng.randf_range(0.85, 1.35)))
-		rock_mm.set_instance_transform(i, Transform3D(b, Vector3(sp.x, sp.y - 0.14 * s, sp.z)))
+		for i in range(rock_count):
+			var sp: Vector3 = pick_spot.call(19.0, 235.0, true)
+			var s := rng.randf_range(0.55, 2.45)
+			var tilt_x := rng.randf_range(-0.18, 0.18)
+			var tilt_z := rng.randf_range(-0.18, 0.18)
+			var b := Basis().rotated(Vector3.UP, rng.randf() * TAU).rotated(Vector3.RIGHT, tilt_x).rotated(Vector3.FORWARD, tilt_z).scaled(Vector3(s * rng.randf_range(0.85, 1.35), s * rng.randf_range(0.65, 1.25), s * rng.randf_range(0.85, 1.35)))
+			rock_mm.set_instance_transform(i, Transform3D(b, Vector3(sp.x, sp.y - 0.14 * s, sp.z)))
 
-	var rock_mmi := MultiMeshInstance3D.new()
-	rock_mmi.name = "ScatterRocks"
-	rock_mmi.multimesh = rock_mm
-	rock_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if is_high else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(rock_mmi)
+		var rock_mmi := MultiMeshInstance3D.new()
+		rock_mmi.name = "ScatterRocks"
+		rock_mmi.multimesh = rock_mm
+		rock_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if is_high else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(rock_mmi)
 
 	# 2. Softer, denser, color-varied wind-swaying grass clumps / desert scrub
 	var grass_mm := MultiMesh.new()
@@ -959,102 +1138,172 @@ static func _build_environmental_scatter(root: Node3D, hub_id: String, geo: Dict
 	grass_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(grass_mmi)
 
-	# 3. Biome-accurate multi-tier trees (Swamp Cypress+Moss, Mountain Pines, Desert Saguaro+Mesas, Coastal Palms)
-	var trunk_mm := MultiMesh.new()
-	trunk_mm.transform_format = MultiMesh.TRANSFORM_3D
-	trunk_mm.instance_count = tree_count
-
-	var crown_mm := MultiMesh.new()
-	crown_mm.transform_format = MultiMesh.TRANSFORM_3D
-	crown_mm.use_colors = (foliage_mode != "desert_southwest")
-	crown_mm.instance_count = tree_count
-
-	var moss_mm: MultiMesh = null
-	var tree_pack: Dictionary = {}
-	var crown_wind_mat: ShaderMaterial = null
-	var moss_wind_mat: ShaderMaterial = null
-
+	# 3. Biome-matched GLB trees & secondary nature props (falling back to procedural MultiMesh)
+	var tree_glb_rel := "props_and_units/prop_mountain_pine_tree.glb"
+	var tree_min_h := 10.0
+	var tree_max_h := 15.0
 	match foliage_mode:
 		"swamp_bayou":
-			tree_pack = _create_cypress_meshes()
-			trunk_mm.mesh = tree_pack["trunk"]
-			crown_mm.mesh = tree_pack["crown"]
-			crown_wind_mat = _make_foliage_wind_mat(Color(0.11, 0.25, 0.12), Color(0.24, 0.42, 0.18), 1.1, 0.032, Color(0.22, 0.36, 0.14))
-			moss_mm = MultiMesh.new()
-			moss_mm.transform_format = MultiMesh.TRANSFORM_3D
-			moss_mm.use_colors = true
-			moss_mm.instance_count = tree_count
-			moss_mm.mesh = tree_pack["moss"]
-			moss_wind_mat = _make_foliage_wind_mat(Color(0.38, 0.44, 0.32), Color(0.54, 0.60, 0.46), 0.95, 0.10, Color(0.45, 0.50, 0.38))
+			tree_glb_rel = "props_and_units/prop_bayou_cypress_tree.glb"
+			tree_min_h = 10.0
+			tree_max_h = 14.0
 		"coastal_tropical":
-			tree_pack = _create_palm_meshes()
-			trunk_mm.mesh = tree_pack["trunk"]
-			crown_mm.mesh = tree_pack["crown"]
-			crown_wind_mat = _make_foliage_wind_mat(Color(0.14, 0.38, 0.15), Color(0.28, 0.56, 0.21), 1.55, 0.065, Color(0.28, 0.48, 0.16))
+			tree_glb_rel = "props_and_units/prop_coastal_palm_tree.glb"
+			tree_min_h = 9.0
+			tree_max_h = 13.0
+		"northeast_midwest_appalachian":
+			tree_glb_rel = "props_and_units/prop_autumn_oak_tree.glb"
+			tree_min_h = 9.0
+			tree_max_h = 13.0
 		"desert_southwest":
-			tree_pack = _create_saguaro_meshes()
-			trunk_mm.mesh = tree_pack["trunk"]
-			crown_mm.mesh = tree_pack["crown"]
+			tree_glb_rel = "props_and_units/prop_desert_saguaro_cactus.glb"
+			tree_min_h = 5.0
+			tree_max_h = 8.0
 		_:
-			tree_pack = _create_multi_tier_pine_meshes()
-			trunk_mm.mesh = tree_pack["trunk"]
-			crown_mm.mesh = tree_pack["crown"]
-			crown_wind_mat = _make_foliage_wind_mat(Color(0.08, 0.22, 0.12), Color(0.17, 0.35, 0.19), 1.15, 0.028, Color(0.16, 0.30, 0.14))
+			tree_glb_rel = "props_and_units/prop_mountain_pine_tree.glb"
+			tree_min_h = 10.0
+			tree_max_h = 15.0
 
-	for i in range(tree_count):
-		var sp: Vector3 = pick_spot.call(22.0, 220.0, foliage_mode == "swamp_bayou")
-		var s := rng.randf_range(0.82, 1.52)
-		var yaw := rng.randf() * TAU
-		var lean_x := rng.randf_range(-0.07, 0.07)
-		var lean_z := rng.randf_range(-0.07, 0.07)
-		var tb := Basis().rotated(Vector3.UP, yaw).rotated(Vector3.RIGHT, lean_x).rotated(Vector3.FORWARD, lean_z).scaled(Vector3.ONE * s)
-		var xf := Transform3D(tb, sp)
-		trunk_mm.set_instance_transform(i, xf)
+	var tree_glb_count := _scatter_glb_batch(
+		root, tree_glb_rel,
+		22 if is_high else 10, tree_min_h, tree_max_h, 22.0, 195.0, pick_spot, rng,
+		foliage_mode == "swamp_bayou", true, false
+	)
 
-		if foliage_mode == "desert_southwest":
-			# Place red-mesa spire offset away from the saguaro cactus
-			var mesa_sp: Vector3 = pick_spot.call(26.0, 230.0, false)
-			var ms := rng.randf_range(0.95, 2.35)
-			var mb := Basis().rotated(Vector3.UP, rng.randf() * TAU).scaled(Vector3(ms, ms * rng.randf_range(0.85, 1.45), ms))
-			crown_mm.set_instance_transform(i, Transform3D(mb, Vector3(mesa_sp.x, mesa_sp.y - 0.35, mesa_sp.z)))
-		else:
-			crown_mm.set_instance_transform(i, xf)
-			crown_mm.set_instance_color(i, Color(
-				rng.randf_range(0.82, 1.16),
-				rng.randf_range(0.86, 1.18),
-				rng.randf_range(0.80, 1.12)
-			))
-			if moss_mm != null:
-				moss_mm.set_instance_transform(i, xf)
-				moss_mm.set_instance_color(i, Color(
-					rng.randf_range(0.85, 1.12),
-					rng.randf_range(0.88, 1.12),
-					rng.randf_range(0.82, 1.08)
+	# Secondary biome nature GLBs (scattered whenever present on disk)
+	if foliage_mode in ["swamp_bayou", "mountain_pnw", "northeast_midwest_appalachian"]:
+		_scatter_glb_batch(
+			root, "props_and_units/prop_mossy_fallen_log.glb",
+			8 if is_high else 4, 1.8, 1.8, 22.0, 175.0, pick_spot, rng,
+			foliage_mode == "swamp_bayou", true, false
+		)
+	if foliage_mode == "mountain_pnw" or state_code in ["HI", "WA", "OR", "AK"] or family == "hawaii_caldera":
+		_scatter_glb_batch(
+			root, "props_and_units/prop_volcanic_basalt_pillars.glb",
+			6 if is_high else 3, 3.5, 5.5, 26.0, 195.0, pick_spot, rng,
+			false, true, false
+		)
+	var mesa_glb_count := 0
+	if foliage_mode == "desert_southwest":
+		mesa_glb_count = _scatter_glb_batch(
+			root, "props_and_units/prop_red_rock_mesa_arch.glb",
+			5 if is_high else 2, 6.0, 9.0, 32.0, 200.0, pick_spot, rng,
+			false, true, false
+		)
+
+	if tree_glb_count == 0 or (foliage_mode == "desert_southwest" and mesa_glb_count == 0):
+		var trunk_mm := MultiMesh.new()
+		trunk_mm.transform_format = MultiMesh.TRANSFORM_3D
+		trunk_mm.instance_count = tree_count
+
+		var crown_mm := MultiMesh.new()
+		crown_mm.transform_format = MultiMesh.TRANSFORM_3D
+		crown_mm.use_colors = (foliage_mode != "desert_southwest")
+		crown_mm.instance_count = tree_count
+
+		var moss_mm: MultiMesh = null
+		var tree_pack: Dictionary = {}
+		var crown_wind_mat: ShaderMaterial = null
+		var moss_wind_mat: ShaderMaterial = null
+
+		match foliage_mode:
+			"swamp_bayou":
+				tree_pack = _create_cypress_meshes()
+				trunk_mm.mesh = tree_pack["trunk"]
+				crown_mm.mesh = tree_pack["crown"]
+				crown_wind_mat = _make_foliage_wind_mat(Color(0.11, 0.25, 0.12), Color(0.24, 0.42, 0.18), 1.1, 0.032, Color(0.22, 0.36, 0.14))
+				moss_mm = MultiMesh.new()
+				moss_mm.transform_format = MultiMesh.TRANSFORM_3D
+				moss_mm.use_colors = true
+				moss_mm.instance_count = tree_count
+				moss_mm.mesh = tree_pack["moss"]
+				moss_wind_mat = _make_foliage_wind_mat(Color(0.38, 0.44, 0.32), Color(0.54, 0.60, 0.46), 0.95, 0.10, Color(0.45, 0.50, 0.38))
+			"coastal_tropical":
+				tree_pack = _create_palm_meshes()
+				trunk_mm.mesh = tree_pack["trunk"]
+				crown_mm.mesh = tree_pack["crown"]
+				crown_wind_mat = _make_foliage_wind_mat(Color(0.14, 0.38, 0.15), Color(0.28, 0.56, 0.21), 1.55, 0.065, Color(0.28, 0.48, 0.16))
+			"desert_southwest":
+				tree_pack = _create_saguaro_meshes()
+				trunk_mm.mesh = tree_pack["trunk"]
+				crown_mm.mesh = tree_pack["crown"]
+			_:
+				tree_pack = _create_multi_tier_pine_meshes()
+				trunk_mm.mesh = tree_pack["trunk"]
+				crown_mm.mesh = tree_pack["crown"]
+				crown_wind_mat = _make_foliage_wind_mat(Color(0.08, 0.22, 0.12), Color(0.17, 0.35, 0.19), 1.15, 0.028, Color(0.16, 0.30, 0.14))
+
+		for i in range(tree_count):
+			var sp: Vector3 = pick_spot.call(22.0, 220.0, foliage_mode == "swamp_bayou")
+			var s := rng.randf_range(0.82, 1.52)
+			var yaw := rng.randf() * TAU
+			var lean_x := rng.randf_range(-0.07, 0.07)
+			var lean_z := rng.randf_range(-0.07, 0.07)
+			var tb := Basis().rotated(Vector3.UP, yaw).rotated(Vector3.RIGHT, lean_x).rotated(Vector3.FORWARD, lean_z).scaled(Vector3.ONE * s)
+			var xf := Transform3D(tb, sp)
+			trunk_mm.set_instance_transform(i, xf)
+
+			if foliage_mode == "desert_southwest":
+				var mesa_sp: Vector3 = pick_spot.call(26.0, 230.0, false)
+				var ms := rng.randf_range(0.95, 2.35)
+				var mb := Basis().rotated(Vector3.UP, rng.randf() * TAU).scaled(Vector3(ms, ms * rng.randf_range(0.85, 1.45), ms))
+				crown_mm.set_instance_transform(i, Transform3D(mb, Vector3(mesa_sp.x, mesa_sp.y - 0.35, mesa_sp.z)))
+			else:
+				crown_mm.set_instance_transform(i, xf)
+				crown_mm.set_instance_color(i, Color(
+					rng.randf_range(0.82, 1.16),
+					rng.randf_range(0.86, 1.18),
+					rng.randf_range(0.80, 1.12)
 				))
+				if moss_mm != null:
+					moss_mm.set_instance_transform(i, xf)
+					moss_mm.set_instance_color(i, Color(
+						rng.randf_range(0.85, 1.12),
+						rng.randf_range(0.88, 1.12),
+						rng.randf_range(0.82, 1.08)
+					))
 
-	var trunk_mmi := MultiMeshInstance3D.new()
-	trunk_mmi.name = "ScatterTreeTrunks"
-	trunk_mmi.multimesh = trunk_mm
-	trunk_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if is_high else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(trunk_mmi)
+		if tree_glb_count == 0:
+			var trunk_mmi := MultiMeshInstance3D.new()
+			trunk_mmi.name = "ScatterTreeTrunks"
+			trunk_mmi.multimesh = trunk_mm
+			trunk_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if is_high else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			root.add_child(trunk_mmi)
 
-	var crown_mmi := MultiMeshInstance3D.new()
-	crown_mmi.name = "ScatterTreeCrowns"
-	crown_mmi.multimesh = crown_mm
-	if crown_wind_mat != null:
-		crown_mmi.material_override = crown_wind_mat
-	crown_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if is_high else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(crown_mmi)
+		if tree_glb_count == 0 or (foliage_mode == "desert_southwest" and mesa_glb_count == 0):
+			var crown_mmi := MultiMeshInstance3D.new()
+			crown_mmi.name = "ScatterTreeCrowns"
+			crown_mmi.multimesh = crown_mm
+			if crown_wind_mat != null:
+				crown_mmi.material_override = crown_wind_mat
+			crown_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if is_high else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			root.add_child(crown_mmi)
 
-	if moss_mm != null:
-		var moss_mmi := MultiMeshInstance3D.new()
-		moss_mmi.name = "ScatterSpanishMoss"
-		moss_mmi.multimesh = moss_mm
-		moss_mmi.material_override = moss_wind_mat
-		moss_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		root.add_child(moss_mmi)
+		if moss_mm != null and tree_glb_count == 0:
+			var moss_mmi := MultiMeshInstance3D.new()
+			moss_mmi.name = "ScatterSpanishMoss"
+			moss_mmi.multimesh = moss_mm
+			moss_mmi.material_override = moss_wind_mat
+			moss_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			root.add_child(moss_mmi)
 
-	# 4. Weathered industrial concrete debris slabs
+	# 4. Roadside & Industrial cover GLB scatter (all biomes, weighted by state theme)
+	var is_plains_midwest := state_code in ["KS", "NE", "IA", "IL", "IN", "OH", "MN", "ND", "SD", "OK", "TX", "MO", "WI"] or family in ["prairie_wind", "texas_plains"]
+	var is_industrial := state_code in ["IL", "IN", "OH", "MI", "WI", "PA", "NY", "NJ", "MD"] or family == "great_lakes"
+	var roadside_specs: Array[Dictionary] = [
+		{"rel": "props_and_units/prop_shipping_container.glb", "h": 3.0, "n": (5 if is_industrial else 3) if is_high else 2},
+		{"rel": "props_and_units/prop_rusted_pickup_truck.glb", "h": 2.2, "n": (4 if is_plains_midwest else 3) if is_high else 2},
+		{"rel": "props_and_units/prop_concrete_highway_barrier.glb", "h": 1.2, "n": 6 if is_high else 3},
+		{"rel": "props_and_units/prop_solar_generator_trailer.glb", "h": 3.2, "n": 3 if is_high else 1},
+		{"rel": "props_and_units/prop_retro_highway_sign.glb", "h": 6.5, "n": (3 if is_plains_midwest or foliage_mode == "desert_southwest" else 2) if is_high else 1},
+		{"rel": "props_and_units/prop_roadside_diner.glb", "h": 5.5, "n": 2 if is_plains_midwest or foliage_mode == "desert_southwest" else 1},
+		{"rel": "props_and_units/prop_comms_relay_tower.glb", "h": 16.0, "n": 2 if is_high else 1},
+	]
+	for rspec in roadside_specs:
+		var h_val: float = float(rspec["h"])
+		_scatter_glb_batch(root, str(rspec["rel"]), int(rspec["n"]), h_val, h_val, 30.0, 170.0, pick_spot, rng, false, true, false)
+
+	# 5. Weathered industrial concrete debris slabs
 	var debris_mm := MultiMesh.new()
 	debris_mm.transform_format = MultiMesh.TRANSFORM_3D
 	debris_mm.instance_count = debris_count
@@ -1308,13 +1557,16 @@ static func _build_climbable_structures(root: Node3D, hub_id: String, geo: Dicti
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hub_id.hash() + 4242
 	var state_name := str(geo.get("state_code", hub_id))
+	var state_code := state_name.to_upper()
+	var family := get_state_terrain_family(hub_id)
 	var water_level := float(geo.get("water_level", -4.0))
 	var has_water := bool(geo.get("has_water", false))
+	var is_plains_midwest := state_code in ["KS", "NE", "IA", "IL", "IN", "OH", "MN", "ND", "SD", "OK", "TX", "MO", "WI"] or family in ["prairie_wind", "texas_plains"]
 
 	# 8 climbable POIs distributed around 8 angular sectors (45deg apart)
 	var poi_types: Array[String] = [
 		"containers_2", "watchtower", "rock_outcrop", "containers_3",
-		"overpass", "watchtower", "containers_2", "rock_outcrop",
+		"overpass", "watchtower", "water_tower", "grain_silo" if is_plains_midwest else "rock_outcrop",
 	]
 	for i in range(poi_types.size()):
 		var base_ang := (TAU * float(i)) / float(poi_types.size()) + rng.randf_range(-0.22, 0.22)
@@ -1330,17 +1582,45 @@ static func _build_climbable_structures(root: Node3D, hub_id: String, geo: Dicti
 			candidate = Vector2(cos(base_ang) * radius, sin(base_ang) * radius)
 
 		var yaw := rng.randf() * TAU
+		var yaw_deg := rad_to_deg(yaw)
+		var gy := sample_terrain_height(candidate.x, candidate.y, hub_id) - _active_anchor_y
+		var wpos := Vector3(candidate.x, gy, candidate.y)
 		match poi_types[i]:
 			"containers_2":
 				_build_stacked_containers(root, hub_id, candidate, 2, yaw, rng)
 			"containers_3":
 				_build_stacked_containers(root, hub_id, candidate, 3, yaw, rng)
 			"watchtower":
-				_build_watchtower(root, hub_id, candidate, yaw, state_name)
+				var tower_glb := _try_spawn_world_glb(
+					root, ["props_and_units/prop_steel_watchtower.glb"], wpos, 12.0, yaw_deg, true, true
+				)
+				if tower_glb == null:
+					_build_watchtower(root, hub_id, candidate, yaw, state_name)
+			"water_tower":
+				var wt_glb := _try_spawn_world_glb(
+					root, ["props_and_units/prop_water_tower.glb"], wpos, 15.0, yaw_deg, true, true
+				)
+				if wt_glb == null:
+					_build_stacked_containers(root, hub_id, candidate, 2, yaw, rng)
+			"grain_silo":
+				var silo_glb := _try_spawn_world_glb(
+					root, ["props_and_units/prop_corrugated_grain_silo.glb"], wpos, 11.0, yaw_deg, true, true
+				)
+				if silo_glb == null:
+					_build_stepped_rock_outcrop(root, hub_id, candidate, rock_col, yaw, rng)
 			"rock_outcrop":
 				_build_stepped_rock_outcrop(root, hub_id, candidate, rock_col, yaw, rng)
 			"overpass":
 				_build_broken_overpass(root, hub_id, candidate, yaw)
+
+	# Extra Plains/Midwest grain silo if present on disk
+	if is_plains_midwest and not _find_existing_world_glb(["props_and_units/prop_corrugated_grain_silo.glb"]).is_empty():
+		var sang := rng.randf() * TAU
+		var srad := rng.randf_range(58.0, 145.0)
+		var sc := Vector2(cos(sang) * srad, sin(sang) * srad)
+		if _is_clear_of_landmarks(sc.x, sc.y, geo, 24.0):
+			var sy := sample_terrain_height(sc.x, sc.y, hub_id) - _active_anchor_y
+			_try_spawn_world_glb(root, ["props_and_units/prop_corrugated_grain_silo.glb"], Vector3(sc.x, sy, sc.y), 11.0, rng.randf() * 360.0, true, true)
 
 
 static func _build_interactive_props(root: Node3D, hub_id: String, geo: Dictionary) -> void:
@@ -1549,6 +1829,7 @@ static func build_hub_set_piece(parent: Node3D, hub_id: String, anchor_y: float 
 		})
 
 	var encounter_props := _scatter_encounter_props(root, hub_id, anchor_y, geo)
+	_spawn_biome_buildings_and_outposts(root, hub_id, geo, family)
 
 	# Walk-in Surface Outposts (1-2 per state) & Enterable Cave/Vault entrance
 	var outpost_script := load("res://core/world/enterable_building.gd") as Script
@@ -1952,7 +2233,83 @@ static func _add_mesh_box(parent: Node3D, pos: Vector3, sz: Vector3, mat: Materi
 	return mi
 
 
-static func _build_detailed_tower(parent: Node3D, pos: Vector3, width: float, height: float, depth: float, neon_col: Color, concrete_col: Color = Color(0.09, 0.11, 0.15)) -> void:
+static func _spawn_biome_buildings_and_outposts(root: Node3D, hub_id: String, geo: Dictionary, family: String) -> void:
+	var state_code := str(geo.get("state_code", "")).to_upper()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hub_id.hash() + 7711
+	var water_level := float(geo.get("water_level", -4.0))
+	var has_water := bool(geo.get("has_water", false))
+
+	var pick_bldg_pos := func(min_r: float, max_r: float) -> Vector3:
+		for _attempt in range(18):
+			var ang := rng.randf() * TAU
+			var rad := rng.randf_range(min_r, max_r)
+			var wx := cos(ang) * rad
+			var wz := sin(ang) * rad
+			if not _is_clear_of_landmarks(wx, wz, geo, 22.0):
+				continue
+			var wy := sample_terrain_height(wx, wz, hub_id) - _active_anchor_y
+			if has_water and wy < water_level + 0.35:
+				continue
+			return Vector3(wx, wy, wz)
+		return Vector3.INF
+
+	# Megacorp Outpost / Relay Base bunkers across all states
+	if not _find_existing_world_glb(["buildings/bldg_megacorp_bunker.glb"]).is_empty():
+		var bunker_spots: Array[Vector2] = [Vector2(-24.0, -24.0), Vector2(26.0, -22.0)]
+		for idx in range(bunker_spots.size()):
+			var bxz := bunker_spots[idx]
+			if not _is_clear_of_landmarks(bxz.x, bxz.y, geo, 18.0):
+				var alt: Vector3 = pick_bldg_pos.call(36.0, 92.0)
+				if alt == Vector3.INF:
+					continue
+				bxz = Vector2(alt.x, alt.z)
+			var by := sample_terrain_height(bxz.x, bxz.y, hub_id) - _active_anchor_y
+			_try_spawn_world_glb(root, ["buildings/bldg_megacorp_bunker.glb"], Vector3(bxz.x, by, bxz.y), 7.0, 180.0 + float(idx) * 35.0, true, false)
+
+	# Desert / Southwest / Texas / Plains gas stations
+	if state_code in ["AZ", "NM", "NV", "UT", "TX", "OK", "KS", "NE", "SD", "ND"] or family in ["red_rock_canyon", "desert_neon", "texas_plains", "prairie_wind"]:
+		if not _find_existing_world_glb(["buildings/bldg_desert_gas_station.glb"]).is_empty():
+			var gp: Vector3 = pick_bldg_pos.call(34.0, 96.0)
+			if gp != Vector3.INF:
+				_try_spawn_world_glb(root, ["buildings/bldg_desert_gas_station.glb"], gp, 6.5, rng.randf() * 360.0, true, false)
+
+	# Rockies / Appalachia / PNW / Alaska ranger cabins
+	if state_code in ["CO", "WY", "MT", "ID", "WA", "OR", "AK", "WV", "VA", "NC", "TN", "KY", "VT", "NH", "ME", "PA"] or family in ["rockies_snow", "appalachian_ridge", "pacific_nw", "alaska_fjord"]:
+		if not _find_existing_world_glb(["buildings/bldg_mountain_ranger_cabin.glb"]).is_empty():
+			var cp: Vector3 = pick_bldg_pos.call(34.0, 96.0)
+			if cp != Vector3.INF:
+				_try_spawn_world_glb(root, ["buildings/bldg_mountain_ranger_cabin.glb"], cp, 6.5, rng.randf() * 360.0, true, false)
+
+	# Great Lakes / Rust Belt / industrial warehouses
+	if state_code in ["IL", "IN", "OH", "MI", "WI", "MN", "PA", "NY", "NJ", "MD", "MO", "IA", "AL"] or family == "great_lakes":
+		if not _find_existing_world_glb(["buildings/bldg_industrial_warehouse.glb"]).is_empty():
+			var wp: Vector3 = pick_bldg_pos.call(42.0, 118.0)
+			if wp != Vector3.INF:
+				_try_spawn_world_glb(root, ["buildings/bldg_industrial_warehouse.glb"], wp, 9.5, rng.randf() * 360.0, true, false)
+
+	# Urban skyline Megacorp skyscrapers (for skyline states not already populated by _build_great_lakes_skyline)
+	if family != "great_lakes" and state_code in ["NY", "IL", "CA", "WA", "FL", "TX", "GA", "PA", "MA", "MI", "OH", "VA", "MD", "NC", "CO", "NV", "AZ"]:
+		if not _find_existing_world_glb(["buildings/bldg_megacorp_skyscraper.glb"]).is_empty():
+			for si in range(3):
+				var sp: Vector3 = pick_bldg_pos.call(68.0, 145.0)
+				if sp != Vector3.INF:
+					_try_spawn_world_glb(root, ["buildings/bldg_megacorp_skyscraper.glb"], sp, rng.randf_range(26.0, 44.0), float(si) * 90.0, true, false)
+
+	# Coastal lighthouse bonus placement in coastal states (excluding New England lighthouse which already places one)
+	if family != "new_england_lighthouse" and (state_code in ["FL", "CA", "ME", "MA", "RI", "CT", "NH", "NC", "SC", "GA", "OR", "WA", "HI", "AK", "MD", "VA", "NJ", "DE"] or family in ["florida_bay", "california_coast", "new_england_coast", "atlantic_coast"]):
+		if not _find_existing_world_glb(["buildings/bldg_coastal_lighthouse.glb"]).is_empty():
+			var lp: Vector3 = pick_bldg_pos.call(52.0, 128.0)
+			if lp != Vector3.INF:
+				_try_spawn_world_glb(root, ["buildings/bldg_coastal_lighthouse.glb"], lp, 18.0, rng.randf() * 360.0, true, false)
+
+
+static func _build_detailed_tower(parent: Node3D, pos: Vector3, width: float, height: float, depth: float, neon_col: Color, concrete_col: Color = Color(0.09, 0.11, 0.15), allow_skyscraper_glb: bool = false) -> void:
+	if allow_skyscraper_glb or (width >= 5.0 and height >= 24.0):
+		var sky_h := clampf(height, 26.0, 44.0)
+		var sky_glb := _try_spawn_world_glb(parent, ["buildings/bldg_megacorp_skyscraper.glb"], pos, sky_h, 0.0, true, false)
+		if sky_glb != null:
+			return
 	var tower := Node3D.new()
 	tower.position = pos
 	parent.add_child(tower)
@@ -2126,6 +2483,9 @@ static func _build_signature_landmark(root: Node3D, lm_type: String, pos: Vector
 			_add_mountain_peak(node, Vector3(0.0, 8.0, 0.0), 16.0, 18.0, Color(0.24, 0.20, 0.18), Color(1.0, 0.38, 0.12))
 			_add_emissive_pillar(node, Vector3(0.0, 16.0, 0.0), Color(1.0, 0.42, 0.10))
 		"lighthouse":
+			var lh_glb := _try_spawn_world_glb(node, ["buildings/bldg_coastal_lighthouse.glb"], Vector3.ZERO, 18.0, 0.0, true, false)
+			if lh_glb != null:
+				return
 			# Tapered weathered stone & crimson banded lighthouse (never a flat white box)
 			_add_mesh_box(node, Vector3(0.0, 0.6, 0.0), Vector3(8.5, 2.4, 8.5), concrete_mat)
 			var body := MeshInstance3D.new()
@@ -2470,7 +2830,7 @@ static func _build_great_lakes_skyline(root: Node3D) -> void:
 		var wx := -42.0 + float(i) * 18.0
 		var wz := -82.0 - float((i % 2) * 14)
 		var wy := sample_terrain_height(wx, wz) - _active_anchor_y
-		_build_detailed_tower(root, Vector3(wx, wy, wz), 9.5, h, 9.5, accents[i])
+		_build_detailed_tower(root, Vector3(wx, wy, wz), 9.5, h, 9.5, accents[i], Color(0.09, 0.11, 0.15), true)
 
 
 static func _build_texas_plains(root: Node3D) -> void:
@@ -2497,7 +2857,7 @@ static func _build_new_england_harbor(root: Node3D) -> void:
 
 static func _build_capitol_plaza(root: Node3D) -> void:
 	var stone_mat := _make_pbr_concrete_mat(Color(0.56, 0.56, 0.58), 0.84)
-	_build_detailed_tower(root, Vector3(0.0, 0.0, -76.0), 5.2, 38.0, 5.2, Color(1.0, 0.76, 0.24), Color(0.24, 0.25, 0.28, 1.0))
+	_build_detailed_tower(root, Vector3(0.0, 0.0, -76.0), 5.2, 38.0, 5.2, Color(1.0, 0.76, 0.24), Color(0.24, 0.25, 0.28, 1.0), true)
 	for cx in [-18.0, -9.0, 9.0, 18.0]:
 		_add_mesh_box(root, Vector3(cx, 5.0, -56.0), Vector3(2.2, 11.0, 2.2), stone_mat)
 		_add_emissive_box(root, Vector3(cx, 10.8, -56.0), Vector3(2.4, 0.35, 2.4), Color(1.0, 0.76, 0.24))
@@ -2532,6 +2892,12 @@ static func _build_bayou_swamp(root: Node3D) -> void:
 	var timber_mat := _make_bark_mat(Color(0.32, 0.22, 0.13))
 	var steel_mat := _make_weathered_steel_mat(Color(0.16, 0.18, 0.20), 0.6, 0.5)
 	for sx in [-22.0, 22.0]:
+		var shack_y := sample_terrain_height(sx, -26.0) - _active_anchor_y
+		var shack_glb := _try_spawn_world_glb(
+			root, ["buildings/bldg_bayou_stilt_shack.glb"], Vector3(sx, maxf(shack_y, -0.6), -26.0), 7.5, 18.0 if sx < 0.0 else -18.0, true, false
+		)
+		if shack_glb != null:
+			continue
 		_add_box(root, Vector3(sx, 2.2, -26.0), Vector3(9.0, 0.8, 7.0), Color(0.36, 0.24, 0.14), true)
 		for lx in [-3.5, 3.5]:
 			for lz in [-2.6, 2.6]:
@@ -2555,6 +2921,12 @@ static func _build_prairie_wind(root: Node3D) -> void:
 static func _build_new_england_lighthouse(root: Node3D) -> void:
 	if not bool(_active_geo.get("has_water", false)):
 		_add_water_plane(root, Vector3(44.0, -0.5, -44.0), Vector2(130.0, 150.0), Color(0.10, 0.28, 0.44, 0.86), "new_england_lighthouse")
+	var lh_y := sample_terrain_height(24.0, -52.0) - _active_anchor_y
+	var lh_glb := _try_spawn_world_glb(
+		root, ["buildings/bldg_coastal_lighthouse.glb"], Vector3(24.0, lh_y, -52.0), 18.0, -25.0, true, false
+	)
+	if lh_glb != null:
+		return
 	_add_mesh_box(root, Vector3(24.0, 6.5, -52.0), Vector3(4.5, 14.0, 4.5), _make_pbr_concrete_mat(Color(0.54, 0.55, 0.58), 0.88))
 	_add_mesh_box(root, Vector3(24.0, 11.0, -52.0), Vector3(4.7, 3.0, 4.7), _make_weathered_steel_mat(Color(0.68, 0.16, 0.14), 0.3, 0.65), Vector3.ZERO, false)
 	_add_emissive_box(root, Vector3(24.0, 14.8, -52.0), Vector3(2.4, 2.0, 2.4), Color(1.0, 0.92, 0.45))

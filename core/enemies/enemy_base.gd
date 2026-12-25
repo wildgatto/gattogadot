@@ -894,7 +894,11 @@ func _spawn_loot_drop() -> void:
 	var pickup := loot_drop_scene.instantiate() as CoreLootPickup
 	if pickup == null:
 		return
-	pickup.weapon = ProceduralWeaponGenerator.generate()
+	if randf() < 0.25:
+		var core_pool := ["nova", "absorb", "amp", "adaptive"]
+		pickup.shield_core_id = core_pool[randi() % core_pool.size()]
+	else:
+		pickup.weapon = ProceduralWeaponGenerator.generate()
 	var start_pos := global_position + Vector3(0.0, body_height * 0.55, 0.0)
 	var land_pos := global_position + Vector3(randf_range(-1.4, 1.4), 0.05, randf_range(-1.4, 1.4))
 	(func() -> void:

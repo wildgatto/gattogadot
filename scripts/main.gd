@@ -17,6 +17,9 @@ const MissionManagerScript = preload("res://core/missions/mission_manager.gd")
 const GovernorNPCScene: PackedScene = preload("res://core/npcs/governor_npc.tscn")
 const StateMapBuilderScript = preload("res://core/world/state_map_builder.gd")
 const HoverBikeScene: PackedScene = preload("res://core/vehicles/hover_bike.tscn")
+const VehicleSelectorUIScript = preload("res://core/vehicles/vehicle_selector_ui.gd")
+const VehiclePadScript = preload("res://core/vehicles/vehicle_pad.gd")
+const SidekickAIScript = preload("res://core/companions/sidekick_ai.gd")
 const LootPickupScene: PackedScene = preload("res://core/combat/loot_pickup.tscn")
 const LootCrateScript = preload("res://core/world/loot_crate.gd")
 const UplinkZoneScript = preload("res://core/narrative/uplink_zone.gd")
@@ -57,6 +60,8 @@ var comms_banner: CanvasLayer = null
 var corporate_heat_manager: Node = null
 var recon_drone: Node3D = null
 var photo_mode: CanvasLayer = null
+var vehicle_selector_ui: CanvasLayer = null
+var active_sidekick: Node3D = null
 var _tutorial_aggro_pause_node: Node = null
 var _active_governor: GovernorNPC = null
 var _active_zones: Dictionary = {}
@@ -166,6 +171,14 @@ func _ready() -> void:
 	photo_mode.name = "PhotoMode"
 	add_child(photo_mode)
 
+	vehicle_selector_ui = VehicleSelectorUIScript.new() as CanvasLayer
+	vehicle_selector_ui.name = "VehicleSelectorUI"
+	add_child(vehicle_selector_ui)
+	if vehicle_selector_ui.has_signal("vehicle_selected"):
+		vehicle_selector_ui.connect("vehicle_selected", _on_vehicle_selected)
+
+	_spawn_active_sidekick()
+
 	AssetResolver.print_model_diagnostics()
 	_upgrade_megastructure_spire()
 	_load_neon_megacity_plaza()
@@ -264,11 +277,63 @@ func _unhandled_input(event: InputEvent) -> void:
 func is_overlay_open() -> bool:
 	return (
 		(pause_menu != null and pause_menu.visible)
+		or (vehicle_selector_ui != null and vehicle_selector_ui.visible)
 		or _is_world_map_open()
 		or (workbench_ui != null and workbench_ui.visible)
 		or (skill_tree_ui != null and skill_tree_ui.visible)
 		or (mod_manager_ui != null and mod_manager_ui.visible)
 	)
+
+
+func open_vehicle_selector() -> void:
+	if vehicle_selector_ui == null:
+		return
+	var cur := str(player.call("get_selected_vehicle_type")) if (player != null and player.has_method("get_selected_vehicle_type")) else "hover_bike"
+	_close_overlay_set()
+	if vehicle_selector_ui.has_method("open_menu"):
+		vehicle_selector_ui.call("open_menu", cur)
+
+
+func toggle_vehicle_selector() -> void:
+	if vehicle_selector_ui == null:
+		return
+	if vehicle_selector_ui.visible:
+		if vehicle_selector_ui.has_method("close_menu"):
+			vehicle_selector_ui.call("close_menu")
+		else:
+			vehicle_selector_ui.visible = false
+	else:
+		open_vehicle_selector()
+
+
+func _on_vehicle_selected(vehicle_id: String) -> void:
+	if player != null and player.has_method("summon_vehicle"):
+		player.call("summon_vehicle", vehicle_id)
+
+
+func _spawn_active_sidekick() -> void:
+	var sid := "scrapjaw"
+	if SaveManager != null and SaveManager.has_method("get_selected_sidekick"):
+		sid = str(SaveManager.call("get_selected_sidekick"))
+	set_active_sidekick(sid)
+
+
+func set_active_sidekick(sidekick_id: String) -> void:
+	if SaveManager != null and SaveManager.has_method("set_selected_sidekick"):
+		SaveManager.call("set_selected_sidekick", sidekick_id)
+	if active_sidekick != null and is_instance_valid(active_sidekick):
+		if active_sidekick.has_method("apply_archetype"):
+			active_sidekick.call("apply_archetype", sidekick_id)
+			return
+		active_sidekick.queue_free()
+		active_sidekick = null
+	var sk := SidekickAIScript.new() as Node3D
+	sk.name = "ActiveSidekick"
+	sk.set("sidekick_id", sidekick_id)
+	add_child(sk)
+	if sk.has_method("bind_player") and player != null:
+		sk.call("bind_player", player)
+	active_sidekick = sk
 
 
 func _is_world_map_open() -> bool:
@@ -675,6 +740,12 @@ func _load_neon_megacity_plaza() -> void:
 		plaza.add_child(bike_ring)
 		print("[TUTORIAL] HoverBike pos: %s" % str(bike.position))
 
+	# Hub Vehicle Summon Pad ([E] opens Vehicle Selector, or press [G] anywhere)
+	var vpad := VehiclePadScript.new() as Node3D
+	vpad.name = "HubVehiclePad"
+	vpad.position = Vector3(-6.8, 0.0, -3.5)
+	plaza.add_child(vpad)
+
 	var race_beacon := HoverBikeRaceScript.new() as Node3D
 	race_beacon.name = "HoverBikeRaceBeacon"
 	race_beacon.set("hub_id", _active_hub_id)
@@ -731,6 +802,13 @@ func _load_neon_megacity_plaza() -> void:
 		pickup.weapon = w
 		pickup.position = ls["pos"]
 		plaza.add_child(pickup)
+
+	# Starter Nova Core shield pickup on the plaza for immediate testing
+	var core_drop := LootPickupScene.instantiate() as CoreLootPickup
+	core_drop.name = "PlazaNovaCorePickup"
+	core_drop.shield_core_id = "nova"
+	core_drop.position = Vector3(1.6, 0.05, -6.5)
+	plaza.add_child(core_drop)
 
 	player.global_position = Vector3(0.0, 1.2, 2.0)
 	player.velocity = Vector3.ZERO

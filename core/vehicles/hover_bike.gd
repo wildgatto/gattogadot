@@ -395,7 +395,8 @@ func _mount(actor: CharacterBody3D) -> void:
 func _dismount() -> void:
 	if _rider == null or _mount_cooldown > 0.0:
 		return
-	_rider.global_position = global_position + transform.basis.x * 2.4 + Vector3(0.0, 0.6, 0.0)
+	if is_inside_tree() and _rider.is_inside_tree():
+		_rider.global_position = global_position + transform.basis.x * 2.4 + Vector3(0.0, 0.6, 0.0)
 	_rider.collision_layer = _rider_collision_layer
 	_rider.collision_mask = _rider_collision_mask
 	remove_collision_exception_with(_rider)
@@ -419,6 +420,11 @@ func _dismount() -> void:
 	if _turbo_trail != null:
 		_turbo_trail.emitting = false
 	_push_vehicle_hud(false)
+
+
+func force_dismount() -> void:
+	_mount_cooldown = 0.0
+	_dismount()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -493,6 +499,8 @@ func _apply_visual_bank(target_bank: float, delta: float, rate: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if not is_inside_tree():
+		return
 	rotation.x = 0.0
 	rotation.z = 0.0
 	_mount_cooldown = maxf(0.0, _mount_cooldown - delta)
@@ -562,7 +570,8 @@ func _physics_process(delta: float) -> void:
 		var fwd := -transform.basis.z * (throttle * speed)
 		velocity.x = move_toward(velocity.x, fwd.x, 38.0 * delta)
 		velocity.z = move_toward(velocity.z, fwd.z, 38.0 * delta)
-		_rider.global_position = global_position
+		if _rider.is_inside_tree():
+			_rider.global_position = global_position
 		_push_vehicle_hud(true)
 	else:
 		_apply_visual_bank(0.0, delta, 6.0)
@@ -596,7 +605,7 @@ func _physics_process(delta: float) -> void:
 	if global_position.y < -20.0:
 		global_position = Vector3(clampf(global_position.x, -260.0, 260.0), 8.0, clampf(global_position.z, -260.0, 260.0))
 		velocity = Vector3.ZERO
-	if _rider != null:
+	if _rider != null and _rider.is_inside_tree():
 		_rider.global_position = global_position
 
 	# Ramming Energy Shield high-speed collision damage & knockback

@@ -35,6 +35,9 @@ signal player_stats_changed(hp: float, max_hp: float, shield: float, max_shield:
 const OUTLINE_SHADER: Shader = preload("res://core/visuals/ink_outline.gdshader")
 const WEAPON_VM_SCRIPT: Script = preload("res://core/combat/weapon_viewmodel.gd")
 const HOVER_BIKE_SCENE: PackedScene = preload("res://core/vehicles/hover_bike.tscn")
+const FRONTIER_ROVER_SCRIPT: Script = preload("res://core/vehicles/frontier_rover.gd")
+const VTOL_SKIMMER_SCRIPT: Script = preload("res://core/vehicles/vtol_skimmer.gd")
+const SHIELD_SYSTEM_SCRIPT: Script = preload("res://core/combat/shield_system.gd")
 const LOADOUT_SIZE := 4
 const HITSCAN_SPREAD_DEG := 1.2
 const CRIT_MULTIPLIER := 2.0
@@ -64,6 +67,9 @@ var _repkit_cd_timer: float = 0.0
 var _outline_quad: MeshInstance3D = null
 var _weapon_vm: WeaponViewmodel = null
 var _spawned_bike: Node3D = null
+var _selected_vehicle_type: String = "hover_bike"
+var _shield_system: Node3D = null
+const VEHICLE_ORDER: Array[String] = ["hover_bike", "frontier_rover", "vtol_skimmer"]
 
 # Procedural 4-slot loadout (T03)
 var _loadout: Array[ProceduralWeaponData] = []
@@ -115,6 +121,7 @@ func _ready() -> void:
 		_on_vitals_changed(0.0, 0.0)
 	_setup_outline_pass()
 	_setup_weapon_viewmodel()
+	_setup_shield_system()
 	_setup_loadout()
 	_emit_cooldowns()
 	if interact_ray != null:
@@ -144,6 +151,29 @@ func _setup_weapon_viewmodel() -> void:
 	_weapon_vm = WEAPON_VM_SCRIPT.new()
 	_weapon_vm.name = "WeaponViewmodel"
 	camera.add_child(_weapon_vm)
+
+
+func _setup_shield_system() -> void:
+	_shield_system = SHIELD_SYSTEM_SCRIPT.new() as Node3D
+	_shield_system.name = "ShieldSystem"
+	add_child(_shield_system)
+	if _shield_system.has_method("bind_player"):
+		_shield_system.call("bind_player", self, camera, health_component)
+
+
+func equip_shield_core(core_id: String) -> void:
+	if _shield_system != null and _shield_system.has_method("equip_core"):
+		_shield_system.call("equip_core", core_id)
+
+
+func add_ammo_to_active_weapon(amount: int) -> void:
+	if amount <= 0 or _loadout.is_empty() or _active_slot >= _ammo_in_mag.size():
+		return
+	var weapon := _current_weapon()
+	if weapon == null:
+		return
+	_ammo_in_mag[_active_slot] = mini(weapon.magazine_size + 12, _ammo_in_mag[_active_slot] + amount)
+	_emit_loadout()
 
 
 # ---------------------------------------------------------------------------
@@ -273,6 +303,8 @@ func _get_skill_bonus(stat_key: String, default_val: float) -> float:
 
 func _apply_hitscan_damage(target: Node, weapon: ProceduralWeaponData, is_crit: bool, hit_pos: Vector3) -> void:
 	var dmg_mult := _get_skill_bonus("damage_mult", 1.0)
+	if _shield_system != null and _shield_system.has_method("process_outgoing_shot_multiplier"):
+		dmg_mult *= float(_shield_system.call("process_outgoing_shot_multiplier"))
 	var crit_mult := CRIT_MULTIPLIER + _get_skill_bonus("crit_mult_add", 0.0)
 	var amount := weapon.damage * dmg_mult * (crit_mult if is_crit else 1.0)
 	var node := target
@@ -422,12 +454,29 @@ func _unhandled_input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 
 	if not overlay_open and (event.is_action_pressed("summon_vehicle") or key_code == KEY_V):
-		_summon_hover_bike()
+		summon_vehicle(_selected_vehicle_type)
+
+	if not overlay_open and key_code == KEY_G:
+		var scene := get_tree().current_scene
+		if scene != null and scene.has_method("toggle_vehicle_selector"):
+			scene.call("toggle_vehicle_selector")
+		else:
+			cycle_and_summon_vehicle()
+		if get_viewport() != null:
+			get_viewport().set_input_as_handled()
+		return
+
+	if not overlay_open and key_code == KEY_X:
+		if _shield_system != null and _shield_system.has_method("toggle_holo_shield"):
+			_shield_system.call("toggle_holo_shield")
+		if get_viewport() != null:
+			get_viewport().set_input_as_handled()
+		return
 
 	if event.is_action_pressed("grapple") and _grapple_cd_timer <= 0.0:
 		_try_grapple()
 
-	if event.is_action_pressed("ordnance") and _ordnance_cd_timer <= 0.0:
+	if event.is_action_pressed("ordnance") and key_code != KEY_G and _ordnance_cd_timer <= 0.0:
 		_ordnance_cd_timer = ordnance_cooldown
 		SignalBus.ai_log_message.emit("[OVERRIDE] Ordnance stub triggered. Pretend something exploded expensively.")
 
@@ -811,31 +860,93 @@ func _process_mantle(delta: float) -> void:
 		velocity = fwd.normalized() * 2.2 if fwd.length_squared() > 0.001 else Vector3.ZERO
 
 
-func _summon_hover_bike() -> void:
+func cycle_and_summon_vehicle() -> void:
+	var idx := VEHICLE_ORDER.find(_selected_vehicle_type)
+	var next_type := VEHICLE_ORDER[(idx + 1) % VEHICLE_ORDER.size()]
+	summon_vehicle(next_type)
+
+
+func get_selected_vehicle_type() -> String:
+	return _selected_vehicle_type
+
+
+func summon_vehicle(vehicle_type: String = "") -> void:
+	if not is_inside_tree():
+		return
 	var host: Node = get_tree().current_scene
 	if host == null:
 		host = get_parent()
 	if host == null:
 		return
-	if _spawned_bike == null or not is_instance_valid(_spawned_bike):
-		_spawned_bike = HOVER_BIKE_SCENE.instantiate() as Node3D
-		_spawned_bike.name = "SummonedHoverBike"
-		host.add_child(_spawned_bike)
+	var vtype := vehicle_type if not vehicle_type.is_empty() else _selected_vehicle_type
+	if not VEHICLE_ORDER.has(vtype):
+		vtype = "hover_bike"
+	_selected_vehicle_type = vtype
+
+	# Cleanly despawn previous summoned vehicle (dismounting first if rider is inside)
+	if _spawned_bike != null and is_instance_valid(_spawned_bike):
+		if _spawned_bike.has_method("force_dismount"):
+			_spawned_bike.call("force_dismount")
+		_spawned_bike.queue_free()
+		_spawned_bike = null
+
+	var veh: Node3D = null
+	var display_name := "Hover Bike"
+	var y_pad := 0.8
+	var dist_fwd := 4.5
+	match vtype:
+		"frontier_rover":
+			veh = FRONTIER_ROVER_SCRIPT.new() as Node3D
+			veh.name = "SummonedFrontierRover"
+			display_name = "Frontier Rover"
+			y_pad = 0.9
+			dist_fwd = 5.5
+		"vtol_skimmer":
+			veh = VTOL_SKIMMER_SCRIPT.new() as Node3D
+			veh.name = "SummonedVTOLSkimmer"
+			display_name = "VTOL Skimmer"
+			y_pad = 1.65
+			dist_fwd = 6.2
+		_:
+			veh = HOVER_BIKE_SCENE.instantiate() as Node3D
+			veh.name = "SummonedHoverBike"
+			display_name = "Hover Bike"
+			y_pad = 0.8
+			dist_fwd = 4.2
+
+	if veh == null:
+		return
+	host.add_child(veh)
+	_spawned_bike = veh
+
 	var forward := -transform.basis.z
-	var target_xz := global_position + forward * 4.0
+	forward.y = 0.0
+	if forward.length_squared() < 0.001:
+		forward = Vector3.FORWARD
+	forward = forward.normalized()
+	var target_xz := global_position + forward * dist_fwd
+	target_xz.x = clampf(target_xz.x, -278.0, 278.0)
+	target_xz.z = clampf(target_xz.z, -278.0, 278.0)
 	var spawn_y := global_position.y
 	if get_world_3d() != null and get_world_3d().direct_space_state != null:
 		var q := PhysicsRayQueryParameters3D.create(
-			Vector3(target_xz.x, global_position.y + 4.0, target_xz.z),
-			Vector3(target_xz.x, global_position.y - 10.0, target_xz.z)
+			Vector3(target_xz.x, global_position.y + 8.0, target_xz.z),
+			Vector3(target_xz.x, global_position.y - 25.0, target_xz.z)
 		)
-		q.exclude = [get_rid()]
+		q.exclude = [get_rid(), veh.get_rid()] if veh is CollisionObject3D else [get_rid()]
 		var hit := get_world_3d().direct_space_state.intersect_ray(q)
 		if not hit.is_empty():
-			spawn_y = float(hit.get("position").y) + 0.8
-	_spawned_bike.global_position = Vector3(target_xz.x, spawn_y, target_xz.z)
-	_spawned_bike.rotation = Vector3(0.0, rotation.y, 0.0)
-	SignalBus.ai_log_message.emit("[OVERRIDE] Hover-bike summoned. Press E to mount.")
+			spawn_y = float((hit.get("position") as Vector3).y) + y_pad
+		else:
+			spawn_y = global_position.y + y_pad
+	if veh.is_inside_tree():
+		veh.global_position = Vector3(target_xz.x, spawn_y, target_xz.z)
+		veh.rotation = Vector3(0.0, rotation.y, 0.0)
+	SignalBus.ai_log_message.emit("[OVERRIDE] %s summoned. Press E to mount. [G] Vehicle Selector." % display_name)
+
+
+func _summon_hover_bike() -> void:
+	summon_vehicle("hover_bike")
 
 
 func _try_grapple() -> void:
@@ -897,11 +1008,16 @@ func reset_spawn_invulnerability(duration: float = 3.0) -> void:
 func receive_damage(amount: float, element: WeaponData.Element = WeaponData.Element.KINETIC) -> void:
 	if _spawn_invuln_timer > 0.0:
 		return
+	var final_amount := amount
+	if _shield_system != null and _shield_system.has_method("process_incoming_damage"):
+		final_amount = float(_shield_system.call("process_incoming_damage", amount, int(element)))
+	if final_amount <= 0.0:
+		return
 	if health_component:
 		# The player's $HealthComponent is the legacy scripts/health_component.gd
 		# (4-arg apply_damage, WeaponData.Element enum); RADIATION has no legacy
 		# counterpart, so clamp to the representable range.
-		health_component.apply_damage(amount, clampi(int(element), 0, 4) as WeaponData.Element, false, Vector3.ZERO)
+		health_component.apply_damage(final_amount, clampi(int(element), 0, 4) as WeaponData.Element, false, Vector3.ZERO)
 
 
 func _on_vitals_changed(_c: float, _m: float) -> void:

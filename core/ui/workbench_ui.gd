@@ -4,6 +4,7 @@ extends CanvasLayer
 const LegendaryDatabaseScript = preload("res://core/loot/legendary_database.gd")
 const LegendaryPerkVFXScript = preload("res://core/loot/legendary_perk_vfx.gd")
 const MegacorpMarketScript = preload("res://core/economy/megacorp_market.gd")
+const ShieldSystemScript = preload("res://core/combat/shield_system.gd")
 
 ## M5/M11: Interactive weapon & Hover-Bike workbench UI (toggle with B).
 ## Includes live 3D weapon preview SubViewport, owned Legendary equip slots,
@@ -152,6 +153,14 @@ func _build_m11_ui() -> void:
 		refresh()
 	)
 	_tabs_box.add_child(btn_m)
+
+	var btn_s := Button.new()
+	btn_s.text = "SHIELD CORES"
+	btn_s.pressed.connect(func() -> void:
+		active_tab = "shields"
+		refresh()
+	)
+	_tabs_box.add_child(btn_s)
 
 	_tab_content = VBoxContainer.new()
 	_tab_content.add_theme_constant_override("separation", 6)
@@ -363,6 +372,39 @@ func refresh() -> void:
 			)
 			row.add_child(close_btn)
 			_tab_content.add_child(row)
+	elif active_tab == "shields":
+		var owned_v: Variant = sm.get("owned_shield_cores") if sm != null else []
+		var owned_list: Array = owned_v as Array if owned_v is Array else []
+		var eq_id: String = str(sm.call("get_equipped_shield_core")) if (sm != null and sm.has_method("get_equipped_shield_core")) else ""
+		for cid in ShieldSystemScript.VALID_CORES:
+			var spec: Dictionary = ShieldSystemScript.CORE_SPECS[cid]
+			var is_owned := owned_list.has(cid)
+			var is_eq := eq_id == cid
+			var cost := int(spec.get("scrap_cost", 25))
+			var row := HBoxContainer.new()
+			row.add_theme_constant_override("separation", 8)
+			var lbl := Label.new()
+			lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			lbl.text = "%s — %s" % [str(spec.get("name", cid)), str(spec.get("desc", ""))]
+			lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			lbl.modulate = spec.get("color", Color.WHITE) as Color
+			row.add_child(lbl)
+			var btn := Button.new()
+			var cid_copy := str(cid)
+			if is_eq:
+				btn.text = "EQUIPPED"
+				btn.disabled = true
+			elif is_owned:
+				btn.text = "EQUIP"
+				btn.pressed.connect(func() -> void: _equip_shield_core_from_ui(cid_copy, sm))
+			else:
+				btn.text = "CRAFT (%d Scrap)" % cost
+				btn.pressed.connect(func() -> void:
+					if sm != null and sm.has_method("spend_scrap_parts") and bool(sm.call("spend_scrap_parts", cost)):
+						_equip_shield_core_from_ui(cid_copy, sm)
+				)
+			row.add_child(btn)
+			_tab_content.add_child(row)
 	else:
 		for u in BIKE_UPGRADES:
 			var mod_id := str(u["id"])
@@ -371,3 +413,13 @@ func refresh() -> void:
 			btn.text = "%s (T%d/5) — %d cr + %d %s" % [str(u["label"]), tier, int(u["credits"]), int(u["amount"]), str(u["resource"])]
 			btn.pressed.connect(func() -> void: purchase_bike_upgrade(mod_id, sm))
 			_tab_content.add_child(btn)
+
+
+func _equip_shield_core_from_ui(core_id: String, save_mgr: Node = null) -> void:
+	var sm: Node = save_mgr if save_mgr != null else get_node_or_null("/root/SaveManager")
+	if sm != null and sm.has_method("equip_shield_core"):
+		sm.call("equip_shield_core", core_id)
+	var player := get_tree().get_first_node_in_group("player")
+	if player != null and player.has_method("equip_shield_core"):
+		player.call("equip_shield_core", core_id)
+	refresh()

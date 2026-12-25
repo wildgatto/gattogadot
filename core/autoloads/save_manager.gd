@@ -43,6 +43,9 @@ var chaos_tier: int = 0
 var max_chaos_tier_unlocked: int = 0
 var pending_start_mode: String = "normal" # "normal" | "tutorial" | "state_select"
 var pending_starting_hub_id: String = ""
+var selected_sidekick: String = "scrapjaw"
+var equipped_shield_core: String = ""
+var owned_shield_cores: Array[String] = []
 
 
 func _ready() -> void:
@@ -88,6 +91,8 @@ func build_save_dict() -> Dictionary:
 		"scrap_parts": scrap_parts,
 		"crafted_mods": crafted_weapon_mods.duplicate(true),
 		"hover_bike_upgrades": hover_bike_upgrades.duplicate(true),
+		"sidekick": {"selected": selected_sidekick},
+		"shield_cores": {"equipped": equipped_shield_core, "owned": owned_shield_cores.duplicate()},
 		"endgame": {
 			"federal_core_unlocked": federal_core_unlocked,
 			"overmind_defeated": overmind_defeated,
@@ -232,6 +237,21 @@ func apply_save_dict(data: Dictionary) -> void:
 	if hb_v is Dictionary:
 		for uk in ["turbo_boost", "jump_thrusters", "ramming_shield", "plasma_turret"]:
 			hover_bike_upgrades[uk] = clampi(int((hb_v as Dictionary).get(uk, 0)), 0, 5)
+	var sk_v: Variant = data.get("sidekick", {})
+	if sk_v is Dictionary:
+		var sid := str((sk_v as Dictionary).get("selected", "scrapjaw"))
+		if sid in ["scrapjaw", "patch9", "bastionx"]:
+			selected_sidekick = sid
+	var sc_v: Variant = data.get("shield_cores", {})
+	if sc_v is Dictionary:
+		equipped_shield_core = str((sc_v as Dictionary).get("equipped", ""))
+		var own_sc_v: Variant = (sc_v as Dictionary).get("owned", [])
+		if own_sc_v is Array:
+			owned_shield_cores.clear()
+			for entry in (own_sc_v as Array):
+				var cid := str(entry)
+				if not cid.is_empty() and not owned_shield_cores.has(cid):
+					owned_shield_cores.append(cid)
 	var eg_v: Variant = data.get("endgame", {})
 	if eg_v is Dictionary:
 		var eg: Dictionary = eg_v
@@ -345,6 +365,34 @@ func get_hover_bike_tier(module_id: String) -> int:
 func set_hover_bike_tier(module_id: String, tier: int) -> void:
 	if hover_bike_upgrades.has(module_id):
 		hover_bike_upgrades[module_id] = clampi(tier, 0, 5)
+
+
+func set_selected_sidekick(sidekick_id: String) -> void:
+	if sidekick_id in ["scrapjaw", "patch9", "bastionx"]:
+		selected_sidekick = sidekick_id
+
+
+func get_selected_sidekick() -> String:
+	return selected_sidekick
+
+
+func unlock_shield_core(core_id: String) -> void:
+	if core_id.is_empty():
+		return
+	if not owned_shield_cores.has(core_id):
+		owned_shield_cores.append(core_id)
+
+
+func equip_shield_core(core_id: String) -> void:
+	if core_id.is_empty():
+		equipped_shield_core = ""
+		return
+	unlock_shield_core(core_id)
+	equipped_shield_core = core_id
+
+
+func get_equipped_shield_core() -> String:
+	return equipped_shield_core
 
 
 func add_scrap_parts(amount: int) -> void:
