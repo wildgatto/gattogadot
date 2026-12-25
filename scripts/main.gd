@@ -41,6 +41,9 @@ const ScrapyardHubScript = preload("res://core/world/scrapyard_hub.gd")
 const HarvesterGauntletScript = preload("res://core/modes/harvester_gauntlet.gd")
 const TrafficManagerScript = preload("res://core/world/traffic_manager.gd")
 const StreetEncountersScript = preload("res://core/world/street_encounters.gd")
+const NpcCrowdManagerScript = preload("res://core/npcs/npc_crowd_manager.gd")
+const NpcInteractionBarScript = preload("res://core/ui/npc_interaction_bar.gd")
+const OllamaBanterClientScript = preload("res://core/ai/ollama_banter_client.gd")
 const SUNSET_HDRI_PATH := "res://packs/base_campaign/assets/environments/hdri/industrial_sunset_puresky_2k.exr"
 const CLEAR_SKY_HDRI_PATH := "res://packs/base_campaign/assets/environments/hdri/syferfontein_0d_clear_puresky_2k.exr"
 const URBAN_FACADE_SHADER: Shader = preload("res://core/visuals/urban_facade.gdshader")
@@ -80,6 +83,9 @@ var wacky_gadgets: Node = null
 var air_support_manager: Node3D = null
 var traffic_manager: Node3D = null
 var street_encounters: Node3D = null
+var npc_crowd_manager: Node3D = null
+var npc_interaction_bar: CanvasLayer = null
+var ollama_banter_client: Node = null
 var _tutorial_aggro_pause_node: Node = null
 var _active_governor: GovernorNPC = null
 var _active_zones: Dictionary = {}
@@ -263,6 +269,18 @@ func _ready() -> void:
 	street_encounters = StreetEncountersScript.new() as Node3D
 	street_encounters.name = "StreetEncounters"
 	add_child(street_encounters)
+
+	ollama_banter_client = OllamaBanterClientScript.new()
+	ollama_banter_client.name = "OllamaBanterClient"
+	add_child(ollama_banter_client)
+
+	npc_crowd_manager = NpcCrowdManagerScript.new() as Node3D
+	npc_crowd_manager.name = "NpcCrowdManager"
+	add_child(npc_crowd_manager)
+
+	npc_interaction_bar = NpcInteractionBarScript.new() as CanvasLayer
+	npc_interaction_bar.name = "NpcInteractionBar"
+	add_child(npc_interaction_bar)
 
 	AssetResolver.print_model_diagnostics()
 	_upgrade_megastructure_spire()
@@ -536,6 +554,7 @@ func is_overlay_open() -> bool:
 		or (cutscene_director != null and bool(cutscene_director.get("is_playing")))
 		or (pause_menu != null and pause_menu.visible)
 		or (vehicle_selector_ui != null and vehicle_selector_ui.visible)
+		or (npc_interaction_bar != null and npc_interaction_bar.visible)
 		or (_active_hub_node != null and is_instance_valid(_active_hub_node) and _active_hub_node.has_method("is_popup_open") and bool(_active_hub_node.call("is_popup_open")))
 		or (_active_gauntlet_node != null and is_instance_valid(_active_gauntlet_node) and _active_gauntlet_node.has_method("is_overlay_open") and bool(_active_gauntlet_node.call("is_overlay_open")))
 		or _is_world_map_open()
@@ -625,6 +644,8 @@ func _close_overlay_set() -> void:
 		skill_tree_ui.visible = false
 	if mod_manager_ui != null:
 		mod_manager_ui.visible = false
+	if npc_interaction_bar != null and npc_interaction_bar.has_method("close_bar"):
+		npc_interaction_bar.call("close_bar")
 
 
 func _toggle_world_map() -> void:
@@ -731,6 +752,10 @@ func enter_scrapyard_hub(trigger_autosave: bool = true) -> void:
 		traffic_manager.call("clear_all")
 	if street_encounters != null and is_instance_valid(street_encounters) and street_encounters.has_method("clear_all"):
 		street_encounters.call("clear_all")
+	if npc_crowd_manager != null and is_instance_valid(npc_crowd_manager) and npc_crowd_manager.has_method("clear_all"):
+		npc_crowd_manager.call("clear_all")
+	if npc_interaction_bar != null and npc_interaction_bar.has_method("close_bar"):
+		npc_interaction_bar.call("close_bar")
 	_active_mode = "scrapyard_hub"
 	_active_hub_id = "scrapyard_hub"
 	if SaveManager != null:
@@ -795,6 +820,10 @@ func enter_harvester_gauntlet() -> void:
 		traffic_manager.call("clear_all")
 	if street_encounters != null and is_instance_valid(street_encounters) and street_encounters.has_method("clear_all"):
 		street_encounters.call("clear_all")
+	if npc_crowd_manager != null and is_instance_valid(npc_crowd_manager) and npc_crowd_manager.has_method("clear_all"):
+		npc_crowd_manager.call("clear_all")
+	if npc_interaction_bar != null and npc_interaction_bar.has_method("close_bar"):
+		npc_interaction_bar.call("close_bar")
 	_active_mode = "harvester_gauntlet"
 	_active_hub_id = "harvester_gauntlet"
 	if SaveManager != null:
@@ -1017,6 +1046,11 @@ func _perform_fast_travel(hub_id: String, landmark_offset_xz: Vector2, trigger_a
 		traffic_manager.call("start_for_hub", hub_id, state_road_loops, state_corp, spawn_pos.y - 1.5)
 	if street_encounters != null and is_instance_valid(street_encounters) and street_encounters.has_method("start_for_hub"):
 		street_encounters.call("start_for_hub", hub_id, state_road_loops, state_corp, spawn_pos.y - 1.5)
+	var state_code := str(hub.get("state_code", hub.get("state", "")))
+	if npc_crowd_manager != null and is_instance_valid(npc_crowd_manager) and npc_crowd_manager.has_method("start_for_hub"):
+		npc_crowd_manager.call("start_for_hub", hub_id, state_code, biome_id, state_road_loops, spawn_pos.y - 1.5)
+	if active_sidekick != null and is_instance_valid(active_sidekick) and active_sidekick.has_method("notify_state_arrival"):
+		active_sidekick.call("notify_state_arrival", str(hub.get("name", hub_id)))
 
 	_close_overlay_set()
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -1840,6 +1874,10 @@ func _clear_world() -> void:
 		traffic_manager.call("clear_all")
 	if street_encounters != null and is_instance_valid(street_encounters) and street_encounters.has_method("clear_all"):
 		street_encounters.call("clear_all")
+	if npc_crowd_manager != null and is_instance_valid(npc_crowd_manager) and npc_crowd_manager.has_method("clear_all"):
+		npc_crowd_manager.call("clear_all")
+	if npc_interaction_bar != null and npc_interaction_bar.has_method("close_bar"):
+		npc_interaction_bar.call("close_bar")
 	if _active_hub_node != null and is_instance_valid(_active_hub_node) and _active_hub_node.has_method("cleanup"):
 		_active_hub_node.call("cleanup")
 	_active_hub_node = null

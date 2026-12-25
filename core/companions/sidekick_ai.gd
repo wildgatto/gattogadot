@@ -12,6 +12,7 @@ signal status_updated(snapshot: Dictionary)
 
 const GLBModelLoaderScript = preload("res://core/world/glb_model_loader.gd")
 const SidekickCatalogScript = preload("res://core/companions/sidekick_catalog.gd")
+const PresidentPersonaScript = preload("res://core/companions/president_persona_behaviors.gd")
 
 const VALID_IDS: Array[String] = ["scrapjaw", "patch9", "bastionx"]
 const TELEPORT_DISTANCE: float = 40.0
@@ -40,6 +41,19 @@ var _reboot_timer: float = 0.0
 var _hud_timer: float = 0.0
 var _bob_time: float = 0.0
 var _active_cover: StaticBody3D = null
+var _persona: Dictionary = {}
+var _ability_cd: float = 6.0
+var _in_combat: bool = false
+var _combat_calm_timer: float = 0.0
+var _banter_cd: float = 0.0
+var _idle_banter_timer: float = 32.0
+var _seen_boss_ids: Dictionary = {}
+var _flank_sign: float = 1.0
+var _flank_timer: float = 0.0
+var _aura_bonus_timer: float = 0.0
+var _last_mounted_state: bool = false
+var _callout_label: Label3D = null
+var _callout_timer: float = 0.0
 
 # Active perk state (zero-leak: cleared & reapplied cleanly on every swap/exit)
 var _active_perk_buffs: Dictionary = {}
@@ -121,12 +135,18 @@ func apply_archetype(new_id: String) -> bool:
 
 	sidekick_id = clean_id
 	_spec = SidekickCatalogScript.get_sidekick(sidekick_id)
+	_persona = PresidentPersonaScript.get_profile(sidekick_id)
 	max_hp = float(_spec.get("max_hp", 180.0))
 	current_hp = max_hp
 	is_downed = false
 	_reboot_timer = 0.0
 	_attack_cd = 0.4
 	_special_cd = 5.0 if sidekick_id == "patch9" else 7.0
+	_ability_cd = clampf(float(_persona.get("ability_cooldown", 14.0)) * 0.45, 4.0, 7.5)
+	_in_combat = false
+	_combat_calm_timer = 0.0
+	_idle_banter_timer = 26.0
+	_aura_bonus_timer = 0.0
 	_burst_left = 0
 	status_text = "ONLINE"
 	_rebuild_visuals(_spec)
@@ -177,10 +197,33 @@ func get_active_perk_bonuses() -> Dictionary:
 	return _active_perk_buffs.duplicate()
 
 
+func get_active_persona() -> Dictionary:
+	return _persona.duplicate(true)
+
+
 func get_perk_bonus(stat_key: String, default_val: float = 0.0) -> float:
+	var val := default_val
 	if _active_perk_buffs.has(stat_key):
-		return float(_active_perk_buffs[stat_key])
-	return default_val
+		val = float(_active_perk_buffs[stat_key])
+	if stat_key == "damage_mult" and _aura_bonus_timer > 0.0:
+		val += 0.18
+	return val
+
+
+func notify_state_arrival(state_name: String) -> void:
+	if _persona.is_empty():
+		return
+	var line := PresidentPersonaScript.get_banter_line(sidekick_id, "state_arrival", "")
+	if not line.is_empty():
+		_emit_banter("state_arrival", "Just arrived in %s." % state_name, line, 6.0)
+
+
+func notify_vehicle_hijack() -> void:
+	if _persona.is_empty():
+		return
+	var line := PresidentPersonaScript.get_banter_line(sidekick_id, "vehicle_hijack", "")
+	if not line.is_empty():
+		_emit_banter("vehicle_hijack", "The player just hijacked a street vehicle.", line, 8.0)
 
 
 func get_display_name() -> String:
@@ -203,6 +246,9 @@ func get_status_snapshot() -> Dictionary:
 		"status": status_text,
 		"downed": is_downed,
 		"accent": accent,
+		"stance": str(_persona.get("stance", "")),
+		"ability_name": str(_persona.get("ability_name", "")),
+		"ability_cd": maxf(0.0, _ability_cd),
 	}
 
 
@@ -602,6 +648,18 @@ func _build_nameplate(spec: Dictionary) -> void:
 	lbl.modulate = spec.get("accent", Color(0.24, 0.86, 1.0)) as Color
 	_visual_root.add_child(lbl)
 
+	_callout_label = Label3D.new()
+	_callout_label.name = "AbilityCallout"
+	_callout_label.text = ""
+	_callout_label.position = Vector3(0.0, th + 0.84, 0.0)
+	_callout_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_callout_label.font_size = 20
+	_callout_label.pixel_size = 0.0068
+	_callout_label.outline_size = 6
+	_callout_label.modulate = Color(1.0, 0.94, 0.62)
+	_callout_label.visible = false
+	_visual_root.add_child(_callout_label)
+
 
 func _physics_process(delta: float) -> void:
 	if not is_inside_tree():
@@ -617,7 +675,15 @@ func _physics_process(delta: float) -> void:
 	_bob_time += delta
 	_attack_cd = maxf(0.0, _attack_cd - delta)
 	_special_cd = maxf(0.0, _special_cd - delta)
+	_ability_cd = maxf(0.0, _ability_cd - delta)
+	_banter_cd = maxf(0.0, _banter_cd - delta)
+	_aura_bonus_timer = maxf(0.0, _aura_bonus_timer - delta)
 	_hud_timer += delta
+	if _callout_timer > 0.0:
+		_callout_timer -= delta
+		if _callout_timer <= 0.0 and _callout_label != null and is_instance_valid(_callout_label):
+			_callout_label.visible = false
+	_tick_contextual_banter(delta)
 
 	# Safe teleport if stuck > 40m from player
 	var dist_to_player := global_position.distance_to(_player.global_position)
@@ -867,6 +933,10 @@ func _tick_president_ai(delta: float) -> void:
 	var wtype := str(_spec.get("weapon_type", "pulse_rifle"))
 	var accent: Color = _spec.get("accent", Color(0.24, 0.86, 1.0)) as Color
 	var dmg_mult := 1.0 + get_perk_bonus("sidekick_damage_mult", 0.0)
+	var stance := str(_persona.get("stance", "tactical_commander"))
+	var pref_range := float(_persona.get("preferred_range", 13.5))
+	var aggression := float(_persona.get("aggression", 1.0))
+	var priority := str(_persona.get("target_priority", "nearest"))
 
 	# Support role periodically drops shield cells
 	if role == "Support" and _special_cd <= 0.0:
@@ -874,36 +944,86 @@ func _tick_president_ai(delta: float) -> void:
 		_drop_shield_cell()
 		status_text = "SUPPORT DROP"
 
-	# Vanguard role periodically deploys cover barrier in combat
-	var engage_range := 30.0 if role == "Artillery" else (26.0 if role in ["Tactician", "Stealth"] else 24.0)
-	_target_enemy = _find_nearest_enemy(engage_range)
+	# Acquire target according to persona target_priority
+	var engage_range := maxf(30.0 if role == "Artillery" else 26.0, pref_range + 10.0)
+	_target_enemy = _find_priority_enemy(engage_range, priority)
 	if role == "Vanguard" and _target_enemy != null and _special_cd <= 0.0 and (_active_cover == null or not is_instance_valid(_active_cover)):
 		_special_cd = 20.0
 		_deploy_cover_barrier()
 
 	if _target_enemy == null:
+		if _in_combat:
+			_combat_calm_timer += delta
+			if _combat_calm_timer > 6.5:
+				_in_combat = false
 		status_text = "ESCORTING"
 		_follow_player(delta)
 		return
+
+	# Entered combat -> contextual banter
+	if not _in_combat:
+		_in_combat = true
+		_combat_calm_timer = 0.0
+		var start_line := PresidentPersonaScript.get_banter_line(sidekick_id, "combat_start", "")
+		if not start_line.is_empty():
+			_emit_banter("combat_start", "A firefight just broke out in the plaza.", start_line, 18.0)
+	else:
+		_combat_calm_timer = 0.0
+
+	# Check burst continuation for suppression volley
+	if _burst_left > 0:
+		_burst_timer -= delta
+		if _burst_timer <= 0.0:
+			_burst_left -= 1
+			_burst_timer = 0.14
+			_fire_plasma_bolt(_target_enemy, 15.0 * dmg_mult, accent, DamageTypes.Element.KINETIC)
+
+	# Fire persona Signature Combat Ability on cooldown
+	if _ability_cd <= 0.0 and not _persona.is_empty():
+		_trigger_signature_ability(_target_enemy, accent, dmg_mult)
 
 	var to_enemy := _target_enemy.global_position - global_position
 	var horiz := Vector3(to_enemy.x, 0.0, to_enemy.z)
 	var dist := horiz.length()
 	var dir := horiz.normalized() if dist > 0.01 else Vector3.FORWARD
 
-	# Positioning based on weapon_type & role
-	var is_melee := wtype in ["melee_cleave", "shield_bash"]
-	if is_melee and dist > 2.6:
-		var chase_spd := float(_spec.get("speed", 9.4)) * (1.42 if dist < 13.0 else 1.1)
-		velocity.x = move_toward(velocity.x, dir.x * chase_spd, 34.0 * delta)
-		velocity.z = move_toward(velocity.z, dir.z * chase_spd, 34.0 * delta)
+	# Persona stance-driven movement & engagement range
+	var move_spd := float(_spec.get("speed", 9.4)) * clampf(aggression, 0.8, 1.35)
+	if stance == "vanguard_brawler" or wtype in ["melee_cleave", "shield_bash"]:
+		if dist > maxf(2.6, pref_range):
+			var chase_spd := move_spd * (1.35 if dist < 13.0 else 1.08)
+			velocity.x = move_toward(velocity.x, dir.x * chase_spd, 34.0 * delta)
+			velocity.z = move_toward(velocity.z, dir.z * chase_spd, 34.0 * delta)
+			_face_direction(dir, delta)
+			_apply_vertical_grounding(delta, 0.0)
+			move_and_slide()
+			status_text = "CHARGING"
+			return
+	elif stance == "guerrilla_flanker":
+		_flank_timer -= delta
+		if _flank_timer <= 0.0:
+			_flank_timer = randf_range(2.2, 3.8)
+			_flank_sign = -_flank_sign
+		var side := Vector3(-dir.z, 0.0, dir.x) * _flank_sign
+		var radial := 0.55 if dist > pref_range + 2.5 else (-0.45 if dist < pref_range - 2.5 else 0.0)
+		var move_vec := (dir * radial + side * 0.85).normalized()
+		velocity.x = move_toward(velocity.x, move_vec.x * move_spd * 0.92, 28.0 * delta)
+		velocity.z = move_toward(velocity.z, move_vec.z * move_spd * 0.92, 28.0 * delta)
 		_face_direction(dir, delta)
 		_apply_vertical_grounding(delta, 0.0)
 		move_and_slide()
-		status_text = "CHARGING"
-		return
-	elif not is_melee and dist > 18.0:
-		_follow_player(delta)
+	elif dist > pref_range + 4.0:
+		velocity.x = move_toward(velocity.x, dir.x * move_spd * 0.88, 26.0 * delta)
+		velocity.z = move_toward(velocity.z, dir.z * move_spd * 0.88, 26.0 * delta)
+		_face_direction(dir, delta)
+		_apply_vertical_grounding(delta, 0.0)
+		move_and_slide()
+	elif dist < maxf(4.5, pref_range * 0.55) and stance in ["sharpshooter", "heavy_artillery", "tech_support"]:
+		velocity.x = move_toward(velocity.x, -dir.x * move_spd * 0.72, 24.0 * delta)
+		velocity.z = move_toward(velocity.z, -dir.z * move_spd * 0.72, 24.0 * delta)
+		_face_direction(dir, delta)
+		_apply_vertical_grounding(delta, 0.0)
+		move_and_slide()
 	else:
 		velocity.x = move_toward(velocity.x, 0.0, 22.0 * delta)
 		velocity.z = move_toward(velocity.z, 0.0, 22.0 * delta)
@@ -1237,6 +1357,254 @@ func _push_hud() -> void:
 	var hud := get_tree().get_first_node_in_group("combat_hud")
 	if hud != null and hud.has_method("update_sidekick_hud"):
 		hud.call("update_sidekick_hud", snap)
+
+
+func _find_priority_enemy(max_range: float, priority: String) -> Node3D:
+	if priority == "nearest":
+		return _find_nearest_enemy(max_range)
+	var candidates := _find_enemies_in_radius(global_position, max_range)
+	if candidates.is_empty():
+		return null
+	var best: Node3D = candidates[0]
+	var best_score := -INF
+	for e in candidates:
+		var d := global_position.distance_to(e.global_position)
+		var score := -d
+		var hc := e.get_node_or_null("HealthComponent")
+		var cur_hp := float(hc.get("current_health")) if (hc != null and hc.get("current_health") != null) else 100.0
+		var cur_shd := float(hc.get("current_shield")) if (hc != null and hc.get("current_shield") != null) else 0.0
+		match priority:
+			"strongest":
+				score = cur_hp + cur_shd * 1.2
+			"weakest":
+				score = -cur_hp - d * 0.4
+			"shielded":
+				score = (1000.0 + cur_shd) if cur_shd > 1.0 else -d
+		if score > best_score:
+			best_score = score
+			best = e
+	return best
+
+
+func _trigger_signature_ability(target: Node3D, accent: Color, dmg_mult: float) -> void:
+	var ab_name := str(_persona.get("ability_name", "Executive Surge"))
+	var ab_type := str(_persona.get("ability_type", "suppression_volley"))
+	var ab_cd := float(_persona.get("ability_cooldown", 14.0))
+	var callout := str(_persona.get("ability_callout", ""))
+	_ability_cd = maxf(8.0, ab_cd)
+	status_text = ab_name.to_upper()
+	_show_callout(ab_name.to_upper() + "!")
+
+	match ab_type:
+		"rally_aura":
+			_aura_bonus_timer = 8.0
+			_restore_player_vitals(0.0, 20.0)
+			_spawn_sonic_ring(Color(1.0, 0.84, 0.25))
+		"emp_shockwave":
+			_spawn_sonic_ring(Color(0.22, 0.90, 1.0))
+			for et in _find_enemies_in_radius(global_position, 12.0):
+				_damage_enemy(et, 22.0 * dmg_mult, DamageTypes.Element.SHOCK)
+				if et.get("_stun_timer") != null:
+					et.set("_stun_timer", maxf(float(et.get("_stun_timer")), 2.6))
+		"bull_charge":
+			_restore_player_vitals(0.0, 24.0)
+			if target != null and is_instance_valid(target):
+				var push := (target.global_position - global_position).normalized()
+				global_position = global_position.lerp(target.global_position - push * 1.8, 0.55)
+				_damage_enemy(target, 38.0 * dmg_mult, DamageTypes.Element.KINETIC)
+				_apply_knockback(target, 16.0)
+			_spawn_sonic_ring(accent)
+		"artillery_barrage":
+			var base_pos := target.global_position if (target != null and is_instance_valid(target)) else global_position + Vector3(0.0, 0.0, -8.0)
+			for i in range(3):
+				var off := Vector3(randf_range(-3.6, 3.6), 0.0, randf_range(-3.6, 3.6))
+				get_tree().create_timer(float(i) * 0.24).timeout.connect(func() -> void:
+					if is_inside_tree():
+						_spawn_mortar_blast(base_pos + off, 28.0 * dmg_mult, accent)
+				)
+		"mortar_salvo":
+			var m_pos := target.global_position if (target != null and is_instance_valid(target)) else global_position
+			_spawn_mortar_blast(m_pos, 34.0 * dmg_mult, accent)
+			_spawn_mortar_blast(m_pos + Vector3(2.8, 0.0, 1.6), 24.0 * dmg_mult, accent)
+		"shield_turret":
+			_spawn_shield_turret(accent, dmg_mult)
+		"rail_beam":
+			if target != null and is_instance_valid(target):
+				_spawn_beam_vfx(global_position + Vector3(0.0, 1.4, 0.0), target.global_position + Vector3(0.0, 0.9, 0.0), accent, 0.14, 0.36)
+				_damage_enemy(target, 54.0 * dmg_mult, DamageTypes.Element.RADIATION)
+		"orbital_laser":
+			if target != null and is_instance_valid(target):
+				var tpos := target.global_position
+				_spawn_beam_vfx(tpos + Vector3(0.0, 34.0, 0.0), tpos, Color(1.0, 0.62, 0.18), 0.48, 0.55)
+				_spawn_mortar_blast(tpos, 52.0 * dmg_mult, Color(1.0, 0.58, 0.14))
+		"suppression_volley":
+			_burst_left = 4
+			_burst_timer = 0.0
+		"golden_barricade":
+			_deploy_cover_barrier()
+			_restore_player_vitals(0.0, 22.0)
+			_spawn_sonic_ring(Color(1.0, 0.84, 0.28))
+		"drone_strike":
+			var targets := _find_enemies_in_radius(global_position, 32.0)
+			if targets.is_empty() and target != null:
+				targets.append(target)
+			for i in range(mini(3, targets.size())):
+				var et := targets[i]
+				_spawn_beam_vfx(et.global_position + Vector3(randf_range(-2.0, 2.0), 16.0, randf_range(-2.0, 2.0)), et.global_position + Vector3(0.0, 0.8, 0.0), accent, 0.09, 0.28)
+				_damage_enemy(et, 32.0 * dmg_mult, DamageTypes.Element.SHOCK)
+		"healing_pulse":
+			_restore_player_vitals(32.0, 35.0)
+			_spawn_sonic_ring(Color(0.22, 1.0, 0.56))
+		"shield_dome":
+			_restore_player_vitals(0.0, 45.0)
+			_spawn_sonic_ring(Color(0.22, 0.90, 1.0))
+		"sonic_decree":
+			_spawn_sonic_ring(accent)
+			for et in _find_enemies_in_radius(global_position, 13.0):
+				_damage_enemy(et, 24.0 * dmg_mult, DamageTypes.Element.KINETIC)
+				_apply_knockback(et, 12.0)
+				if et.get("_stun_timer") != null:
+					et.set("_stun_timer", maxf(float(et.get("_stun_timer")), 2.0))
+		"chain_arc":
+			if target != null and is_instance_valid(target):
+				_fire_plasma_bolt(target, 26.0 * dmg_mult, accent, DamageTypes.Element.SHOCK)
+				var chained := _find_enemies_in_radius(target.global_position, 12.0, target)
+				for i in range(mini(3, chained.size())):
+					_fire_arc_between(target.global_position, chained[i], 18.0 * dmg_mult, accent)
+		"smoke_flank":
+			_spawn_sonic_ring(Color(0.68, 0.72, 0.82))
+			if target != null and is_instance_valid(target):
+				var side := (target.global_position - global_position).cross(Vector3.UP).normalized()
+				global_position = global_position + side * 4.5
+				_fire_plasma_bolt(target, 38.0 * dmg_mult, accent, DamageTypes.Element.RADIATION)
+
+	if get_tree() != null:
+		var hud := get_tree().get_first_node_in_group("combat_hud")
+		if hud != null and hud.has_method("show_toast"):
+			var msg := "[%s] %s" % [get_display_name(), ab_name.to_upper()]
+			if not callout.is_empty():
+				msg += " — %s" % callout
+			hud.call("show_toast", msg, 3.2)
+
+
+func _spawn_shield_turret(accent: Color, dmg_mult: float) -> void:
+	if get_tree() == null or get_tree().current_scene == null:
+		return
+	var host := get_tree().current_scene
+	var turret := Node3D.new()
+	turret.name = "PresidentShieldTurret"
+	var base := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.28
+	cyl.bottom_radius = 0.36
+	cyl.height = 0.9
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = accent
+	mat.emission_enabled = true
+	mat.emission = accent
+	mat.emission_energy_multiplier = 2.0
+	cyl.material = mat
+	base.mesh = cyl
+	base.position = Vector3(0.0, 0.45, 0.0)
+	turret.add_child(base)
+	host.add_child(turret)
+	turret.global_position = global_position + Vector3(1.6, 0.0, -1.2)
+	for i in range(5):
+		get_tree().create_timer(1.4 * float(i + 1)).timeout.connect(func() -> void:
+			if is_instance_valid(turret) and is_inside_tree():
+				var e := _find_nearest_enemy(26.0)
+				if e != null:
+					_spawn_beam_vfx(turret.global_position + Vector3(0.0, 0.85, 0.0), e.global_position + Vector3(0.0, 0.9, 0.0), accent, 0.05, 0.16)
+					_damage_enemy(e, 14.0 * dmg_mult, DamageTypes.Element.SHOCK)
+		)
+	get_tree().create_timer(9.5).timeout.connect(func() -> void:
+		if is_instance_valid(turret):
+			turret.queue_free()
+	)
+
+
+func _restore_player_vitals(hp_amt: float, shd_amt: float) -> void:
+	if _player == null or not is_instance_valid(_player):
+		return
+	var hc := _player.get_node_or_null("HealthComponent")
+	if hc == null:
+		return
+	if hp_amt > 0.0 and hc.has_method("heal"):
+		hc.call("heal", hp_amt)
+	if shd_amt > 0.0 and hc.get("current_shield") != null and hc.get("max_shield") != null:
+		var new_s := minf(float(hc.get("max_shield")), float(hc.get("current_shield")) + shd_amt)
+		hc.set("current_shield", new_s)
+		if hc.has_signal("shield_changed"):
+			hc.emit_signal("shield_changed", new_s, float(hc.get("max_shield")))
+
+
+func _show_callout(text: String, duration: float = 2.6) -> void:
+	if _callout_label == null or not is_instance_valid(_callout_label):
+		return
+	_callout_label.text = text
+	_callout_label.visible = true
+	_callout_timer = duration
+
+
+func _tick_contextual_banter(delta: float) -> void:
+	if _persona.is_empty() or get_tree() == null:
+		return
+
+	# Detect vehicle hijack / mount transition
+	var mounted_now := false
+	for v in get_tree().get_nodes_in_group("traffic_vehicles"):
+		if v != null and is_instance_valid(v) and v.has_method("is_mounted") and bool(v.call("is_mounted")):
+			mounted_now = true
+			break
+	if mounted_now and not _last_mounted_state:
+		notify_vehicle_hijack()
+	_last_mounted_state = mounted_now
+
+	# Detect boss spawn
+	for grp in ["boss", "harvester"]:
+		for n in get_tree().get_nodes_in_group(grp):
+			if n != null and is_instance_valid(n):
+				var iid := n.get_instance_id()
+				if not _seen_boss_ids.has(iid):
+					_seen_boss_ids[iid] = true
+					var bline := PresidentPersonaScript.get_banter_line(sidekick_id, "boss_spawn", "")
+					if not bline.is_empty():
+						_emit_banter("boss_spawn", "A massive boss enemy just spawned!", bline, 10.0)
+
+	# Idle quirk banter when calm
+	if not _in_combat:
+		_idle_banter_timer -= delta
+		if _idle_banter_timer <= 0.0:
+			_idle_banter_timer = randf_range(42.0, 68.0)
+			var iline := PresidentPersonaScript.get_banter_line(sidekick_id, "idle", "")
+			if not iline.is_empty():
+				_emit_banter("idle", "Standing by quietly in the city plaza.", iline, 16.0)
+
+
+func _emit_banter(event_key: String, context_prompt: String, fallback_line: String, cooldown_sec: float = 12.0) -> void:
+	if _banter_cd > 0.0 or fallback_line.is_empty() or get_tree() == null:
+		return
+	_banter_cd = cooldown_sec
+	var speaker := get_display_name().to_upper()
+	var client := get_tree().get_first_node_in_group("ollama_banter_client")
+	if client != null and client.has_method("is_available") and bool(client.call("is_available")):
+		var p_role := "%s %s" % [str(_spec.get("era", "")), str(_spec.get("role", "Sidekick"))]
+		client.call("request_banter", get_display_name(), p_role, context_prompt, fallback_line, func(final_line: String) -> void:
+			_deliver_banter_line(speaker, final_line, event_key)
+		)
+	else:
+		_deliver_banter_line(speaker, fallback_line, event_key)
+
+
+func _deliver_banter_line(speaker: String, line: String, event_key: String) -> void:
+	if get_tree() == null or line.strip_edges().is_empty():
+		return
+	if event_key in ["boss_spawn", "state_arrival", "vehicle_hijack", "combat_start"]:
+		var comms := get_tree().get_first_node_in_group("comms_banner")
+		if comms != null and comms.has_method("queue_transmission"):
+			comms.call("queue_transmission", speaker, line, "", "default", 3.8)
+			return
+	_show_callout("\"%s\"" % line, 3.0)
 
 
 func _exit_tree() -> void:

@@ -20,6 +20,9 @@ var mouse_sensitivity: float = 0.0025
 var unlock_all_sidekicks_sandbox: bool = false
 var chaos_events_enabled: bool = true
 var big_head_mode: bool = false
+var ollama_banter_enabled: bool = false
+var ollama_endpoint: String = "http://localhost:11434"
+var ollama_model: String = "gemma4:12b"
 
 var _root: Control = null
 var _preset_btn: OptionButton = null
@@ -34,6 +37,9 @@ var _sens_val_lbl: Label = null
 var _sandbox_sidekicks_cb: CheckBox = null
 var _chaos_events_cb: CheckBox = null
 var _big_head_cb: CheckBox = null
+var _ollama_cb: CheckBox = null
+var _ollama_endpoint_edit: LineEdit = null
+var _ollama_model_edit: LineEdit = null
 var _gallery_list: VBoxContainer = null
 
 
@@ -228,6 +234,43 @@ func _build_ui() -> void:
 	bighead_row.add_child(_big_head_cb)
 	body.add_child(bighead_row)
 
+	# Optional Local AI Live Banter (Ollama)
+	var ollama_row := _make_row("Local AI Live Banter (Ollama)")
+	_ollama_cb = CheckBox.new()
+	_ollama_cb.button_pressed = ollama_banter_enabled
+	_ollama_cb.text = "Enabled" if ollama_banter_enabled else "Off"
+	_ollama_cb.toggled.connect(func(pressed: bool) -> void:
+		ollama_banter_enabled = pressed
+		_ollama_cb.text = "Enabled" if pressed else "Off"
+		apply_ai_banter_settings()
+	)
+	ollama_row.add_child(_ollama_cb)
+	body.add_child(ollama_row)
+
+	var ollama_ep_row := _make_row("Ollama Endpoint")
+	_ollama_endpoint_edit = LineEdit.new()
+	_ollama_endpoint_edit.text = ollama_endpoint
+	_ollama_endpoint_edit.placeholder_text = "http://localhost:11434"
+	_ollama_endpoint_edit.custom_minimum_size = Vector2(240, 0)
+	_ollama_endpoint_edit.text_changed.connect(func(new_text: String) -> void:
+		ollama_endpoint = new_text.strip_edges()
+		apply_ai_banter_settings()
+	)
+	ollama_ep_row.add_child(_ollama_endpoint_edit)
+	body.add_child(ollama_ep_row)
+
+	var ollama_model_row := _make_row("Ollama Model")
+	_ollama_model_edit = LineEdit.new()
+	_ollama_model_edit.text = ollama_model
+	_ollama_model_edit.placeholder_text = "gemma4:12b"
+	_ollama_model_edit.custom_minimum_size = Vector2(240, 0)
+	_ollama_model_edit.text_changed.connect(func(new_text: String) -> void:
+		ollama_model = new_text.strip_edges()
+		apply_ai_banter_settings()
+	)
+	ollama_model_row.add_child(_ollama_model_edit)
+	body.add_child(ollama_model_row)
+
 	var replay_row := _make_row("Rogue Boot-Sequence Intro")
 	var replay_btn := Button.new()
 	replay_btn.text = "Replay Intro"
@@ -353,6 +396,13 @@ func _sync_widgets() -> void:
 	if _big_head_cb:
 		_big_head_cb.button_pressed = big_head_mode
 		_big_head_cb.text = "On" if big_head_mode else "Off"
+	if _ollama_cb:
+		_ollama_cb.button_pressed = ollama_banter_enabled
+		_ollama_cb.text = "Enabled" if ollama_banter_enabled else "Off"
+	if _ollama_endpoint_edit:
+		_ollama_endpoint_edit.text = ollama_endpoint
+	if _ollama_model_edit:
+		_ollama_model_edit.text = ollama_model
 	_refresh_cutscene_gallery()
 
 
@@ -397,6 +447,21 @@ func apply_all() -> void:
 	apply_mouse_sensitivity()
 	apply_sandbox_settings()
 	apply_chaos_settings()
+	apply_ai_banter_settings()
+
+
+func apply_ai_banter_settings() -> void:
+	if not is_inside_tree():
+		return
+	var ep := ollama_endpoint.strip_edges()
+	if ep.is_empty():
+		ep = "http://localhost:11434"
+	var mdl := ollama_model.strip_edges()
+	if mdl.is_empty():
+		mdl = "gemma4:12b"
+	var client := get_tree().get_first_node_in_group("ollama_banter_client")
+	if client != null and client.has_method("configure"):
+		client.call("configure", ollama_banter_enabled, ep, mdl)
 
 
 func apply_chaos_settings() -> void:
@@ -491,6 +556,9 @@ func save_settings() -> void:
 	cfg.set_value("sandbox", "unlock_all_sidekicks", unlock_all_sidekicks_sandbox)
 	cfg.set_value("chaos", "chaos_events_enabled", chaos_events_enabled)
 	cfg.set_value("chaos", "big_head_mode", big_head_mode)
+	cfg.set_value("ai", "ollama_banter_enabled", ollama_banter_enabled)
+	cfg.set_value("ai", "ollama_endpoint", ollama_endpoint.strip_edges() if not ollama_endpoint.strip_edges().is_empty() else "http://localhost:11434")
+	cfg.set_value("ai", "ollama_model", ollama_model.strip_edges() if not ollama_model.strip_edges().is_empty() else "gemma4:12b")
 	cfg.save(SETTINGS_PATH)
 
 
@@ -509,5 +577,9 @@ func load_settings() -> void:
 	unlock_all_sidekicks_sandbox = bool(cfg.get_value("sandbox", "unlock_all_sidekicks", false))
 	chaos_events_enabled = bool(cfg.get_value("chaos", "chaos_events_enabled", true))
 	big_head_mode = bool(cfg.get_value("chaos", "big_head_mode", false))
+	ollama_banter_enabled = bool(cfg.get_value("ai", "ollama_banter_enabled", false))
+	ollama_endpoint = str(cfg.get_value("ai", "ollama_endpoint", "http://localhost:11434"))
+	ollama_model = str(cfg.get_value("ai", "ollama_model", "gemma4:12b"))
 	apply_sandbox_settings()
 	apply_chaos_settings()
+	apply_ai_banter_settings()
