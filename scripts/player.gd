@@ -524,7 +524,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		var ke := event as InputEventKey
 		key_code = ke.keycode if ke.keycode != 0 else ke.physical_keycode
 
-	if not overlay_open:
+	var air_targeting := false
+	if get_tree() != null:
+		var air_mgr := get_tree().get_first_node_in_group("air_support_manager")
+		if air_mgr != null and air_mgr.has_method("is_targeting"):
+			air_targeting = bool(air_mgr.call("is_targeting"))
+	if not overlay_open and not air_targeting:
 		if event.is_action_pressed("weapon_wheel") or key_code == KEY_TAB:
 			_cycle_slot(1)
 		elif key_code >= KEY_1 and key_code <= KEY_4:
@@ -589,10 +594,15 @@ func _physics_process(delta: float) -> void:
 	var crouch_just_pressed := crouch_pressed and not _was_crouch_pressed
 	_was_crouch_pressed = crouch_pressed
 	_tick_combat(delta)
+	var air_targeting := false
+	if get_tree() != null:
+		var air_mgr := get_tree().get_first_node_in_group("air_support_manager")
+		if air_mgr != null and air_mgr.has_method("is_targeting"):
+			air_targeting = bool(air_mgr.call("is_targeting"))
 	if camera != null:
-		var target_fov := 48.0 if (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_action_pressed("alt_fire")) else 75.0
+		var target_fov := 48.0 if (not air_targeting and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_action_pressed("alt_fire")) else 75.0
 		camera.fov = lerpf(camera.fov, target_fov, clampf(delta * 12.0, 0.0, 1.0))
-	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_action_pressed("fire"):
+	if not air_targeting and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_action_pressed("fire"):
 		_try_fire()
 	if is_on_floor():
 		if _player_airtime_sec >= 0.45 and get_tree() != null:

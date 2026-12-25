@@ -25,6 +25,7 @@ const CutsceneDirectorScript = preload("res://core/cutscenes/cutscene_director.g
 const VideoCutscenePlayerScript = preload("res://core/cutscenes/video_cutscene_player.gd")
 const ChaosEventsManagerScript = preload("res://core/world/chaos_events.gd")
 const WackyGadgetsScript = preload("res://core/combat/wacky_gadgets.gd")
+const AirSupportManagerScript = preload("res://core/combat/air_support_manager.gd")
 const LootPickupScene: PackedScene = preload("res://core/combat/loot_pickup.tscn")
 const LootCrateScript = preload("res://core/world/loot_crate.gd")
 const UplinkZoneScript = preload("res://core/narrative/uplink_zone.gd")
@@ -74,6 +75,7 @@ var cutscene_director: Node = null
 var video_cutscene_player: CanvasLayer = null
 var chaos_events: Node = null
 var wacky_gadgets: Node = null
+var air_support_manager: Node3D = null
 var _tutorial_aggro_pause_node: Node = null
 var _active_governor: GovernorNPC = null
 var _active_zones: Dictionary = {}
@@ -232,6 +234,12 @@ func _ready() -> void:
 	wacky_gadgets = WackyGadgetsScript.new()
 	wacky_gadgets.name = "WackyGadgets"
 	add_child(wacky_gadgets)
+
+	air_support_manager = AirSupportManagerScript.new() as Node3D
+	air_support_manager.name = "AirSupportManager"
+	add_child(air_support_manager)
+	if air_support_manager.has_method("bind_runtime"):
+		air_support_manager.call("bind_runtime", player, hud, comms_banner)
 
 	AssetResolver.print_model_diagnostics()
 	_upgrade_megastructure_spire()
@@ -494,6 +502,7 @@ func is_overlay_open() -> bool:
 		or (workbench_ui != null and workbench_ui.visible)
 		or (skill_tree_ui != null and skill_tree_ui.visible)
 		or (mod_manager_ui != null and mod_manager_ui.visible)
+		or (air_support_manager != null and is_instance_valid(air_support_manager) and air_support_manager.has_method("is_selector_open") and bool(air_support_manager.call("is_selector_open")))
 	)
 
 
@@ -1619,6 +1628,8 @@ func _clear_world() -> void:
 	if player != null and is_instance_valid(player):
 		player.set_meta("gravity_scale_mult", 1.0)
 		player.set_meta("cooldown_speed_mult", 1.0)
+	if air_support_manager != null and is_instance_valid(air_support_manager) and air_support_manager.has_method("cleanup_active_strikes"):
+		air_support_manager.call("cleanup_active_strikes")
 	if _active_hub_node != null and is_instance_valid(_active_hub_node) and _active_hub_node.has_method("cleanup"):
 		_active_hub_node.call("cleanup")
 	_active_hub_node = null
