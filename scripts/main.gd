@@ -245,7 +245,11 @@ func _ready() -> void:
 
 	AssetResolver.print_model_diagnostics()
 	_upgrade_megastructure_spire()
-	var has_resume_target := SaveManager != null and not SaveManager.pending_restore_player_state.is_empty()
+	var has_resume_target := (
+		SaveManager != null
+		and str(SaveManager.pending_start_mode) == "resume"
+		and not SaveManager.pending_restore_player_state.is_empty()
+	)
 	if not has_resume_target:
 		_load_neon_megacity_plaza()
 	_sync_hud_from_player()
@@ -626,15 +630,7 @@ func _apply_pending_start_mode() -> void:
 	SaveManager.pending_start_mode = "normal"
 	SaveManager.pending_starting_hub_id = ""
 	SaveManager.pending_restore_player_state = {}
-	if mode == "resume" or not restore_state.is_empty():
-		if not restore_state.is_empty():
-			_restore_player_state_from_dict(restore_state, "")
-		else:
-			if SaveManager != null:
-				SaveManager.current_hub_id = _active_hub_id
-			_sync_hud_from_player()
-			_update_minimap_and_ticker()
-	elif mode == "war_room" or mode == "state_select":
+	if mode == "war_room" or mode == "state_select":
 		call_deferred("_open_war_room_on_start")
 	elif mode == "tutorial":
 		_start_boot_camp_tutorial()
@@ -642,6 +638,14 @@ func _apply_pending_start_mode() -> void:
 		enter_scrapyard_hub(false)
 	elif mode == "harvester_gauntlet":
 		enter_harvester_gauntlet()
+	elif mode == "resume":
+		if not restore_state.is_empty():
+			_restore_player_state_from_dict(restore_state, "")
+		else:
+			if SaveManager != null:
+				SaveManager.current_hub_id = _active_hub_id
+			_sync_hud_from_player()
+			_update_minimap_and_ticker()
 	else:
 		_play_campaign_intro_cutscene()
 

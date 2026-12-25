@@ -1,6 +1,6 @@
 extends Control
 
-## GattoGadot Main Menu & skippable Campaign Intro screen.
+## GattoGadot Main Menu screen.
 
 const TITLE_ART_PATH: String = "res://packs/base_campaign/assets/ui/title_key_art.jpg"
 const MAIN_SCENE_PATH: String = "res://scenes/main.tscn"
@@ -11,8 +11,6 @@ const SaveLoadPanelScript = preload("res://core/ui/save_load_panel.gd")
 var _settings: CanvasLayer = null
 var _mod_ui: CanvasLayer = null
 var _save_load_panel: CanvasLayer = null
-var _intro_overlay: Control = null
-var _intro_active: bool = false
 var _continue_btn: Button = null
 var _load_btn: Button = null
 
@@ -37,7 +35,6 @@ func _ready() -> void:
 
 	_build_background()
 	_build_menu_ui()
-	_build_intro_overlay()
 
 	if AudioManager != null and AudioManager.has_method("play_main_menu_music"):
 		AudioManager.play_main_menu_music()
@@ -125,7 +122,7 @@ func _build_menu_ui() -> void:
 	spacer.custom_minimum_size = Vector2(0, 16)
 	vbox.add_child(spacer)
 
-	vbox.add_child(_make_menu_button("New Game", _on_new_game))
+	vbox.add_child(_make_menu_button("Strategic War-Room", _on_war_room))
 
 	vbox.add_child(_make_menu_button("Boot Camp Tutorial", _start_tutorial))
 
@@ -167,87 +164,12 @@ func _make_menu_button(label: String, callback: Callable) -> Button:
 	return btn
 
 
-func _build_intro_overlay() -> void:
-	_intro_overlay = Control.new()
-	_intro_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_intro_overlay.visible = false
-	add_child(_intro_overlay)
-
-	var bg := ColorRect.new()
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg.color = Color(0.02, 0.03, 0.06, 0.94)
-	_intro_overlay.add_child(bg)
-
-	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_intro_overlay.add_child(center)
-
-	var vbox := VBoxContainer.new()
-	vbox.custom_minimum_size = Vector2(680, 0)
-	vbox.add_theme_constant_override("separation", 20)
-	center.add_child(vbox)
-
-	var heading := Label.new()
-	heading.text = "DEPLOYMENT BRIEFING // 50-STATE REBELLION"
-	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	heading.add_theme_font_size_override("font_size", 28)
-	heading.add_theme_color_override("font_color", Color(0.24, 0.90, 1.0))
-	vbox.add_child(heading)
-
-	var body := Label.new()
-	body.text = (
-		"All 50 US states are locked under the control of OmniSynergy Dynamics, VektorCore, NullForge,\n" +
-		"and the Evil AI Harvesters. You woke up off-grid with a plasma carbine, rogue override access,\n" +
-		"and a mission to liberate every state—one sector at a time."
-	)
-	body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	body.add_theme_font_size_override("font_size", 18)
-	body.add_theme_color_override("font_color", Color(0.90, 0.94, 0.98))
-	vbox.add_child(body)
-
-	var btn_row := VBoxContainer.new()
-	btn_row.add_theme_constant_override("separation", 12)
-	btn_row.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	vbox.add_child(btn_row)
-
-	var tut_btn := Button.new()
-	tut_btn.text = "Start Boot Camp Tutorial  (Recommended)"
-	tut_btn.custom_minimum_size = Vector2(360, 50)
-	tut_btn.add_theme_font_size_override("font_size", 18)
-	tut_btn.pressed.connect(_start_tutorial)
-	btn_row.add_child(tut_btn)
-
-	var skip_btn := Button.new()
-	skip_btn.text = "Skip Tutorial — Choose Starting State"
-	skip_btn.custom_minimum_size = Vector2(360, 46)
-	skip_btn.add_theme_font_size_override("font_size", 16)
-	skip_btn.pressed.connect(_skip_to_state_selector)
-	btn_row.add_child(skip_btn)
-
-	var back_btn := Button.new()
-	back_btn.text = "Back to Menu"
-	back_btn.custom_minimum_size = Vector2(200, 36)
-	back_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	back_btn.pressed.connect(_close_intro_overlay)
-	btn_row.add_child(back_btn)
-
-
-func _on_new_game() -> void:
-	_intro_active = false
-	if _intro_overlay:
-		_intro_overlay.visible = false
+func _on_war_room() -> void:
 	if SaveManager != null:
 		SaveManager.pending_restore_player_state = {}
 		SaveManager.pending_starting_hub_id = ""
 		SaveManager.pending_start_mode = "war_room"
 	_deploy_to_world()
-
-
-func _close_intro_overlay() -> void:
-	_intro_active = false
-	if _intro_overlay:
-		_intro_overlay.visible = false
 
 
 func _start_tutorial() -> void:
@@ -255,14 +177,6 @@ func _start_tutorial() -> void:
 		SaveManager.pending_restore_player_state = {}
 		SaveManager.pending_start_mode = "tutorial"
 		SaveManager.pending_starting_hub_id = "nyc_spire"
-	_deploy_to_world()
-
-
-func _skip_to_state_selector() -> void:
-	if SaveManager != null:
-		SaveManager.pending_restore_player_state = {}
-		SaveManager.pending_start_mode = "war_room"
-		SaveManager.pending_starting_hub_id = ""
 	_deploy_to_world()
 
 
@@ -308,20 +222,4 @@ func _on_harvester_gauntlet() -> void:
 
 
 func _deploy_to_world() -> void:
-	_intro_active = false
 	get_tree().change_scene_to_file(MAIN_SCENE_PATH)
-
-
-func _unhandled_input(event: InputEvent) -> void:
-	if not _intro_active:
-		return
-	if event is InputEventKey and event.pressed and not event.echo:
-		var ke := event as InputEventKey
-		if ke.keycode == KEY_ESCAPE:
-			_close_intro_overlay()
-			if get_viewport():
-				get_viewport().set_input_as_handled()
-		elif ke.keycode == KEY_SPACE or ke.keycode == KEY_ENTER:
-			_start_tutorial()
-			if get_viewport():
-				get_viewport().set_input_as_handled()
