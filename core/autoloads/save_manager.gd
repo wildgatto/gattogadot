@@ -47,6 +47,8 @@ var max_chaos_tier_unlocked: int = 0
 var pending_start_mode: String = "normal" # "normal" | "tutorial" | "state_select"
 var pending_starting_hub_id: String = ""
 var seen_cold_open: bool = false
+var played_cutscenes: Array[String] = []
+var completed_100_states: Array[String] = []
 var selected_sidekick: String = "scrapjaw"
 var unlocked_sidekicks: Array[String] = ["scrapjaw", "patch9", "bastionx"]
 var defended_landmark_ids: Array[String] = []
@@ -88,6 +90,10 @@ func build_save_dict() -> Dictionary:
 		"version": SAVE_VERSION,
 		"saved_at_unix": Time.get_unix_time_from_system(),
 		"seen_cold_open": seen_cold_open,
+		"cutscenes": {
+			"played": played_cutscenes.duplicate(),
+			"completed_100_states": completed_100_states.duplicate(),
+		},
 		"skill_tree": {},
 		"loadout": {"active_slot": 0, "slots": []},
 		"campaign": {},
@@ -176,6 +182,23 @@ func load_profile(path: String = SAVE_PATH) -> bool:
 
 func apply_save_dict(data: Dictionary) -> void:
 	seen_cold_open = bool(data.get("seen_cold_open", seen_cold_open))
+	var cut_v: Variant = data.get("cutscenes", {})
+	if cut_v is Dictionary:
+		var cd := cut_v as Dictionary
+		var pl_v: Variant = cd.get("played", [])
+		if pl_v is Array:
+			played_cutscenes.clear()
+			for item in (pl_v as Array):
+				var sid := str(item).strip_edges()
+				if not sid.is_empty() and not played_cutscenes.has(sid):
+					played_cutscenes.append(sid)
+		var c100_v: Variant = cd.get("completed_100_states", [])
+		if c100_v is Array:
+			completed_100_states.clear()
+			for item in (c100_v as Array):
+				var sc := str(item).to_upper().strip_edges()
+				if not sc.is_empty() and not completed_100_states.has(sc):
+					completed_100_states.append(sc)
 	var wb_v: Variant = data.get("workbench", {})
 	if wb_v is Dictionary:
 		var parts_v: Variant = (wb_v as Dictionary).get("salvaged_parts", {})
@@ -409,6 +432,32 @@ func get_hover_bike_tier(module_id: String) -> int:
 func set_hover_bike_tier(module_id: String, tier: int) -> void:
 	if hover_bike_upgrades.has(module_id):
 		hover_bike_upgrades[module_id] = clampi(tier, 0, 5)
+
+
+func has_played_cutscene(cutscene_id: String) -> bool:
+	return played_cutscenes.has(cutscene_id.strip_edges())
+
+
+func mark_cutscene_played(cutscene_id: String) -> void:
+	var cid := cutscene_id.strip_edges()
+	if cid.is_empty():
+		return
+	if not played_cutscenes.has(cid):
+		played_cutscenes.append(cid)
+		save_profile()
+
+
+func is_state_100_complete(state_code: String) -> bool:
+	return completed_100_states.has(state_code.to_upper().strip_edges())
+
+
+func mark_state_100_complete(state_code: String) -> bool:
+	var code := state_code.to_upper().strip_edges()
+	if code.is_empty() or completed_100_states.has(code):
+		return false
+	completed_100_states.append(code)
+	save_profile()
+	return true
 
 
 func _load_sandbox_flag_from_settings() -> void:

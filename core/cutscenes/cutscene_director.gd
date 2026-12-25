@@ -70,6 +70,11 @@ var _cold_open_line_idx: int = 0
 var _cold_open_line_timer: float = 0.0
 var _liberation_billboards_swapped: bool = false
 var _liberation_firework_timer: float = 0.0
+var _flyby_points: Array[Vector3] = []
+var _flyby_fired_idx: Array[bool] = []
+var _stamp_overlay: Control = null
+var _stamp_title: Label = null
+var _stamp_details: Label = null
 
 
 func _ready() -> void:
@@ -242,6 +247,61 @@ func _build_overlay_ui() -> void:
 	_visor_log.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	log_panel.add_child(_visor_log)
 
+	# Dynamic State Liberation Stamp Overlay (matches VideoCutscenePlayer overlay)
+	_stamp_overlay = Control.new()
+	_stamp_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_stamp_overlay.visible = false
+	_stamp_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_stamp_overlay)
+
+	var st_top := PanelContainer.new()
+	st_top.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	st_top.offset_left = 40.0
+	st_top.offset_right = -40.0
+	st_top.offset_top = 26.0
+	st_top.offset_bottom = 110.0
+	var st_tsb := StyleBoxFlat.new()
+	st_tsb.bg_color = Color(0.05, 0.10, 0.18, 0.90)
+	st_tsb.border_color = Color(1.0, 0.84, 0.22, 0.96)
+	st_tsb.set_border_width_all(3)
+	st_tsb.set_corner_radius_all(6)
+	st_tsb.set_content_margin_all(12)
+	st_top.add_theme_stylebox_override("panel", st_tsb)
+	_stamp_overlay.add_child(st_top)
+
+	_stamp_title = Label.new()
+	_stamp_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_stamp_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_stamp_title.add_theme_font_size_override("font_size", 32)
+	_stamp_title.add_theme_constant_override("outline_size", 6)
+	_stamp_title.add_theme_color_override("font_outline_color", Color(0.02, 0.02, 0.05, 1.0))
+	_stamp_title.modulate = Color(1.0, 0.90, 0.28)
+	st_top.add_child(_stamp_title)
+
+	var st_bot := PanelContainer.new()
+	st_bot.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	st_bot.offset_left = 60.0
+	st_bot.offset_right = -240.0
+	st_bot.offset_top = -94.0
+	st_bot.offset_bottom = -24.0
+	var st_bsb := StyleBoxFlat.new()
+	st_bsb.bg_color = Color(0.04, 0.08, 0.15, 0.88)
+	st_bsb.border_color = Color(0.18, 0.94, 1.0, 0.92)
+	st_bsb.set_border_width_all(2)
+	st_bsb.set_corner_radius_all(6)
+	st_bsb.set_content_margin_all(10)
+	st_bot.add_theme_stylebox_override("panel", st_bsb)
+	_stamp_overlay.add_child(st_bot)
+
+	_stamp_details = Label.new()
+	_stamp_details.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_stamp_details.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_stamp_details.add_theme_font_size_override("font_size", 18)
+	_stamp_details.add_theme_constant_override("outline_size", 4)
+	_stamp_details.add_theme_color_override("font_outline_color", Color(0.02, 0.02, 0.05, 1.0))
+	_stamp_details.modulate = Color(0.90, 0.98, 1.0)
+	st_bot.add_child(_stamp_details)
+
 	# Skip prompt
 	_skip_label = Label.new()
 	_skip_label.text = "[SPACE / ESC] Skip"
@@ -292,6 +352,8 @@ func _begin_cutscene(cutscene_id: String, duration_real: float, use_camera: bool
 		_comic_panel.visible = false
 	if _visor_root != null:
 		_visor_root.visible = false
+	if _stamp_overlay != null:
+		_stamp_overlay.visible = false
 	_animate_letterbox(true)
 	cutscene_started.emit(cutscene_id)
 
@@ -362,6 +424,8 @@ func _restore_engine_state() -> void:
 		_comic_panel.visible = false
 	if _visor_root != null:
 		_visor_root.visible = false
+	if _stamp_overlay != null:
+		_stamp_overlay.visible = false
 	if _top_bar != null:
 		_top_bar.offset_bottom = 0.0
 	if _bottom_bar != null:
@@ -408,6 +472,8 @@ func _process(_delta: float) -> void:
 			_tick_president_drop_pod(real_dt)
 		"state_liberation":
 			_tick_state_liberation(real_dt)
+		"state_100_flyby":
+			_tick_state_100_flyby(real_dt)
 		"cold_open":
 			_tick_cold_open(real_dt)
 
@@ -572,9 +638,10 @@ func play_state_liberation_reel(landmark_pos: Vector3, state_name: String, corp_
 	_liberation_billboards_swapped = false
 	_liberation_firework_timer = 0.0
 
-	var am := get_node_or_null("/root/AudioManager")
-	if am != null and am.has_method("play_victory_music"):
-		am.call("play_victory_music")
+	if is_inside_tree():
+		var am := get_node_or_null("/root/AudioManager")
+		if am != null and am.has_method("play_victory_music"):
+			am.call("play_victory_music")
 
 	_set_comic_banner("CORPORATE EVICTION", "%s LIBERATED!" % state_name.to_upper(), "%s assets seized by Rogue AI" % corp_name, Color(0.08, 0.78, 0.92), Color(1.0, 0.92, 0.28))
 	_swap_nearby_billboards_to_rogue()
@@ -597,7 +664,7 @@ func _tick_state_liberation(real_dt: float) -> void:
 
 
 func _swap_nearby_billboards_to_rogue() -> void:
-	if _liberation_billboards_swapped or get_tree() == null:
+	if _liberation_billboards_swapped or not is_inside_tree():
 		return
 	_liberation_billboards_swapped = true
 	for n in get_tree().get_nodes_in_group("holo_billboards"):
@@ -610,6 +677,71 @@ func _swap_nearby_billboards_to_rogue() -> void:
 			mat.emission = Color(0.16, 0.96, 1.0)
 			mat.emission_energy_multiplier = 2.6
 			mi.material_override = mat
+
+
+# ---------------------------------------------------------------------------
+# 5. In-Engine 3-Landmark Flyby Reel Fallback (for State 100% Completion)
+# ---------------------------------------------------------------------------
+
+func play_state_3_landmark_flyby(landmark_positions: Array[Vector3], state_name: String, stats: Dictionary = {}) -> bool:
+	_begin_cutscene("state_100_flyby", 5.2, true)
+	Engine.time_scale = 1.0
+
+	_flyby_points.clear()
+	_flyby_fired_idx.clear()
+	for p in landmark_positions:
+		if _flyby_points.size() < 3:
+			_flyby_points.append(p)
+	var anchor := _flyby_points[0] if not _flyby_points.is_empty() else Vector3.ZERO
+	while _flyby_points.size() < 3:
+		var idx := _flyby_points.size()
+		_flyby_points.append(anchor + Vector3(float(idx - 1) * 28.0, 0.0, -18.0 * float(idx)))
+	for _i in range(_flyby_points.size()):
+		_flyby_fired_idx.append(false)
+
+	if is_inside_tree():
+		var am := get_node_or_null("/root/AudioManager")
+		if am != null and am.has_method("play_victory_music"):
+			am.call("play_victory_music")
+
+	if _stamp_overlay != null:
+		var saved := int(stats.get("landmarks_saved", 3))
+		var total := int(stats.get("landmarks_total", 3))
+		var gov_done := bool(stats.get("governor_defeated", true))
+		var pres := str(stats.get("president_label", "")).strip_edges()
+		if _stamp_title != null:
+			_stamp_title.text = "%s — 100%% LIBERATED!" % state_name.to_upper()
+		var parts: Array[String] = ["Landmarks Defended: %d/%d" % [saved, total]]
+		if gov_done:
+			parts.append("Governor Defeated")
+		if not pres.is_empty():
+			parts.append("Unlocked: %s" % pres)
+		if _stamp_details != null:
+			_stamp_details.text = "   |   ".join(parts)
+		_stamp_overlay.visible = true
+
+	_swap_nearby_billboards_to_rogue()
+	return true
+
+
+func _tick_state_100_flyby(_real_dt: float) -> void:
+	if _flyby_points.size() < 3 or _cam == null:
+		return
+	var seg_dur := _duration_real / 3.0
+	var seg_idx := clampi(int(floor(_elapsed_real / maxf(seg_dur, 0.1))), 0, 2)
+	var local_t := clampf((_elapsed_real - float(seg_idx) * seg_dur) / maxf(seg_dur, 0.1), 0.0, 1.0)
+	var focus := _flyby_points[seg_idx] + Vector3(0.0, 3.0, 0.0)
+	var ang := lerpf(-0.9, 0.9, local_t) + float(seg_idx) * 2.1
+	var cam_pos := focus + Vector3(cos(ang) * 16.5, 7.5 + sin(local_t * PI) * 2.2, sin(ang) * 16.5)
+	_cam.global_position = _cam.global_position.lerp(cam_pos, 0.16) if _elapsed_real > 0.05 else cam_pos
+	_cam.look_at(focus, Vector3.UP)
+
+	if not _flyby_fired_idx[seg_idx]:
+		_flyby_fired_idx[seg_idx] = true
+		var burst_colors := [Color(1.0, 0.84, 0.22), Color(0.18, 0.96, 1.0), Color(1.0, 0.30, 0.62)]
+		_spawn_firework_burst(focus + Vector3(0.0, 6.5, 0.0), burst_colors[seg_idx % burst_colors.size()])
+		if CombatJuice.is_high_quality():
+			_spawn_firework_burst(focus + Vector3(3.0, 5.2, -2.0), Color(1.0, 1.0, 1.0))
 
 
 # ---------------------------------------------------------------------------

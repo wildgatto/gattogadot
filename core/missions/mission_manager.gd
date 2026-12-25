@@ -54,6 +54,8 @@ signal side_mission_state_changed(hub_id: String, state: String, hud_text: Strin
 signal side_mission_completed(hub_id: String, side_mission_id: String, xp: int, credits: int)
 signal state_full_clear(hub_id: String, bonus_credits: int)
 signal sidekick_unlocked(sidekick_data: Dictionary)
+signal state_100_completed(hub_id: String, state_code: String, state_name: String, stats: Dictionary)
+signal campaign_victory_50_states()
 
 var governors_by_hub: Dictionary = {}
 var missions_by_hub: Dictionary = {}
@@ -355,6 +357,7 @@ func turn_in_mission(hub_id: String, skill_tree: Node = null, loot_parent: Node3
 
 	mission_completed.emit(hub_id, mid, xp, creds)
 	mission_state_changed.emit(hub_id, "completed", "STATE LIBERATED ✓")
+	_check_and_emit_state_100(hub_id)
 	if is_inside_tree():
 		var save_mgr := get_node_or_null("/root/SaveManager")
 		if save_mgr != null and save_mgr.has_method("save_profile"):
@@ -600,7 +603,8 @@ func complete_side_mission_by_id(mission_id: String, skill_tree: Node = null, lo
 		side_ready_to_turn_in = false
 	side_mission_completed.emit(hub_id, mission_id, xp, creds)
 	side_mission_state_changed.emit(hub_id, "completed", "LANDMARK SAVED (%d/%d) ★" % [int(prog.get("saved", 0)), int(prog.get("total", 0))])
-	_handle_landmark_defense_unlock(sm, mission_id, was_already_done)
+	var unlocked_pres := _handle_landmark_defense_unlock(sm, mission_id, was_already_done)
+	_check_and_emit_state_100(hub_id, unlocked_pres)
 	if is_inside_tree():
 		for prop in get_tree().get_nodes_in_group("scheme_props"):
 			if prop is Node3D and str(prop.get_meta("mission_id", "")) == mission_id:
@@ -611,19 +615,19 @@ func complete_side_mission_by_id(mission_id: String, skill_tree: Node = null, lo
 	return true
 
 
-func _handle_landmark_defense_unlock(sm: Dictionary, fallback_id: String, was_already_done: bool) -> void:
+func _handle_landmark_defense_unlock(sm: Dictionary, fallback_id: String, was_already_done: bool) -> Dictionary:
 	if was_already_done or not is_inside_tree():
-		return
+		return {}
 	var save_mgr := get_node_or_null("/root/SaveManager")
 	if save_mgr == null or not save_mgr.has_method("unlock_president_for_landmark"):
-		return
+		return {}
 	var landmark_id := str(sm.get("landmark_id", fallback_id)).strip_edges()
 	var state_code := str(sm.get("state_code", "")).strip_edges().to_upper()
 	if landmark_id.is_empty():
 		landmark_id = fallback_id
 	var result: Dictionary = save_mgr.call("unlock_president_for_landmark", landmark_id, state_code)
 	if result.is_empty():
-		return
+		return {}
 	var hud := get_tree().get_first_node_in_group("combat_hud")
 	if bool(result.get("bonus_cache", false)):
 		var msg := "LANDMARK DEFENDED! All 45 Presidents unlocked — Bonus Cache: +%d Scrap, +%d XP, +%d Credits" % [
@@ -633,12 +637,45 @@ func _handle_landmark_defense_unlock(sm: Dictionary, fallback_id: String, was_al
 		]
 		if hud != null and hud.has_method("show_toast"):
 			hud.call("show_toast", msg, 5.5)
-		return
+		return {}
 	sidekick_unlocked.emit(result)
 	if hud != null and hud.has_method("show_sidekick_unlock_banner"):
 		hud.call("show_sidekick_unlock_banner", result)
 	elif hud != null and hud.has_method("show_toast"):
 		hud.call("show_toast", "UNLOCKED %s %s — %s" % [str(result.get("number_label", "")), str(result.get("name", "")), str(result.get("perk_name", ""))], 6.0)
+	return result
+
+
+func _check_and_emit_state_100(hub_id: String, unlocked_pres: Dictionary = {}) -> void:
+	if hub_id.is_empty():
+		return
+	var main_done := completed_hubs.has(hub_id)
+	var prog := get_state_landmark_progress(hub_id)
+	var all_lm_done := bool(prog.get("full_clear", false))
+	if not (main_done and all_lm_done):
+		return
+	var m: Dictionary = missions_by_hub.get(hub_id, {})
+	var state_code := str(m.get("state_code", "")).to_upper()
+	var state_name := str(m.get("state", hub_id))
+	if state_code.is_empty():
+		return
+	var save_mgr := get_node_or_null("/root/SaveManager") if is_inside_tree() else null
+	if save_mgr != null and save_mgr.has_method("mark_state_100_complete"):
+		if not bool(save_mgr.call("mark_state_100_complete", state_code)):
+			return
+	var pres_label := ""
+	if not unlocked_pres.is_empty():
+		pres_label = "%s %s" % [str(unlocked_pres.get("number_label", "")), str(unlocked_pres.get("name", ""))]
+	var stats := {
+		"landmarks_saved": int(prog.get("saved", 3)),
+		"landmarks_total": int(prog.get("total", 3)),
+		"governor_defeated": true,
+		"president_label": pres_label.strip_edges(),
+	}
+	state_100_completed.emit(hub_id, state_code, state_name, stats)
+	if save_mgr != null and save_mgr.get("completed_100_states") is Array:
+		if (save_mgr.get("completed_100_states") as Array).size() >= 50:
+			campaign_victory_50_states.emit()
 
 
 func complete_side_mission(hub_id: String, skill_tree: Node = null, loot_parent: Node3D = null, drop_pos: Vector3 = Vector3.ZERO) -> bool:

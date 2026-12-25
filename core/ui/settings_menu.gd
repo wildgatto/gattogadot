@@ -7,6 +7,7 @@ extends CanvasLayer
 signal closed()
 
 const SETTINGS_PATH: String = "user://settings.cfg"
+const VideoCutscenePlayerScript = preload("res://core/cutscenes/video_cutscene_player.gd")
 
 var graphics_preset: String = "high"  # "high" | "laptop_low"
 var display_mode: int = 0  # 0=Windowed, 1=Borderless, 2=Fullscreen
@@ -33,6 +34,7 @@ var _sens_val_lbl: Label = null
 var _sandbox_sidekicks_cb: CheckBox = null
 var _chaos_events_cb: CheckBox = null
 var _big_head_cb: CheckBox = null
+var _gallery_list: VBoxContainer = null
 
 
 func _ready() -> void:
@@ -239,6 +241,32 @@ func _build_ui() -> void:
 	replay_row.add_child(replay_btn)
 	body.add_child(replay_row)
 
+	# Cutscene Gallery
+	var gal_sep := HSeparator.new()
+	body.add_child(gal_sep)
+
+	var gal_header := Label.new()
+	gal_header.text = "CUTSCENE GALLERY"
+	gal_header.add_theme_font_size_override("font_size", 16)
+	gal_header.modulate = Color(0.24, 0.92, 1.0)
+	body.add_child(gal_header)
+
+	var test_100_btn := Button.new()
+	test_100_btn.text = "Test Current State 100% Reel"
+	test_100_btn.custom_minimum_size = Vector2(0, 32)
+	test_100_btn.pressed.connect(func() -> void:
+		close_panel()
+		var scene := get_tree().current_scene
+		if scene != null and scene.has_method("preview_current_state_100_reel"):
+			scene.call("preview_current_state_100_reel")
+	)
+	body.add_child(test_100_btn)
+
+	_gallery_list = VBoxContainer.new()
+	_gallery_list.add_theme_constant_override("separation", 4)
+	body.add_child(_gallery_list)
+	_refresh_cutscene_gallery()
+
 	# Keybind reference
 	var sep := HSeparator.new()
 	body.add_child(sep)
@@ -324,6 +352,41 @@ func _sync_widgets() -> void:
 	if _big_head_cb:
 		_big_head_cb.button_pressed = big_head_mode
 		_big_head_cb.text = "On" if big_head_mode else "Off"
+	_refresh_cutscene_gallery()
+
+
+func _refresh_cutscene_gallery() -> void:
+	if _gallery_list == null:
+		return
+	for ch in _gallery_list.get_children():
+		ch.queue_free()
+	var videos: Array[String] = VideoCutscenePlayerScript.list_available_videos()
+	if videos.is_empty():
+		var info := Label.new()
+		info.text = "No .ogv videos found in packs/base_campaign/assets/video/ (in-engine flyby & comic fallbacks active)."
+		info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		info.add_theme_font_size_override("font_size", 12)
+		info.modulate = Color(0.74, 0.82, 0.90)
+		_gallery_list.add_child(info)
+		return
+	for fname in videos:
+		var row := HBoxContainer.new()
+		var lbl := Label.new()
+		lbl.text = fname
+		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		lbl.add_theme_font_size_override("font_size", 12)
+		row.add_child(lbl)
+		var pbtn := Button.new()
+		pbtn.text = "Play"
+		var file_copy := fname
+		pbtn.pressed.connect(func() -> void:
+			close_panel()
+			var vcp := get_tree().get_first_node_in_group("video_cutscene_player")
+			if vcp != null and vcp.has_method("play_named_video"):
+				vcp.call("play_named_video", file_copy, file_copy.get_basename(), false)
+		)
+		row.add_child(pbtn)
+		_gallery_list.add_child(row)
 
 
 func apply_all() -> void:

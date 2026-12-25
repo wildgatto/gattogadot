@@ -21,6 +21,7 @@ const VehicleSelectorUIScript = preload("res://core/vehicles/vehicle_selector_ui
 const VehiclePadScript = preload("res://core/vehicles/vehicle_pad.gd")
 const SidekickAIScript = preload("res://core/companions/sidekick_ai.gd")
 const CutsceneDirectorScript = preload("res://core/cutscenes/cutscene_director.gd")
+const VideoCutscenePlayerScript = preload("res://core/cutscenes/video_cutscene_player.gd")
 const ChaosEventsManagerScript = preload("res://core/world/chaos_events.gd")
 const WackyGadgetsScript = preload("res://core/combat/wacky_gadgets.gd")
 const LootPickupScene: PackedScene = preload("res://core/combat/loot_pickup.tscn")
@@ -66,6 +67,7 @@ var photo_mode: CanvasLayer = null
 var vehicle_selector_ui: CanvasLayer = null
 var active_sidekick: Node3D = null
 var cutscene_director: Node = null
+var video_cutscene_player: CanvasLayer = null
 var chaos_events: Node = null
 var wacky_gadgets: Node = null
 var _tutorial_aggro_pause_node: Node = null
@@ -142,6 +144,8 @@ func _ready() -> void:
 	mission_manager.stage_advanced.connect(_on_gov_mission_stage_advanced)
 	mission_manager.sidekick_unlocked.connect(_on_sidekick_unlocked_cutscene)
 	mission_manager.mission_completed.connect(_on_gov_mission_completed_cutscene)
+	mission_manager.state_100_completed.connect(_on_state_100_completed)
+	mission_manager.campaign_victory_50_states.connect(_on_campaign_victory_50_states)
 	if SaveManager != null:
 		SaveManager.set("_mission_manager", mission_manager)
 
@@ -191,6 +195,10 @@ func _ready() -> void:
 	cutscene_director = CutsceneDirectorScript.new()
 	cutscene_director.name = "CutsceneDirector"
 	add_child(cutscene_director)
+
+	video_cutscene_player = VideoCutscenePlayerScript.new()
+	video_cutscene_player.name = "VideoCutscenePlayer"
+	add_child(video_cutscene_player)
 
 	chaos_events = ChaosEventsManagerScript.new()
 	chaos_events.name = "ChaosEventsManager"
@@ -307,7 +315,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func is_overlay_open() -> bool:
 	return (
-		(cutscene_director != null and bool(cutscene_director.get("is_playing")))
+		(video_cutscene_player != null and bool(video_cutscene_player.get("is_playing")))
+		or (cutscene_director != null and bool(cutscene_director.get("is_playing")))
 		or (pause_menu != null and pause_menu.visible)
 		or (vehicle_selector_ui != null and vehicle_selector_ui.visible)
 		or _is_world_map_open()
@@ -425,8 +434,21 @@ func _apply_pending_start_mode() -> void:
 		_open_starting_state_selector()
 	elif mode == "tutorial":
 		_start_boot_camp_tutorial()
-	elif cutscene_director != null and cutscene_director.has_method("play_cold_open"):
-		cutscene_director.call("play_cold_open", false)
+	else:
+		_play_campaign_intro_cutscene()
+
+
+func _play_campaign_intro_cutscene() -> void:
+	if SaveManager != null and SaveManager.has_method("has_played_cutscene"):
+		if bool(SaveManager.call("has_played_cutscene", "intro_boot")):
+			return
+	if video_cutscene_player != null and video_cutscene_player.has_method("play_named_video"):
+		if bool(video_cutscene_player.call("play_named_video", "cutscene_intro_boot.ogv", "intro_boot", true)):
+			return
+	if cutscene_director != null and cutscene_director.has_method("play_cold_open"):
+		if bool(cutscene_director.call("play_cold_open", false)):
+			if SaveManager != null and SaveManager.has_method("mark_cutscene_played"):
+				SaveManager.call("mark_cutscene_played", "intro_boot")
 
 
 func _start_boot_camp_tutorial() -> void:
@@ -545,6 +567,15 @@ func _spawn_governor_for_hub(parent: Node3D, hub_id: String, pos: Vector3) -> vo
 	npc.set_mission_state(mission_manager.get_hub_mission_state(hub_id))
 	npc.interacted.connect(_on_governor_interacted)
 	_active_governor = npc
+	var hub_info: Dictionary = USWorldMap.get_hub(hub_id)
+	var corp_key := str(hub_info.get("megacorp", "omnisynergy")).to_lower().replace(" ", "_")
+	var alert_id := "megacorp_alert_%s" % corp_key
+	var played_alert := false
+	if SaveManager != null and SaveManager.has_method("has_played_cutscene"):
+		played_alert = bool(SaveManager.call("has_played_cutscene", alert_id))
+	if not played_alert and video_cutscene_player != null and video_cutscene_player.has_method("play_named_video"):
+		if bool(video_cutscene_player.call("play_named_video", "cutscene_megacorp_alert.ogv", alert_id, true)):
+			return
 	if cutscene_director != null and cutscene_director.has_method("play_boss_intro"):
 		var gname := str(gdata.get("name", "STATE GOVERNOR"))
 		var gtitle := str(gdata.get("title", "Regional Executive Proxy"))
@@ -596,13 +627,70 @@ func _on_gov_mission_stage_advanced(_hub_id: String, new_stage: int, _stage_titl
 	if not hud_text.is_empty():
 		_active_region_banner = hud_text
 		_update_minimap_and_ticker()
-	if new_stage == 3 and cutscene_director != null and cutscene_director.has_method("play_boss_intro"):
-		var boss_node := get_tree().get_first_node_in_group("bosses") as Node3D
-		if boss_node == null:
-			boss_node = get_tree().get_first_node_in_group("evil_ai_harvesters") as Node3D
-		if boss_node != null:
-			var bname := str(boss_node.call("get_display_name")) if boss_node.has_method("get_display_name") else "Evil AI Harvester"
-			cutscene_director.call("play_boss_intro", boss_node, bname, "Chief Compliance Harvester", "", "stage3_%s" % _hub_id)
+	if new_stage == 3:
+		var played_harv := false
+		if SaveManager != null and SaveManager.has_method("has_played_cutscene"):
+			played_harv = bool(SaveManager.call("has_played_cutscene", "harvester_arrival"))
+		if not played_harv and video_cutscene_player != null and video_cutscene_player.has_method("play_named_video"):
+			if bool(video_cutscene_player.call("play_named_video", "cutscene_harvester_arrival.ogv", "harvester_arrival", true)):
+				return
+		if cutscene_director != null and cutscene_director.has_method("play_boss_intro"):
+			var boss_node := get_tree().get_first_node_in_group("bosses") as Node3D
+			if boss_node == null:
+				boss_node = get_tree().get_first_node_in_group("evil_ai_harvesters") as Node3D
+			if boss_node != null:
+				var bname := str(boss_node.call("get_display_name")) if boss_node.has_method("get_display_name") else "Evil AI Harvester"
+				cutscene_director.call("play_boss_intro", boss_node, bname, "Chief Compliance Harvester", "", "stage3_%s" % _hub_id)
+
+
+func collect_state_landmark_positions() -> Array[Vector3]:
+	var positions: Array[Vector3] = []
+	var seen_ids: Dictionary = {}
+	for n in get_tree().get_nodes_in_group("landmark_consoles"):
+		if not (n is Node3D) or not is_instance_valid(n):
+			continue
+		var lid := str(n.get_meta("landmark_id", ""))
+		if not lid.is_empty() and seen_ids.has(lid):
+			continue
+		if not lid.is_empty():
+			seen_ids[lid] = true
+		positions.append((n as Node3D).global_position)
+		if positions.size() >= 3:
+			return positions
+	if positions.is_empty():
+		var base_pos := _active_governor.global_position if (_active_governor != null and is_instance_valid(_active_governor)) else (player.global_position if player != null else Vector3.ZERO)
+		positions.append(base_pos + Vector3(0.0, 0.0, -18.0))
+		positions.append(base_pos + Vector3(-28.0, 0.0, -34.0))
+		positions.append(base_pos + Vector3(28.0, 0.0, -34.0))
+	return positions
+
+
+func _on_state_100_completed(_hub_id: String, state_code: String, state_name: String, stats: Dictionary) -> void:
+	if video_cutscene_player != null and video_cutscene_player.has_method("play_state_100_celebration"):
+		video_cutscene_player.call("play_state_100_celebration", state_code, state_name, collect_state_landmark_positions(), stats)
+
+
+func _on_campaign_victory_50_states() -> void:
+	if video_cutscene_player != null and video_cutscene_player.has_method("play_named_video"):
+		if bool(video_cutscene_player.call("play_named_video", "cutscene_campaign_victory.ogv", "campaign_victory", true)):
+			return
+	if cutscene_director != null and cutscene_director.has_method("play_state_liberation_reel"):
+		var pos := player.global_position if player != null else Vector3.ZERO
+		cutscene_director.call("play_state_liberation_reel", pos, "ALL 50 STATES", "All Megacorps")
+
+
+func preview_current_state_100_reel() -> void:
+	var hub: Dictionary = USWorldMap.get_hub(_active_hub_id)
+	var state_code := str(hub.get("state_code", "NY")).to_upper()
+	var state_name := str(hub.get("name", _active_hub_id))
+	var stats := {
+		"landmarks_saved": 3,
+		"landmarks_total": 3,
+		"governor_defeated": true,
+		"president_label": "Preview Mode",
+	}
+	if video_cutscene_player != null and video_cutscene_player.has_method("play_state_100_celebration"):
+		video_cutscene_player.call("play_state_100_celebration", state_code, state_name, collect_state_landmark_positions(), stats)
 
 
 func _on_sidekick_unlocked_cutscene(sidekick_data: Dictionary) -> void:
