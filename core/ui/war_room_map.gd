@@ -285,6 +285,9 @@ func fast_travel_to(hub_id: String, landmark_id: String = "", offset_xz: Vector2
 			else:
 				_player_node.position = spawn_pos
 
+	set_open(false)
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
 	if landmark_id.is_empty():
 		fast_travel_requested.emit(rid)
 	else:
@@ -860,12 +863,12 @@ func _on_travel_pressed() -> void:
 func _deploy_or_travel(hub_id: String, landmark_id: String, offset_xz: Vector2) -> void:
 	if starting_state_mode:
 		set_starting_state_mode(false)
-		var sm := get_node_or_null("/root/SaveManager")
-		if sm != null:
-			if sm.has_method("discover_hub"):
-				sm.call("discover_hub", hub_id)
-			if sm.has_method("save_profile"):
-				sm.call("save_profile")
+	var sm := get_node_or_null("/root/SaveManager")
+	if sm != null:
+		if sm.has_method("discover_hub"):
+			sm.call("discover_hub", hub_id)
+		if sm.has_method("save_profile"):
+			sm.call("save_profile")
 	fast_travel_to(hub_id, landmark_id, offset_xz)
 
 

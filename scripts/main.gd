@@ -134,6 +134,8 @@ func _ready() -> void:
 		world_map_ui.connect("fast_travel_target_requested", _on_fast_travel_target_requested)
 	if world_map_ui.has_signal("scrapyard_hub_requested"):
 		world_map_ui.connect("scrapyard_hub_requested", enter_scrapyard_hub)
+	if world_map_ui.has_signal("map_toggled"):
+		world_map_ui.connect("map_toggled", _on_world_map_toggled)
 
 	workbench = WeaponWorkbenchScript.new()
 	workbench.name = "WeaponWorkbench"
@@ -348,6 +350,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif code == KEY_ESCAPE:
 		if (_active_hub_node != null and is_instance_valid(_active_hub_node) and _active_hub_node.has_method("is_popup_open") and bool(_active_hub_node.call("is_popup_open"))) or _is_world_map_open() or (workbench_ui != null and workbench_ui.visible) or (skill_tree_ui != null and skill_tree_ui.visible) or (mod_manager_ui != null and mod_manager_ui.visible):
 			_close_overlay_set()
+			_release_tutorial_aggro_pause()
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 			if get_viewport():
 				get_viewport().set_input_as_handled()
@@ -604,6 +607,15 @@ func _toggle_world_map() -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
+func _on_world_map_toggled(open_state: bool) -> void:
+	if open_state:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	else:
+		_release_tutorial_aggro_pause()
+		if not is_overlay_open():
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
 func _apply_pending_start_mode() -> void:
 	if player != null and player.has_method("reset_spawn_invulnerability"):
 		player.call("reset_spawn_invulnerability", 3.0)
@@ -622,8 +634,8 @@ func _apply_pending_start_mode() -> void:
 				SaveManager.current_hub_id = _active_hub_id
 			_sync_hud_from_player()
 			_update_minimap_and_ticker()
-	elif mode == "state_select":
-		_open_starting_state_selector()
+	elif mode == "war_room" or mode == "state_select":
+		call_deferred("_open_war_room_on_start")
 	elif mode == "tutorial":
 		_start_boot_camp_tutorial()
 	elif mode == "scrapyard_hub":
@@ -632,6 +644,27 @@ func _apply_pending_start_mode() -> void:
 		enter_harvester_gauntlet()
 	else:
 		_play_campaign_intro_cutscene()
+
+
+func _open_war_room_on_start() -> void:
+	if tutorial_hud != null and tutorial_hud.has_method("stop_tutorial"):
+		tutorial_hud.call("stop_tutorial")
+	if _tutorial_aggro_pause_node == null:
+		_tutorial_aggro_pause_node = Node.new()
+		_tutorial_aggro_pause_node.name = "TutorialAggroPause"
+		_tutorial_aggro_pause_node.add_to_group("tutorial_aggro_paused")
+		add_child(_tutorial_aggro_pause_node)
+	_close_overlay_set()
+	if world_map_ui != null:
+		if world_map_ui.has_method("set_starting_state_mode"):
+			world_map_ui.call("set_starting_state_mode", false)
+		if world_map_ui.has_method("set_top_tab"):
+			world_map_ui.call("set_top_tab", "map")
+		if world_map_ui.has_method("set_open"):
+			world_map_ui.call("set_open", true)
+		else:
+			world_map_ui.visible = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
 func enter_scrapyard_hub(trigger_autosave: bool = true) -> void:

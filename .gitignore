@@ -43,3 +43,7 @@ packs/base_campaign/assets/models/landmarks/*.glb*.glb.import
 *.gd.uid
 *.png
 *.import
+# Heavy binary 3D models & video cutscenes (synced via rsync / releases)
+*.glb
+*.ogv
+*.mp4

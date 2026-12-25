@@ -127,6 +127,8 @@ func _build_menu_ui() -> void:
 
 	vbox.add_child(_make_menu_button("New Game", _on_new_game))
 
+	vbox.add_child(_make_menu_button("Boot Camp Tutorial", _start_tutorial))
+
 	_continue_btn = _make_menu_button("Continue", _on_continue)
 	vbox.add_child(_continue_btn)
 
@@ -232,11 +234,14 @@ func _build_intro_overlay() -> void:
 
 
 func _on_new_game() -> void:
-	_intro_active = true
+	_intro_active = false
 	if _intro_overlay:
-		_intro_overlay.visible = true
-	if AudioManager != null and AudioManager.has_method("play_vo_campaign_intro"):
-		AudioManager.play_vo_campaign_intro()
+		_intro_overlay.visible = false
+	if SaveManager != null:
+		SaveManager.pending_restore_player_state = {}
+		SaveManager.pending_starting_hub_id = ""
+		SaveManager.pending_start_mode = "war_room"
+	_deploy_to_world()
 
 
 func _close_intro_overlay() -> void:
@@ -247,6 +252,7 @@ func _close_intro_overlay() -> void:
 
 func _start_tutorial() -> void:
 	if SaveManager != null:
+		SaveManager.pending_restore_player_state = {}
 		SaveManager.pending_start_mode = "tutorial"
 		SaveManager.pending_starting_hub_id = "nyc_spire"
 	_deploy_to_world()
@@ -254,7 +260,8 @@ func _start_tutorial() -> void:
 
 func _skip_to_state_selector() -> void:
 	if SaveManager != null:
-		SaveManager.pending_start_mode = "state_select"
+		SaveManager.pending_restore_player_state = {}
+		SaveManager.pending_start_mode = "war_room"
 		SaveManager.pending_starting_hub_id = ""
 	_deploy_to_world()
 
