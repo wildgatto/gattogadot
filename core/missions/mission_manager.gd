@@ -255,7 +255,10 @@ func advance_progress(amount: int = 1) -> void:
 		return
 	current_progress = mini(current_progress + maxi(0, amount), target_count)
 	if current_progress >= target_count:
-		if current_stage == 1:
+		if _active_world_parent == null:
+			is_ready_to_turn_in = true
+			mission_state_changed.emit(active_hub_id, "ready_to_turn_in", get_hud_objective_text())
+		elif current_stage == 1:
 			_award_mid_mission_pulse(1)
 			_transition_to_stage(2)
 		elif current_stage == 2:
@@ -574,7 +577,11 @@ func get_side_mission(hub_id: String) -> Dictionary:
 
 
 func is_side_mission_completed(hub_id: String) -> bool:
-	return completed_side_hubs.has(hub_id)
+	if completed_side_hubs.has(hub_id):
+		return true
+	var sm := get_side_mission(hub_id)
+	var smid := str(sm.get("id", ""))
+	return not smid.is_empty() and completed_side_mission_ids.has(smid)
 
 
 func get_side_mission_state(hub_id: String) -> String:

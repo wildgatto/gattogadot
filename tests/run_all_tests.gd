@@ -6,9 +6,6 @@ extends SceneTree
 const WEAPON_PARTS_PATH := "res://packs/base_campaign/loot/weapon_parts.json"
 const COMPLIANCE_CAMPAIGN_PATH := "res://packs/base_campaign/campaigns/compliance_override.json"
 const GlbModelLoaderScript = preload("res://core/world/glb_model_loader.gd")
-const CombatVFXScript = preload("res://core/combat/combat_vfx.gd")
-const StylizedMaterialLibScript = preload("res://core/visuals/stylized_material_lib.gd")
-const StateTerrainBuilderScript = preload("res://core/world/builders/state_terrain_builder.gd")
 
 var _passed: int = 0
 var _failed: int = 0
@@ -64,10 +61,6 @@ func _run_all() -> void:
 	_test_milestone8_governors_and_missions()
 	_test_glb_loader_upgrades()
 	_test_asset_and_scene_integrity()
-	CombatVFXScript.clear_pools()
-	StylizedMaterialLibScript.clear_caches()
-	StateTerrainBuilderScript.noise_cache.clear()
-	StateTerrainBuilderScript.trimesh_shape_cache.clear()
 	GlbModelLoaderScript.clear_caches()
 
 
@@ -1103,6 +1096,14 @@ func _test_phase7d_live_overlays_and_hotkeys() -> void:
 		return
 	var inst := main_scene.instantiate()
 	root.add_child(inst)
+
+	# Dismiss any auto-started intro cutscene so live gameplay hotkeys are active.
+	var vcp := inst.get_node_or_null("VideoCutscenePlayer")
+	if vcp != null and bool(vcp.get("is_playing")) and vcp.has_method("stop_cutscene"):
+		vcp.call("stop_cutscene", false)
+	var cd := inst.get_node_or_null("CutsceneDirector")
+	if cd != null and bool(cd.get("is_playing")) and cd.has_method("abort_cutscene"):
+		cd.call("abort_cutscene", true)
 
 	var map_ui := inst.get_node_or_null("WorldMapUI") as CanvasLayer
 	var wb_ui := inst.get_node_or_null("WorkbenchUI") as CanvasLayer

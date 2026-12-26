@@ -186,6 +186,7 @@ static func build_hub_set_piece(parent: Node3D, hub_id: String, anchor_y: float 
 			LandmarkBuilder.spawn_side_mission_terminal(root, hub_id, epos + Vector3(6.0, 0.0, 12.0), entry_name)
 			var ep := LandmarkBuilder.build_scheme_prop(root, hub_id, epos, "", entry_id, entry_mission_id)
 			if idx == 0:
+				ep.name = "SchemeProp_%s" % hub_id
 				scheme_prop = ep
 
 		landmark_positions.append({

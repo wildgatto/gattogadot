@@ -1858,6 +1858,21 @@ func _load_neon_megacity_plaza() -> void:
 	ally_drone.position = Vector3(4.5, 3.6, -8.5)
 	plaza.add_child(ally_drone)
 
+	# 3 hostile CorpEnforcers patrolling the plaza
+	var enforcer_positions := [
+		Vector3(-8.5, 0.1, -14.0),
+		Vector3(0.5, 0.1, -17.5),
+		Vector3(8.5, 0.1, -14.5),
+	]
+	for e_idx in range(enforcer_positions.size()):
+		var enforcer := EnemyBaseScript.new()
+		enforcer.name = "CorpEnforcer_%d" % e_idx
+		enforcer.enemy_id = "corp_enforcer"
+		enforcer.faction = "HOSTILE"
+		enforcer.body_color = StylizedMeshFactory.HOSTILE_RED
+		enforcer.position = enforcer_positions[e_idx]
+		plaza.add_child(enforcer)
+
 	# 8-Tier Evil AI Harvester Showcase Gauntlet (starts with Tier 1 Scrapper)
 	_active_showcase_parent = plaza
 	_showcase_tier = 0
