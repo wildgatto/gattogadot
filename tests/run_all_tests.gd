@@ -5,6 +5,7 @@ extends SceneTree
 
 const WEAPON_PARTS_PATH := "res://packs/base_campaign/loot/weapon_parts.json"
 const COMPLIANCE_CAMPAIGN_PATH := "res://packs/base_campaign/campaigns/compliance_override.json"
+const GlbModelLoaderScript = preload("res://core/world/glb_model_loader.gd")
 
 var _passed: int = 0
 var _failed: int = 0
@@ -58,6 +59,9 @@ func _run_all() -> void:
 	_test_phase7c_world_map_and_fast_travel()
 	_test_phase7d_live_overlays_and_hotkeys()
 	_test_milestone8_governors_and_missions()
+	_test_glb_loader_upgrades()
+	_test_asset_and_scene_integrity()
+	GlbModelLoaderScript.clear_caches()
 
 
 func _collect_json_files(dir_path: String, out: Array[String]) -> void:
@@ -98,6 +102,172 @@ func _test_json_files() -> void:
 				var d: Dictionary = parsed
 				_assert(d.has("id") and d.has("name") and d.has("version"), "manifest.json missing id/name/version: %s" % path)
 	print("[OK] JSON validation: %d/%d parsed cleanly" % [valid_count, files.size()])
+
+
+func _collect_files_by_ext(dir_path: String, exts: Array[String], out: Array[String]) -> void:
+	var dir := DirAccess.open(dir_path)
+	if dir == null:
+		return
+	dir.list_dir_begin()
+	var name := dir.get_next()
+	while name != "":
+		if not name.begins_with("."):
+			if name == "addons" or name == "prototypes":
+				name = dir.get_next()
+				continue
+			var full := dir_path.path_join(name)
+			if dir.current_is_dir():
+				_collect_files_by_ext(full, exts, out)
+			else:
+				for ext in exts:
+					if name.ends_with(ext):
+						out.append(full)
+						break
+		name = dir.get_next()
+	dir.list_dir_end()
+
+
+func _test_glb_loader_upgrades() -> void:
+	# 1. Stylized pass clamps roughness/metallic and attaches hull outline next_pass
+	var prev_low := bool(GlbModelLoaderScript.laptop_low_mode)
+	GlbModelLoaderScript.set_laptop_low_mode(false)
+	var holder := Node3D.new()
+	var mi := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	var mat := StandardMaterial3D.new()
+	mat.roughness = 0.1
+	mat.metallic = 0.95
+	box.material = mat
+	mi.mesh = box
+	holder.add_child(mi)
+	GlbModelLoaderScript.apply_stylized_pass(holder, true)
+	var styled := mi.get_surface_override_material(0) as BaseMaterial3D
+	_assert(styled != null, "apply_stylized_pass should assign duplicated surface override")
+	if styled != null:
+		_assert(styled.roughness >= 0.58, "Stylized roughness floor should be >= 0.58 (got %.2f)" % styled.roughness)
+		_assert(styled.metallic <= 0.45, "Stylized metallic cap should be <= 0.45 (got %.2f)" % styled.metallic)
+		_assert(styled.next_pass is ShaderMaterial, "Stylized pass should attach hull_ink_outline ShaderMaterial when enabled")
+	holder.free()
+
+	# 2. Laptop low mode skips next_pass assignment
+	GlbModelLoaderScript.set_laptop_low_mode(true)
+	var holder_low := Node3D.new()
+	var mi_low := MeshInstance3D.new()
+	var box_low := BoxMesh.new()
+	var mat_low := StandardMaterial3D.new()
+	mat_low.roughness = 0.2
+	mat_low.metallic = 0.9
+	box_low.material = mat_low
+	mi_low.mesh = box_low
+	holder_low.add_child(mi_low)
+	GlbModelLoaderScript.apply_stylized_pass(holder_low, true)
+	var styled_low := mi_low.get_surface_override_material(0) as BaseMaterial3D
+	_assert(styled_low != null and styled_low.next_pass == null, "laptop_low_mode should skip attaching next_pass outline")
+	holder_low.free()
+	GlbModelLoaderScript.set_laptop_low_mode(prev_low)
+
+	# 3. Smart subfolder fallback finds existing GLB across fallback dirs
+	var sample_glb := ""
+	for dpath in GlbModelLoaderScript.FALLBACK_MODEL_DIRS:
+		var da := DirAccess.open(dpath)
+		if da == null:
+			continue
+		da.list_dir_begin()
+		var fn := da.get_next()
+		while fn != "":
+			if not da.current_is_dir() and fn.to_lower().ends_with(".glb"):
+				sample_glb = fn
+				break
+			fn = da.get_next()
+		da.list_dir_end()
+		if not sample_glb.is_empty():
+			break
+	if not sample_glb.is_empty():
+		var fake_path := "res://packs/base_campaign/assets/models/wrong_folder/" + sample_glb
+		var resolved := str(GlbModelLoaderScript.resolve_glb_path(fake_path))
+		_assert(not resolved.is_empty() and resolved.ends_with(sample_glb), "resolve_glb_path should find %s via fallback dir" % sample_glb)
+		_assert(bool(GlbModelLoaderScript.glb_exists(fake_path)), "glb_exists should return true via fallback dir")
+	_assert(str(GlbModelLoaderScript.resolve_glb_path("res://does_not_exist_xyz_999.glb")).is_empty(), "resolve_glb_path should return empty for missing file")
+
+	# 4. clear_caches frees orphan prototypes and clears dictionaries
+	var proto := Node3D.new()
+	GlbModelLoaderScript._node_cache["__test_proto__"] = proto
+	GlbModelLoaderScript._packed_cache["__test_packed__"] = PackedScene.new()
+	GlbModelLoaderScript.clear_caches()
+	_assert(not is_instance_valid(proto), "clear_caches should free prototype Node3D in _node_cache")
+	_assert(GlbModelLoaderScript._node_cache.is_empty() and GlbModelLoaderScript._packed_cache.is_empty(), "clear_caches should empty both caches")
+	print("[OK] GlbModelLoader upgrades: stylized pass, laptop_low_mode, subfolder fallback, clear_caches verified")
+
+
+func _test_asset_and_scene_integrity() -> void:
+	# 1. Scan core/, scripts/, scenes/ (excluding addons/ and prototypes/) for broken preload() / ext_resource paths
+	var files: Array[String] = []
+	for root_dir in ["res://core", "res://scripts", "res://scenes"]:
+		_collect_files_by_ext(root_dir, [".gd", ".tscn"], files)
+
+	var preload_re := RegEx.new()
+	preload_re.compile("preload\\(\\s*\"(res://[^\"]+)\"\\s*\\)")
+	var ext_re := RegEx.new()
+	ext_re.compile("\\[ext_resource[^\\]]*path=\"(res://[^\"]+)\"")
+
+	var checked_refs := 0
+	var broken_refs: Array[String] = []
+	for fpath in files:
+		var f := FileAccess.open(fpath, FileAccess.READ)
+		if f == null:
+			continue
+		var text := f.get_as_text()
+		var re := ext_re if fpath.ends_with(".tscn") else preload_re
+		for m in re.search_all(text):
+			var target := m.get_string(1)
+			checked_refs += 1
+			var global_target := ProjectSettings.globalize_path(target)
+			if not ResourceLoader.exists(target) and not FileAccess.file_exists(global_target):
+				broken_refs.append("%s -> %s" % [fpath, target])
+	_assert(broken_refs.is_empty(), "Found %d broken asset/scene references: %s" % [broken_refs.size(), ", ".join(broken_refs)])
+
+	# 2. Verify Pack E textures (tex_*.jpg) and Pack J/M UI art (*.jpg) exist and load cleanly
+	var tex_dir_path := "res://packs/base_campaign/assets/textures"
+	var tex_checked := 0
+	var tex_dir := DirAccess.open(tex_dir_path)
+	_assert(tex_dir != null, "Textures directory missing: %s" % tex_dir_path)
+	if tex_dir != null:
+		tex_dir.list_dir_begin()
+		var fname := tex_dir.get_next()
+		while fname != "":
+			if not tex_dir.current_is_dir() and fname.begins_with("tex_") and fname.to_lower().ends_with(".jpg"):
+				var p := tex_dir_path.path_join(fname)
+				var g := ProjectSettings.globalize_path(p)
+				var exists_ok := FileAccess.file_exists(g) or FileAccess.file_exists(p)
+				_assert(exists_ok, "Pack E texture missing on disk: %s" % p)
+				var loaded := ResourceLoader.load(p) if ResourceLoader.exists(p) else Image.load_from_file(g)
+				_assert(loaded != null, "Pack E texture failed to load: %s" % p)
+				tex_checked += 1
+			fname = tex_dir.get_next()
+		tex_dir.list_dir_end()
+	_assert(tex_checked > 0, "Expected at least 1 Pack E tex_*.jpg texture")
+
+	var art_dir_path := "res://packs/base_campaign/assets/ui_art"
+	var art_checked := 0
+	var art_dir := DirAccess.open(art_dir_path)
+	_assert(art_dir != null, "UI art directory missing: %s" % art_dir_path)
+	if art_dir != null:
+		art_dir.list_dir_begin()
+		var afname := art_dir.get_next()
+		while afname != "":
+			if not art_dir.current_is_dir() and afname.to_lower().ends_with(".jpg"):
+				var ap := art_dir_path.path_join(afname)
+				var ag := ProjectSettings.globalize_path(ap)
+				var aexists := FileAccess.file_exists(ag) or FileAccess.file_exists(ap)
+				_assert(aexists, "Pack J/M UI art missing on disk: %s" % ap)
+				var aloaded := ResourceLoader.load(ap) if ResourceLoader.exists(ap) else Image.load_from_file(ag)
+				_assert(aloaded != null, "Pack J/M UI art failed to load: %s" % ap)
+				art_checked += 1
+			afname = art_dir.get_next()
+		art_dir.list_dir_end()
+	_assert(art_checked > 0, "Expected at least 1 Pack J/M ui_art/*.jpg asset")
+
+	print("[OK] Asset & Scene Integrity: %d refs scanned (0 broken), %d Pack E textures, %d UI art assets verified" % [checked_refs, tex_checked, art_checked])
 
 
 func _test_weapon_generator() -> void:

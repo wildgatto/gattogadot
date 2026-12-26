@@ -1,3 +1,4 @@
+class_name GlbModelLoader
 extends RefCounted
 
 ## Unified runtime .glb loader with in-memory caching.
@@ -11,18 +12,136 @@ const LANDMARKS_DIR: String = "res://packs/base_campaign/assets/models/landmarks
 const PROPS_AND_UNITS_DIR: String = "res://packs/base_campaign/assets/models/props_and_units"
 const VEHICLES_DIR: String = "res://packs/base_campaign/assets/models/vehicles"
 const WEAPONS_DIR: String = "res://packs/base_campaign/assets/models/weapons"
+const ENEMIES_DIR: String = "res://packs/base_campaign/assets/models/enemies"
+const NPCS_DIR: String = "res://packs/base_campaign/assets/models/npcs"
+const BUILDINGS_DIR: String = "res://packs/base_campaign/assets/models/buildings"
+
+const FALLBACK_MODEL_DIRS: Array[String] = [
+	WEAPONS_DIR,
+	ENEMIES_DIR,
+	PROPS_AND_UNITS_DIR,
+	NPCS_DIR,
+	VEHICLES_DIR,
+	BUILDINGS_DIR,
+]
+
+const HULL_OUTLINE_SHADER_PATH: String = "res://core/visuals/hull_ink_outline.gdshader"
+const STYLIZED_ROUGHNESS_FLOOR: float = 0.58
+const STYLIZED_METALLIC_CAP: float = 0.45
+
+static var laptop_low_mode: bool = false
 
 static var _packed_cache: Dictionary = {}
 static var _node_cache: Dictionary = {}
+static var _outline_material: ShaderMaterial = null
+static var _outline_load_attempted: bool = false
 
 
-static func glb_exists(res_path: String) -> bool:
+static func set_laptop_low_mode(enabled: bool) -> void:
+	laptop_low_mode = enabled
+
+
+static func _get_outline_material() -> ShaderMaterial:
+	if _outline_material != null:
+		return _outline_material
+	if _outline_load_attempted:
+		return null
+	_outline_load_attempted = true
+	if ResourceLoader.exists(HULL_OUTLINE_SHADER_PATH):
+		var sh := ResourceLoader.load(HULL_OUTLINE_SHADER_PATH) as Shader
+		if sh != null:
+			var mat := ShaderMaterial.new()
+			mat.shader = sh
+			_outline_material = mat
+			return _outline_material
+	return null
+
+
+static func clear_caches() -> void:
+	for proto in _node_cache.values():
+		if proto is Node and is_instance_valid(proto):
+			var n := proto as Node
+			if n.is_inside_tree():
+				n.queue_free()
+			else:
+				n.free()
+	_packed_cache.clear()
+	_node_cache.clear()
+
+
+static func apply_stylized_pass(root: Node3D, enable_outline: bool = true) -> void:
+	if root == null:
+		return
+	var use_outline := enable_outline and not laptop_low_mode
+	var outline_mat: ShaderMaterial = _get_outline_material() if use_outline else null
+	var stack: Array[Node] = [root]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		if cur is MeshInstance3D:
+			var mi := cur as MeshInstance3D
+			if not mi.has_meta("_glb_stylized"):
+				_stylize_mesh_instance(mi, outline_mat)
+				mi.set_meta("_glb_stylized", true)
+		for ch in cur.get_children():
+			stack.append(ch)
+
+
+static func _stylize_mesh_instance(mi: MeshInstance3D, outline_mat: ShaderMaterial) -> void:
+	if mi.material_override != null:
+		if mi.material_override.next_pass == null and mi.material_override is BaseMaterial3D:
+			var dup_ov := (mi.material_override as BaseMaterial3D).duplicate() as BaseMaterial3D
+			dup_ov.roughness = maxf(dup_ov.roughness, STYLIZED_ROUGHNESS_FLOOR)
+			dup_ov.metallic = minf(dup_ov.metallic, STYLIZED_METALLIC_CAP)
+			if outline_mat != null:
+				dup_ov.next_pass = outline_mat
+			mi.material_override = dup_ov
+		return
+	if mi.mesh == null:
+		return
+	var surf_count := mi.mesh.get_surface_count()
+	for i in range(surf_count):
+		var src_mat: Material = mi.get_surface_override_material(i)
+		if src_mat == null:
+			src_mat = mi.mesh.surface_get_material(i)
+		if src_mat == null:
+			continue
+		if src_mat.next_pass != null:
+			continue
+		if src_mat is BaseMaterial3D:
+			var dup := (src_mat as BaseMaterial3D).duplicate() as BaseMaterial3D
+			dup.roughness = maxf(dup.roughness, STYLIZED_ROUGHNESS_FLOOR)
+			dup.metallic = minf(dup.metallic, STYLIZED_METALLIC_CAP)
+			if outline_mat != null:
+				dup.next_pass = outline_mat
+			mi.set_surface_override_material(i, dup)
+
+
+static func _raw_glb_exists(res_path: String) -> bool:
 	if res_path.is_empty():
 		return false
 	if ResourceLoader.exists(res_path):
 		return true
 	var global_path := ProjectSettings.globalize_path(res_path)
 	return FileAccess.file_exists(global_path) or FileAccess.file_exists(res_path)
+
+
+static func resolve_glb_path(res_path: String) -> String:
+	if res_path.is_empty():
+		return ""
+	if _raw_glb_exists(res_path):
+		return res_path
+	var fname := res_path.get_file()
+	if fname.is_empty():
+		return ""
+	for fallback_dir in FALLBACK_MODEL_DIRS:
+		var candidate := fallback_dir.path_join(fname)
+		if candidate != res_path and _raw_glb_exists(candidate):
+			return candidate
+	return ""
+
+
+static func glb_exists(res_path: String) -> bool:
+	return not resolve_glb_path(res_path).is_empty()
 
 
 static func load_glb_if_exists(res_path: String) -> Node3D:
@@ -32,36 +151,43 @@ static func load_glb_if_exists(res_path: String) -> Node3D:
 
 
 static func load_glb(res_path: String) -> Node3D:
-	if res_path.is_empty():
+	var resolved := resolve_glb_path(res_path)
+	if resolved.is_empty():
 		return null
 
-	if _packed_cache.has(res_path):
-		var cached_ps := _packed_cache[res_path] as PackedScene
+	if _packed_cache.has(resolved):
+		var cached_ps := _packed_cache[resolved] as PackedScene
 		if cached_ps != null:
 			var inst := cached_ps.instantiate()
 			if inst is Node3D:
-				return inst as Node3D
+				var n3d := inst as Node3D
+				apply_stylized_pass(n3d)
+				return n3d
 
-	if _node_cache.has(res_path):
-		var cached_node := _node_cache[res_path] as Node3D
+	if _node_cache.has(resolved):
+		var cached_node := _node_cache[resolved] as Node3D
 		if cached_node != null and is_instance_valid(cached_node):
 			var dup := cached_node.duplicate()
 			if dup is Node3D:
-				return dup as Node3D
+				var n3d := dup as Node3D
+				apply_stylized_pass(n3d)
+				return n3d
 
 	# 1. Try imported resource first
-	if ResourceLoader.exists(res_path):
-		var res := ResourceLoader.load(res_path)
+	if ResourceLoader.exists(resolved):
+		var res := ResourceLoader.load(resolved)
 		if res is PackedScene:
 			var ps := res as PackedScene
-			_packed_cache[res_path] = ps
+			_packed_cache[resolved] = ps
 			var inst := ps.instantiate()
 			if inst is Node3D:
-				return inst as Node3D
+				var n3d := inst as Node3D
+				apply_stylized_pass(n3d)
+				return n3d
 
 	# 2. Fallback: load directly from disk via GLTFDocument
-	var global_path := ProjectSettings.globalize_path(res_path)
-	if FileAccess.file_exists(global_path) or FileAccess.file_exists(res_path):
+	var global_path := ProjectSettings.globalize_path(resolved)
+	if FileAccess.file_exists(global_path) or FileAccess.file_exists(resolved):
 		var doc := GLTFDocument.new()
 		var state := GLTFState.new()
 		var err := doc.append_from_file(global_path, state)
@@ -69,10 +195,12 @@ static func load_glb(res_path: String) -> Node3D:
 			var generated := doc.generate_scene(state)
 			if generated is Node3D:
 				var proto := generated as Node3D
-				_node_cache[res_path] = proto
+				_node_cache[resolved] = proto
 				var dup := proto.duplicate()
 				if dup is Node3D:
-					return dup as Node3D
+					var n3d := dup as Node3D
+					apply_stylized_pass(n3d)
+					return n3d
 
 	return null
 

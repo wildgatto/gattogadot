@@ -58,6 +58,7 @@ const AtmosphereWeatherManagerScript = preload("res://core/world/atmosphere_weat
 const GamepadInputManagerScript = preload("res://core/input/gamepad_input_manager.gd")
 const RadialWheelUIScript = preload("res://core/ui/radial_wheel_ui.gd")
 const FactionReputationScript = preload("res://core/rpg/faction_reputation.gd")
+const GlbModelLoaderScript = preload("res://core/world/glb_model_loader.gd")
 const SUNSET_HDRI_PATH := "res://packs/base_campaign/assets/environments/hdri/industrial_sunset_puresky_2k.exr"
 const CLEAR_SKY_HDRI_PATH := "res://packs/base_campaign/assets/environments/hdri/syferfontein_0d_clear_puresky_2k.exr"
 const URBAN_FACADE_SHADER: Shader = preload("res://core/visuals/urban_facade.gdshader")
@@ -795,6 +796,7 @@ func _exit_tree() -> void:
 		radial_wheel_ui.call("force_close")
 	CombatVFX.restore_time_scale()
 	CombatVFX.clear_pools()
+	GlbModelLoaderScript.clear_caches()
 
 
 func _close_overlay_set() -> void:
