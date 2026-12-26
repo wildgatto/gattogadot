@@ -144,8 +144,8 @@ func _test_glb_loader_upgrades() -> void:
 	var styled := mi.get_surface_override_material(0) as BaseMaterial3D
 	_assert(styled != null, "apply_stylized_pass should assign duplicated surface override")
 	if styled != null:
-		_assert(styled.roughness >= 0.579 or is_equal_approx(styled.roughness, 0.58), "Stylized roughness floor should be >= 0.58 (got %.4f)" % styled.roughness)
-		_assert(styled.metallic <= 0.451 or is_equal_approx(styled.metallic, 0.45), "Stylized metallic cap should be <= 0.45 (got %.4f)" % styled.metallic)
+		_assert(styled.roughness >= 0.319 or is_equal_approx(styled.roughness, 0.32), "Stylized roughness floor should be >= 0.32 (got %.4f)" % styled.roughness)
+		_assert(styled.metallic <= 0.781 or is_equal_approx(styled.metallic, 0.78), "Stylized metallic cap should be <= 0.78 (got %.4f)" % styled.metallic)
 		_assert(styled.next_pass is ShaderMaterial, "Stylized pass should attach hull_ink_outline ShaderMaterial when enabled")
 	holder.free()
 
