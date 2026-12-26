@@ -310,8 +310,6 @@ func _ready() -> void:
 	if vehicle_selector_ui.has_signal("vehicle_selected"):
 		vehicle_selector_ui.connect("vehicle_selected", _on_vehicle_selected)
 
-	_spawn_active_sidekick()
-
 	cutscene_director = CutsceneDirectorScript.new()
 	cutscene_director.name = "CutsceneDirector"
 	add_child(cutscene_director)
@@ -385,14 +383,26 @@ func _ready() -> void:
 	add_child(radial_wheel_ui)
 
 	AssetResolver.print_model_diagnostics()
-	_upgrade_megastructure_spire()
+	var pending_mode: String = str(SaveManager.pending_start_mode) if SaveManager != null else "normal"
 	var has_resume_target := (
 		SaveManager != null
-		and str(SaveManager.pending_start_mode) == "resume"
+		and pending_mode == "resume"
 		and not SaveManager.pending_restore_player_state.is_empty()
 	)
-	if not has_resume_target:
+	var defer_world_load := (
+		pending_mode in ["war_room", "state_select", "scrapyard_hub", "harvester_gauntlet", "tactical_siege"]
+		or has_resume_target
+	)
+	if not defer_world_load:
+		_upgrade_megastructure_spire()
+		_spawn_active_sidekick()
 		_load_neon_megacity_plaza()
+	elif pending_mode == "war_room" or pending_mode == "state_select":
+		if player != null and is_instance_valid(player):
+			player.set_physics_process(false)
+			player.visible = false
+		if hud != null and is_instance_valid(hud):
+			hud.visible = false
 	_sync_hud_from_player()
 	_apply_pending_start_mode()
 
@@ -896,6 +906,11 @@ func _apply_pending_start_mode() -> void:
 
 
 func _open_war_room_on_start() -> void:
+	if player != null and is_instance_valid(player):
+		player.set_physics_process(false)
+		player.visible = false
+	if hud != null and is_instance_valid(hud):
+		hud.visible = false
 	if tutorial_hud != null and tutorial_hud.has_method("stop_tutorial"):
 		tutorial_hud.call("stop_tutorial")
 	if _tutorial_aggro_pause_node == null:
@@ -919,7 +934,19 @@ func _open_war_room_on_start() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
+func _ensure_world_actors_ready() -> void:
+	if player != null and is_instance_valid(player):
+		player.visible = true
+		player.set_physics_process(true)
+	if hud != null and is_instance_valid(hud):
+		hud.visible = true
+	_upgrade_megastructure_spire()
+	if active_sidekick == null or not is_instance_valid(active_sidekick):
+		_spawn_active_sidekick()
+
+
 func enter_scrapyard_hub(trigger_autosave: bool = true) -> void:
+	_ensure_world_actors_ready()
 	_war_room_from_main_menu = false
 	if world_map_ui != null and world_map_ui.has_method("set_return_to_menu_mode"):
 		world_map_ui.call("set_return_to_menu_mode", false)
@@ -1001,6 +1028,7 @@ func enter_scrapyard_hub(trigger_autosave: bool = true) -> void:
 
 
 func enter_harvester_gauntlet() -> void:
+	_ensure_world_actors_ready()
 	_war_room_from_main_menu = false
 	if world_map_ui != null and world_map_ui.has_method("set_return_to_menu_mode"):
 		world_map_ui.call("set_return_to_menu_mode", false)
@@ -1056,6 +1084,7 @@ func enter_harvester_gauntlet() -> void:
 
 
 func enter_tactical_siege(hub_id: String = "") -> void:
+	_ensure_world_actors_ready()
 	_war_room_from_main_menu = false
 	if world_map_ui != null and world_map_ui.has_method("set_return_to_menu_mode"):
 		world_map_ui.call("set_return_to_menu_mode", false)
@@ -1273,6 +1302,7 @@ func _toggle_workbench() -> void:
 
 
 func _on_fast_travel_target_requested(hub_id: String, _landmark_id: String, offset_xz: Vector2) -> void:
+	_ensure_world_actors_ready()
 	_war_room_from_main_menu = false
 	if world_map_ui != null and world_map_ui.has_method("set_return_to_menu_mode"):
 		world_map_ui.call("set_return_to_menu_mode", false)
@@ -1280,6 +1310,7 @@ func _on_fast_travel_target_requested(hub_id: String, _landmark_id: String, offs
 
 
 func _on_fast_travel_requested(hub_id: String) -> void:
+	_ensure_world_actors_ready()
 	_war_room_from_main_menu = false
 	if world_map_ui != null and world_map_ui.has_method("set_return_to_menu_mode"):
 		world_map_ui.call("set_return_to_menu_mode", false)

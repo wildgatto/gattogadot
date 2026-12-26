@@ -490,9 +490,13 @@ func _build_ui() -> void:
 	_map_canvas.add_child(_tooltip_panel)
 
 	_tooltip_label = Label.new()
+	_tooltip_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_tooltip_label.add_theme_font_size_override("font_size", 11)
 	_tooltip_label.add_theme_color_override("font_color", Color(0.90, 0.96, 1.0))
 	_tooltip_panel.add_child(_tooltip_label)
+	for tip_child in _tooltip_panel.get_children():
+		if tip_child is Control:
+			(tip_child as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	# Bottom Legend Bar
 	var legend := Label.new()
@@ -825,3 +829,4 @@ func _on_map_gui_input(event: InputEvent) -> void:
 			var hit_id := _find_hub_at(mb.position)
 			if not hit_id.is_empty():
 				select_hub(hit_id)
+				_map_canvas.accept_event()
