@@ -1025,7 +1025,7 @@ func _collect_geometry_nodes() -> void:
 
 
 func _collect_geometry_recursive(node: Node) -> void:
-	if node in _thruster_nodes:
+	if node is Node3D and (node as Node3D) in _thruster_nodes:
 		return
 	if node is GeometryInstance3D:
 		_geometry_nodes.append(node as GeometryInstance3D)
