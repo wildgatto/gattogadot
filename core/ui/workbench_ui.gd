@@ -198,9 +198,10 @@ func craft_mod(weapon: ProceduralWeaponData, slot_id: String, save_mgr: Node = n
 	var cfg: Dictionary = CRAFT_COSTS[slot_id]
 	var res_id := str(cfg.get("resource", "alloy"))
 	var syn_script := load("res://core/rpg/faction_reputation.gd") as Script
-	var disc := float(syn_script.call("get_perk_mult", get_tree(), "syndicate")) if (syn_script != null and syn_script.has_method("get_perk_mult")) else 1.0
+	var tree := get_tree() if is_inside_tree() else null
+	var disc := float(syn_script.call("get_perk_mult", tree, "syndicate")) if (tree != null and syn_script != null and syn_script.has_method("get_perk_mult")) else 1.0
 	var cost := maxi(1, int(round(float(cfg.get("amount", 5)) * disc)))
-	var sm: Node = save_mgr if save_mgr != null else get_node_or_null("/root/SaveManager")
+	var sm: Node = save_mgr if save_mgr != null else (get_node_or_null("/root/SaveManager") if is_inside_tree() else null)
 	if sm != null and sm.has_method("spend_resource"):
 		if not bool(sm.call("spend_resource", res_id, cost)):
 			return false
@@ -231,7 +232,7 @@ func equip_legendary(weapon_id: String, save_mgr: Node = null) -> bool:
 	var entry: Dictionary = LegendaryDatabaseScript.get_by_id(weapon_id)
 	if entry.is_empty():
 		return false
-	var sm: Node = save_mgr if save_mgr != null else get_node_or_null("/root/SaveManager")
+	var sm: Node = save_mgr if save_mgr != null else (get_node_or_null("/root/SaveManager") if is_inside_tree() else null)
 	if sm != null:
 		sm.set("equipped_legendary_id", weapon_id)
 	active_weapon = LegendaryDatabaseScript.to_weapon_data(entry)
@@ -241,7 +242,7 @@ func equip_legendary(weapon_id: String, save_mgr: Node = null) -> bool:
 
 
 func purchase_bike_upgrade(module_id: String, save_mgr: Node = null) -> bool:
-	var sm: Node = save_mgr if save_mgr != null else get_node_or_null("/root/SaveManager")
+	var sm: Node = save_mgr if save_mgr != null else (get_node_or_null("/root/SaveManager") if is_inside_tree() else null)
 	if sm == null or not sm.has_method("upgrade_hover_bike_module"):
 		return false
 	for u in BIKE_UPGRADES:
@@ -257,7 +258,7 @@ func purchase_bike_upgrade(module_id: String, save_mgr: Node = null) -> bool:
 func scrap_weapon_for_parts(weapon: ProceduralWeaponData, save_mgr: Node = null) -> int:
 	if weapon == null:
 		return 0
-	var sm: Node = save_mgr if save_mgr != null else get_node_or_null("/root/SaveManager")
+	var sm: Node = save_mgr if save_mgr != null else (get_node_or_null("/root/SaveManager") if is_inside_tree() else null)
 	var r_idx := clampi(int(weapon.rarity), 0, SCRAP_VALUES_BY_RARITY.size() - 1)
 	var gained := SCRAP_VALUES_BY_RARITY[r_idx]
 	if workbench != null:
@@ -271,7 +272,7 @@ func scrap_weapon_for_parts(weapon: ProceduralWeaponData, save_mgr: Node = null)
 func upgrade_mod_with_scrap(weapon: ProceduralWeaponData, mod_slot: String, save_mgr: Node = null) -> bool:
 	if weapon == null or not SCRAP_MOD_COSTS.has(mod_slot):
 		return false
-	var sm: Node = save_mgr if save_mgr != null else get_node_or_null("/root/SaveManager")
+	var sm: Node = save_mgr if save_mgr != null else (get_node_or_null("/root/SaveManager") if is_inside_tree() else null)
 	var cost := int(SCRAP_MOD_COSTS[mod_slot])
 	if sm != null and sm.has_method("spend_scrap_parts"):
 		if not bool(sm.call("spend_scrap_parts", cost)):
@@ -309,7 +310,7 @@ func upgrade_mod_with_scrap(weapon: ProceduralWeaponData, mod_slot: String, save
 
 
 func refresh() -> void:
-	var sm_hdr: Node = get_node_or_null("/root/SaveManager")
+	var sm_hdr: Node = get_node_or_null("/root/SaveManager") if is_inside_tree() else null
 	var scrap_count := int(sm_hdr.get("scrap_parts")) if (sm_hdr != null and sm_hdr.get("scrap_parts") != null) else 0
 	var salvage_count := int(sm_hdr.get("salvage_parts")) if (sm_hdr != null and sm_hdr.get("salvage_parts") != null) else 0
 	var credits_count := int(sm_hdr.get("mission_credits")) if (sm_hdr != null and sm_hdr.get("mission_credits") != null) else 0
@@ -344,7 +345,7 @@ func refresh() -> void:
 		return
 	for c in _tab_content.get_children():
 		c.queue_free()
-	var sm: Node = get_node_or_null("/root/SaveManager")
+	var sm: Node = get_node_or_null("/root/SaveManager") if is_inside_tree() else null
 	if active_tab == "mod_paint":
 		_build_mod_paint_tab(sm)
 	elif active_tab == "weapons":
@@ -461,17 +462,18 @@ func refresh() -> void:
 
 
 func _equip_shield_core_from_ui(core_id: String, save_mgr: Node = null) -> void:
-	var sm: Node = save_mgr if save_mgr != null else get_node_or_null("/root/SaveManager")
+	var sm: Node = save_mgr if save_mgr != null else (get_node_or_null("/root/SaveManager") if is_inside_tree() else null)
 	if sm != null and sm.has_method("equip_shield_core"):
 		sm.call("equip_shield_core", core_id)
-	var player := get_tree().get_first_node_in_group("player")
-	if player != null and player.has_method("equip_shield_core"):
-		player.call("equip_shield_core", core_id)
+	if is_inside_tree():
+		var player := get_tree().get_first_node_in_group("player")
+		if player != null and player.has_method("equip_shield_core"):
+			player.call("equip_shield_core", core_id)
 	refresh()
 
 
 func _get_equipped_weapons_list() -> Array:
-	if get_tree() != null:
+	if is_inside_tree() and get_tree() != null:
 		var player := get_tree().get_first_node_in_group("player")
 		if player != null and player.has_method("get_equipped_weapons"):
 			var list: Variant = player.call("get_equipped_weapons")
@@ -675,7 +677,7 @@ func _on_craft_and_install_pressed(sm: Node) -> void:
 		ok = workbench.craft_and_install_mod(active_weapon, _selected_mod_slot, _selected_mod_id, sm)
 	if ok:
 		_play_upgrade_sfx()
-		if get_tree() != null:
+		if is_inside_tree() and get_tree() != null:
 			var player := get_tree().get_first_node_in_group("player")
 			if player != null and player.has_method("refresh_active_weapon_visuals"):
 				player.call("refresh_active_weapon_visuals")
@@ -689,7 +691,7 @@ func _on_craft_and_install_pressed(sm: Node) -> void:
 
 
 func _play_upgrade_sfx() -> void:
-	var am := get_node_or_null("/root/AudioManager")
+	var am := get_node_or_null("/root/AudioManager") if is_inside_tree() else null
 	if am != null and am.has_method("play_recharge_chime"):
 		am.call("play_recharge_chime")
 	elif am != null and am.has_method("play_sfx"):

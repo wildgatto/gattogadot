@@ -723,10 +723,12 @@ func _build_night_headlights() -> void:
 	var front_z := -_collider_size.z * 0.5 - 0.04
 	var lens_y := 0.94 if archetype == Archetype.HAULER else 0.72
 	var lens_x := 0.84 if archetype == Archetype.HAULER else (0.0 if use_hover_bike_variant else 0.68)
-	var positions: Array[Vector3] = [Vector3(0.0, lens_y, front_z)] if use_hover_bike_variant else [
-		Vector3(-lens_x, lens_y, front_z),
-		Vector3(lens_x, lens_y, front_z),
-	]
+	var positions: Array[Vector3] = []
+	if use_hover_bike_variant:
+		positions.append(Vector3(0.0, lens_y, front_z))
+	else:
+		positions.append(Vector3(-lens_x, lens_y, front_z))
+		positions.append(Vector3(lens_x, lens_y, front_z))
 	for lp in positions:
 		var lm := StandardMaterial3D.new()
 		lm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED

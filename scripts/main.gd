@@ -505,7 +505,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	var code := key_event.keycode if key_event.keycode != 0 else key_event.physical_keycode
 	if code == KEY_N:
-		_spawn_next_harvester_tier()
+		_toggle_world_map()
 		if get_viewport():
 			get_viewport().set_input_as_handled()
 	elif code == KEY_B or code == KEY_I:

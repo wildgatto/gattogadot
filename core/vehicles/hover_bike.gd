@@ -57,6 +57,7 @@ var _cockpit_rig: Node3D = null
 var _dash_bar_mat: StandardMaterial3D = null
 var _headlight_spot: SpotLight3D = null
 var _headlight_lens_mat: StandardMaterial3D = null
+var _has_custom_model: bool = false
 
 var tier_turbo_boost: int = 0
 var tier_jump_thrusters: int = 0
@@ -85,6 +86,7 @@ func _ready() -> void:
 		)
 		visual.name = "VisualRoot"
 		if has_custom_model:
+			_has_custom_model = true
 			_hide_procedural_fallbacks()
 			visual.position.y += model_y_offset
 			visual.rotation_degrees.y = model_yaw_offset_deg
@@ -342,6 +344,7 @@ func _build_headlights() -> void:
 	lens.mesh = bm
 	lens.position = Vector3(0.0, 0.72, -1.24)
 	lens.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	lens.visible = not _has_custom_model
 	add_child(lens)
 
 	_headlight_spot = SpotLight3D.new()

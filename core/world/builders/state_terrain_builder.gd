@@ -20,8 +20,8 @@ const TEX_BAYOU_MUD_PATH: String = "res://packs/base_campaign/assets/textures/te
 const STATE_GEOGRAPHY_PATH: String = "res://packs/base_campaign/data/state_geography.json"
 
 const TERRAIN_SIZE: float = 640.0
-const TERRAIN_GRID: int = 160
-const TERRAIN_GRID_LOW: int = 72
+const TERRAIN_GRID: int = 112
+const TERRAIN_GRID_LOW: int = 56
 const PLATEAU_INNER_RADIUS: float = 15.0
 const PLATEAU_OUTER_RADIUS: float = 28.0
 const LANDMARK_PLATEAU_INNER: float = 14.0

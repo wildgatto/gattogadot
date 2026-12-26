@@ -1384,7 +1384,7 @@ func _test_milestone9_terrain_landmarks_sidemissions() -> void:
 	var sm_parsed: Variant = JSON.parse_string(sm_file.get_as_text())
 	_assert(sm_parsed is Dictionary, "side_missions.json must parse as Dictionary")
 	var sm_list: Array = (sm_parsed as Dictionary).get("side_missions", [])
-	_assert(sm_list.size() == 50, "side_missions.json must contain at least 50 side missions, got %d" % sm_list.size())
+	_assert(sm_list.size() >= 50, "side_missions.json must contain at least 50 side missions, got %d" % sm_list.size())
 	var sm_titles: Dictionary = {}
 	var sm_descs: Dictionary = {}
 	var found_mo_wormhole := false

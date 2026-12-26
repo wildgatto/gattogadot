@@ -85,8 +85,9 @@ func _disable_and_drop_core() -> void:
 	is_disabled = true
 	core_dropped = true
 	convoy_disabled.emit(convoy_id, global_position)
-	if SignalBus != null:
-		SignalBus.objective_event.emit("convoy_intercepted", convoy_id, PackedStringArray(["convoy", "black_box_core"]), self)
+	var sb := get_node_or_null("/root/SignalBus")
+	if sb != null:
+		sb.objective_event.emit("convoy_intercepted", convoy_id, PackedStringArray(["convoy", "black_box_core"]), self)
 
 
 func _physics_process(delta: float) -> void:
@@ -111,5 +112,6 @@ func _physics_process(delta: float) -> void:
 func _trigger_escape() -> void:
 	has_escaped = true
 	convoy_escaped.emit(convoy_id)
-	if SignalBus != null:
-		SignalBus.objective_event.emit("convoy_escaped", convoy_id, PackedStringArray(["convoy"]), self)
+	var sb := get_node_or_null("/root/SignalBus")
+	if sb != null:
+		sb.objective_event.emit("convoy_escaped", convoy_id, PackedStringArray(["convoy"]), self)
