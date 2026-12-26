@@ -1988,6 +1988,8 @@ func _upgrade_megastructure_spire() -> void:
 	facade_mat.set_shader_parameter("emissive_strength", 2.2)
 	spire.material_override = facade_mat
 	spire.set_meta("spire_facade_mat", facade_mat)
+	if atmosphere_weather_manager != null and atmosphere_weather_manager.has_method("register_facade_material"):
+		atmosphere_weather_manager.call("register_facade_material", facade_mat)
 
 	var arch := Node3D.new()
 	arch.name = "SpireArchitecture"
@@ -2134,7 +2136,6 @@ func _apply_sunset_atmosphere() -> void:
 		env.adjustment_enabled = true
 		env.adjustment_contrast = 1.08
 		env.adjustment_saturation = 1.15
-		env.sdfgi_enabled = false
 		env.ssao_radius = 0.85
 		env.ssao_intensity = 0.95
 		env.ssao_power = 1.2
@@ -2182,7 +2183,6 @@ func _apply_gauntlet_atmosphere() -> void:
 		env.adjustment_enabled = true
 		env.adjustment_contrast = 1.08
 		env.adjustment_saturation = 1.15
-		env.sdfgi_enabled = false
 		env.ssao_radius = 0.85
 		env.ssao_intensity = 0.95
 		env.ssao_power = 1.2
@@ -2388,7 +2388,6 @@ func _apply_state_atmosphere(hub_id: String, biome: BiomeProfile) -> void:
 		env.adjustment_enabled = true
 		env.adjustment_contrast = 1.08
 		env.adjustment_saturation = 1.15
-		env.sdfgi_enabled = false
 		env.ssao_radius = 0.85
 		env.ssao_intensity = 0.95
 		env.ssao_power = 1.2
@@ -2455,7 +2454,7 @@ func _apply_biome_atmosphere(biome: BiomeProfile) -> void:
 	env.glow_hdr_threshold = 1.1
 	env.fog_enabled = true
 	env.fog_light_color = biome.fog_color
-	env.fog_density = clampf(biome.fog_density, 0.0012, 0.0022)
+	env.fog_density = clampf(biome.fog_density, 0.0012, 0.0018)
 	env.fog_aerial_perspective = 0.45
 	env.fog_sky_affect = 0.0
 	env.volumetric_fog_enabled = false

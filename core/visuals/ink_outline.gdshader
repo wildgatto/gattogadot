@@ -21,15 +21,22 @@ void vertex() {
 
 float get_linear_depth(vec2 uv, mat4 inv_proj) {
 	float d = texture(depth_texture, uv).r;
+	if (d <= 0.0001) {
+		return max_distance * 2.0;
+	}
 	vec3 ndc = vec3(uv * 2.0 - 1.0, d);
 	vec4 view = inv_proj * vec4(ndc, 1.0);
-	view.xyz /= view.w;
+	float w = (abs(view.w) < 0.00001) ? 0.00001 : view.w;
+	view.xyz /= w;
 	return -view.z;
 }
 
 vec4 get_normal_rough(vec2 uv) {
 	vec4 nr = texture(normal_roughness_texture, uv);
-	return vec4(normalize(nr.xyz * 2.0 - 1.0), nr.w);
+	vec3 n = nr.xyz * 2.0 - 1.0;
+	float len_sq = dot(n, n);
+	vec3 safe_n = (len_sq > 0.0001) ? (n * inversesqrt(len_sq)) : vec3(0.0, 0.0, 1.0);
+	return vec4(safe_n, nr.w);
 }
 
 void fragment() {

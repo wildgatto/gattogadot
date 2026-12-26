@@ -41,7 +41,7 @@ var _configured: bool = false
 var _base_sky_top: Color = Color(0.28, 0.50, 0.80)
 var _base_sky_horizon: Color = Color(0.84, 0.84, 0.78)
 var _base_fog_color: Color = Color(0.72, 0.78, 0.80)
-var _base_fog_density: float = 0.0024
+var _base_fog_density: float = 0.0015
 var _base_volumetric_density: float = 0.0032
 var _base_volumetric_anisotropy: float = 0.56
 var _base_sun_color: Color = Color(1.0, 0.88, 0.70)
@@ -115,7 +115,7 @@ func _init_profile_from_biome(theme_info: Dictionary) -> void:
 	if theme_info.has("fog") and theme_info["fog"] is Color:
 		_base_fog_color = theme_info["fog"] as Color
 	if theme_info.has("fog_density"):
-		_base_fog_density = clampf(float(theme_info["fog_density"]), 0.0012, 0.0028)
+		_base_fog_density = clampf(float(theme_info["fog_density"]), 0.0012, 0.0018)
 
 	_overcast_factor = 0.0
 	_use_cool_rim = false
@@ -464,7 +464,6 @@ func _apply_environment_settings() -> void:
 		env.adjustment_enabled = true
 		env.adjustment_contrast = 1.08
 		env.adjustment_saturation = 1.15
-		env.sdfgi_enabled = false
 		env.ssao_radius = 0.85
 		env.ssao_intensity = 0.95
 		env.ssao_power = 1.2

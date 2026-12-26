@@ -98,6 +98,8 @@ static func apply_stylized_pass(root: Node3D, enable_outline: bool = false) -> v
 static func _get_or_create_stylized_mat(src_mat: BaseMaterial3D, outline_mat: ShaderMaterial) -> BaseMaterial3D:
 	if src_mat == null:
 		return null
+	if outline_mat == null and src_mat.roughness >= STYLIZED_ROUGHNESS_FLOOR and src_mat.metallic <= STYLIZED_METALLIC_CAP:
+		return src_mat
 	var cache_key := "%d_%d" % [src_mat.get_instance_id(), 1 if outline_mat != null else 0]
 	if _stylized_mat_cache.has(cache_key):
 		var cached := _stylized_mat_cache[cache_key] as BaseMaterial3D

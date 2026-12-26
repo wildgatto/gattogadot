@@ -92,7 +92,7 @@ var _siege_override: bool = false
 var _biome_sky_tint: Color = Color(0.28, 0.44, 0.72)
 var _biome_horizon_tint: Color = Color(0.84, 0.78, 0.72)
 var _biome_fog_tint: Color = Color(0.68, 0.70, 0.74)
-var _biome_fog_density: float = 0.0024
+var _biome_fog_density: float = 0.0015
 var _biome_accent_tint: Color = Color(0.22, 0.88, 1.0)
 var _base_azimuth_deg: float = -35.0
 
@@ -401,9 +401,9 @@ func _extract_biome_tints(theme: Dictionary, biome: BiomeProfile) -> void:
 		_biome_fog_tint = Color(0.68, 0.70, 0.74)
 
 	if theme.has("fog_density"):
-		_biome_fog_density = clampf(float(theme["fog_density"]), 0.0012, 0.0028)
+		_biome_fog_density = clampf(float(theme["fog_density"]), 0.0012, 0.0018)
 	elif biome != null:
-		_biome_fog_density = clampf(biome.fog_density, 0.0012, 0.0028)
+		_biome_fog_density = clampf(biome.fog_density, 0.0012, 0.0018)
 	else:
 		_biome_fog_density = 0.0015
 
@@ -508,7 +508,6 @@ func _apply_sky_material_if_active() -> void:
 	env.ssao_radius = 0.85
 	env.ssao_intensity = 0.95
 	env.ssao_power = 1.2
-	env.sdfgi_enabled = false
 	env.fog_enabled = true
 	env.fog_sky_affect = 0.0
 	env.volumetric_fog_sky_affect = 0.0
