@@ -6,6 +6,9 @@ extends SceneTree
 const WEAPON_PARTS_PATH := "res://packs/base_campaign/loot/weapon_parts.json"
 const COMPLIANCE_CAMPAIGN_PATH := "res://packs/base_campaign/campaigns/compliance_override.json"
 const GlbModelLoaderScript = preload("res://core/world/glb_model_loader.gd")
+const CombatVFXScript = preload("res://core/combat/combat_vfx.gd")
+const StylizedMaterialLibScript = preload("res://core/visuals/stylized_material_lib.gd")
+const StateTerrainBuilderScript = preload("res://core/world/builders/state_terrain_builder.gd")
 
 var _passed: int = 0
 var _failed: int = 0
@@ -61,6 +64,10 @@ func _run_all() -> void:
 	_test_milestone8_governors_and_missions()
 	_test_glb_loader_upgrades()
 	_test_asset_and_scene_integrity()
+	CombatVFXScript.clear_pools()
+	StylizedMaterialLibScript.clear_caches()
+	StateTerrainBuilderScript.noise_cache.clear()
+	StateTerrainBuilderScript.trimesh_shape_cache.clear()
 	GlbModelLoaderScript.clear_caches()
 
 
