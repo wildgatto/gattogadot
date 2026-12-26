@@ -8,6 +8,27 @@ const TerrainBuilder = preload("res://core/world/builders/state_terrain_builder.
 const PlazaBuilder = preload("res://core/world/builders/state_road_and_plaza_builder.gd")
 const FOLIAGE_WIND_SHADER: Shader = preload("res://shaders/foliage_wind.gdshader")
 
+const CULL_SMALL_PROP: float = PlazaBuilder.CULL_DISTANCE_SMALL      # 110m High / ~66m laptop_low
+const CULL_MEDIUM_PROP: float = PlazaBuilder.CULL_DISTANCE_MEDIUM    # 185m High / ~111m laptop_low
+const CULL_LARGE_PROP: float = PlazaBuilder.CULL_DISTANCE_LARGE      # 340m High / ~204m laptop_low
+const LAPTOP_LOW_DENSITY_SCALE: float = 0.55
+
+static var laptop_low_mode: bool = false
+
+
+static func set_laptop_low_mode(enabled: bool) -> void:
+	laptop_low_mode = enabled
+
+
+static func _apply_multimesh_culling(mmi: MultiMeshInstance3D, cull_distance: float, fade_margin: float = 15.0) -> void:
+	if mmi == null or cull_distance <= 0.0:
+		return
+	var scale := PlazaBuilder.LAPTOP_LOW_CULL_SCALE if laptop_low_mode else 1.0
+	mmi.visibility_range_end = cull_distance * scale
+	mmi.visibility_range_end_margin = fade_margin * scale
+	mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+	mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+
 
 static func make_grass_clump_mesh() -> ArrayMesh:
 	var st := SurfaceTool.new()
@@ -388,6 +409,10 @@ static func add_pine(parent: Node3D, pos: Vector3) -> void:
 		12.0,
 		float(pos.x * 13.7 + pos.z * 7.3),
 		true,
+		false,
+		CULL_MEDIUM_PROP,
+		15.0,
+		true,
 		false
 	)
 	if pine_glb != null:
@@ -414,6 +439,10 @@ static func add_palm(parent: Node3D, pos: Vector3) -> void:
 		Vector3(pos.x, gy, pos.z),
 		11.0,
 		float(pos.x * 17.3 + pos.z * 11.1),
+		true,
+		false,
+		CULL_MEDIUM_PROP,
+		15.0,
 		true,
 		false
 	)
@@ -458,17 +487,28 @@ static func scatter_glb_batch(
 	rng: RandomNumberGenerator,
 	allow_shallow: bool = false,
 	add_trimesh: bool = true,
-	add_ladder_zone: bool = false
+	add_ladder_zone: bool = false,
+	cull_distance: float = CULL_MEDIUM_PROP,
+	fade_margin: float = 15.0,
+	cast_shadows: bool = true,
+	is_small_prop: bool = false
 ) -> int:
-	if count <= 0 or PlazaBuilder.find_existing_world_glb([rel_path]).is_empty():
+	var effective_count := count
+	if laptop_low_mode and count > 0:
+		effective_count = maxi(1, int(round(float(count) * LAPTOP_LOW_DENSITY_SCALE)))
+	if effective_count <= 0 or PlazaBuilder.find_existing_world_glb([rel_path]).is_empty():
 		return 0
+	var allow_shadows := cast_shadows and not (laptop_low_mode and is_small_prop)
 	var spawned := 0
-	for _i in range(count):
+	for _i in range(effective_count):
 		var sp: Vector3 = pick_spot.call(min_r, max_r, allow_shallow)
 		var h := rng.randf_range(min_h, max_h)
 		var yaw_deg := rng.randf() * 360.0
 		var use_trimesh := add_trimesh and add_ladder_zone
-		var node := PlazaBuilder.try_spawn_world_glb(root, [rel_path], sp, h, yaw_deg, use_trimesh, add_ladder_zone)
+		var node := PlazaBuilder.try_spawn_world_glb(
+			root, [rel_path], sp, h, yaw_deg, use_trimesh, add_ladder_zone,
+			cull_distance, fade_margin, allow_shadows, is_small_prop
+		)
 		if node != null:
 			if add_trimesh and not use_trimesh:
 				var body := StaticBody3D.new()
@@ -540,7 +580,8 @@ static func build_environmental_scatter(root: Node3D, hub_id: String, geo: Dicti
 		boulder_glb_count = scatter_glb_batch(
 			root, boulder_rel,
 			14 if is_high else 6, 2.5, boulder_max_h, 20.0, 210.0, pick_spot, rng,
-			foliage_mode == "swamp_bayou", true, false
+			foliage_mode == "swamp_bayou", true, false,
+			CULL_SMALL_PROP, 15.0, not laptop_low_mode, true
 		)
 	if boulder_glb_count == 0:
 		var rock_mm := MultiMesh.new()
@@ -560,6 +601,7 @@ static func build_environmental_scatter(root: Node3D, hub_id: String, geo: Dicti
 		rock_mmi.name = "ScatterRocks"
 		rock_mmi.multimesh = rock_mm
 		rock_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if is_high else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_apply_multimesh_culling(rock_mmi, CULL_SMALL_PROP)
 		root.add_child(rock_mmi)
 
 	var grass_mm := MultiMesh.new()
@@ -593,6 +635,7 @@ static func build_environmental_scatter(root: Node3D, hub_id: String, geo: Dicti
 	grass_mmi.multimesh = grass_mm
 	grass_mmi.material_override = make_foliage_wind_mat(base_g, tip_g, 1.75, 0.075, tip_g)
 	grass_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_apply_multimesh_culling(grass_mmi, CULL_SMALL_PROP)
 	root.add_child(grass_mmi)
 
 	var tree_glb_rel := "props_and_units/prop_mountain_pine_tree.glb"
@@ -640,27 +683,31 @@ static func build_environmental_scatter(root: Node3D, hub_id: String, geo: Dicti
 	var tree_glb_count := scatter_glb_batch(
 		root, tree_glb_rel,
 		22 if is_high else 10, tree_min_h, tree_max_h, 22.0, 195.0, pick_spot, rng,
-		foliage_mode == "swamp_bayou", true, false
+		foliage_mode == "swamp_bayou", true, false,
+		CULL_MEDIUM_PROP, 15.0, true, false
 	)
 
 	if foliage_mode in ["swamp_bayou", "mountain_pnw", "northeast_midwest_appalachian"]:
 		scatter_glb_batch(
 			root, "props_and_units/prop_mossy_fallen_log.glb",
 			8 if is_high else 4, 1.8, 1.8, 22.0, 175.0, pick_spot, rng,
-			foliage_mode == "swamp_bayou", true, false
+			foliage_mode == "swamp_bayou", true, false,
+			CULL_SMALL_PROP, 15.0, not laptop_low_mode, true
 		)
 	if foliage_mode == "mountain_pnw" or state_code in ["HI", "WA", "OR", "AK"] or family == "hawaii_caldera":
 		scatter_glb_batch(
 			root, "props_and_units/prop_volcanic_basalt_pillars.glb",
 			6 if is_high else 3, 3.5, 5.5, 26.0, 195.0, pick_spot, rng,
-			false, true, false
+			false, true, false,
+			CULL_MEDIUM_PROP, 15.0, true, false
 		)
 	var mesa_glb_count := 0
 	if foliage_mode == "desert_southwest":
 		mesa_glb_count = scatter_glb_batch(
 			root, "props_and_units/prop_red_rock_mesa_arch.glb",
 			5 if is_high else 2, 6.0, 9.0, 32.0, 200.0, pick_spot, rng,
-			false, true, false
+			false, true, false,
+			CULL_LARGE_PROP, 25.0, true, false
 		)
 
 	if tree_glb_count == 0 or (foliage_mode == "desert_southwest" and mesa_glb_count == 0):
@@ -740,6 +787,7 @@ static func build_environmental_scatter(root: Node3D, hub_id: String, geo: Dicti
 			trunk_mmi.name = "ScatterTreeTrunks"
 			trunk_mmi.multimesh = trunk_mm
 			trunk_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if is_high else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_apply_multimesh_culling(trunk_mmi, CULL_MEDIUM_PROP)
 			root.add_child(trunk_mmi)
 
 		if tree_glb_count == 0 or (foliage_mode == "desert_southwest" and mesa_glb_count == 0):
@@ -749,6 +797,7 @@ static func build_environmental_scatter(root: Node3D, hub_id: String, geo: Dicti
 			if crown_wind_mat != null:
 				crown_mmi.material_override = crown_wind_mat
 			crown_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if is_high else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_apply_multimesh_culling(crown_mmi, CULL_MEDIUM_PROP)
 			root.add_child(crown_mmi)
 
 		if moss_mm != null and tree_glb_count == 0:
@@ -757,42 +806,52 @@ static func build_environmental_scatter(root: Node3D, hub_id: String, geo: Dicti
 			moss_mmi.multimesh = moss_mm
 			moss_mmi.material_override = moss_wind_mat
 			moss_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_apply_multimesh_culling(moss_mmi, CULL_MEDIUM_PROP)
 			root.add_child(moss_mmi)
 
 	var is_plains_midwest := state_code in ["KS", "NE", "IA", "IL", "IN", "OH", "MN", "ND", "SD", "OK", "TX", "MO", "WI"] or family in ["prairie_wind", "texas_plains"]
 	var is_industrial := state_code in ["IL", "IN", "OH", "MI", "WI", "PA", "NY", "NJ", "MD"] or family == "great_lakes"
 	var roadside_specs: Array[Dictionary] = [
-		{"rel": "props_and_units/prop_shipping_container.glb", "h": 3.0, "n": (5 if is_industrial else 3) if is_high else 2},
-		{"rel": "props_and_units/prop_rusted_pickup_truck.glb", "h": 2.2, "n": (4 if is_plains_midwest else 3) if is_high else 2},
-		{"rel": "props_and_units/prop_concrete_highway_barrier.glb", "h": 1.2, "n": 6 if is_high else 3},
-		{"rel": "props_and_units/prop_concrete_jersey_barrier.glb", "h": 1.15, "n": 6 if is_high else 3},
-		{"rel": "props_and_units/prop_highway_gantry_sign.glb", "h": 9.5, "n": 2 if is_high else 1},
-		{"rel": "props_and_units/prop_power_pylon_tower.glb", "h": 18.5, "n": (4 if is_industrial or is_plains_midwest else 2) if is_high else 1},
-		{"rel": "props_and_units/prop_solar_generator_trailer.glb", "h": 3.2, "n": 3 if is_high else 1},
-		{"rel": "props_and_units/prop_retro_highway_sign.glb", "h": 6.5, "n": (3 if is_plains_midwest or foliage_mode == "desert_southwest" else 2) if is_high else 1},
-		{"rel": "props_and_units/prop_roadside_diner.glb", "h": 5.5, "n": 2 if is_plains_midwest or foliage_mode == "desert_southwest" else 1},
-		{"rel": "props_and_units/prop_comms_relay_tower.glb", "h": 16.0, "n": 2 if is_high else 1},
+		{"rel": "props_and_units/prop_shipping_container.glb", "h": 3.0, "n": (5 if is_industrial else 3) if is_high else 2, "cull": CULL_MEDIUM_PROP, "small": false},
+		{"rel": "props_and_units/prop_rusted_pickup_truck.glb", "h": 2.2, "n": (4 if is_plains_midwest else 3) if is_high else 2, "cull": CULL_SMALL_PROP, "small": true},
+		{"rel": "props_and_units/prop_concrete_highway_barrier.glb", "h": 1.2, "n": 6 if is_high else 3, "cull": CULL_SMALL_PROP, "small": true},
+		{"rel": "props_and_units/prop_concrete_jersey_barrier.glb", "h": 1.15, "n": 6 if is_high else 3, "cull": CULL_SMALL_PROP, "small": true},
+		{"rel": "props_and_units/prop_highway_gantry_sign.glb", "h": 9.5, "n": 2 if is_high else 1, "cull": CULL_LARGE_PROP, "small": false},
+		{"rel": "props_and_units/prop_power_pylon_tower.glb", "h": 18.5, "n": (4 if is_industrial or is_plains_midwest else 2) if is_high else 1, "cull": CULL_LARGE_PROP, "small": false},
+		{"rel": "props_and_units/prop_solar_generator_trailer.glb", "h": 3.2, "n": 3 if is_high else 1, "cull": CULL_SMALL_PROP, "small": true},
+		{"rel": "props_and_units/prop_retro_highway_sign.glb", "h": 6.5, "n": (3 if is_plains_midwest or foliage_mode == "desert_southwest" else 2) if is_high else 1, "cull": CULL_MEDIUM_PROP, "small": false},
+		{"rel": "props_and_units/prop_roadside_diner.glb", "h": 5.5, "n": 2 if is_plains_midwest or foliage_mode == "desert_southwest" else 1, "cull": CULL_LARGE_PROP, "small": false},
+		{"rel": "props_and_units/prop_comms_relay_tower.glb", "h": 16.0, "n": 2 if is_high else 1, "cull": CULL_LARGE_PROP, "small": false},
 		# Pack A — City street furniture (ResourceLoader.exists()-guarded inside scatter_glb_batch)
-		{"rel": "props_and_units/prop_cyber_streetlight.glb", "h": 7.5, "n": 8 if is_high else 4},
-		{"rel": "props_and_units/prop_traffic_signal.glb", "h": 6.2, "n": 4 if is_high else 2},
-		{"rel": "props_and_units/prop_neon_billboard.glb", "h": 8.5, "n": 4 if is_high else 2},
-		{"rel": "props_and_units/prop_vending_kiosk.glb", "h": 2.6, "n": 4 if is_high else 2},
-		{"rel": "props_and_units/prop_trash_dumpster.glb", "h": 1.7, "n": 5 if is_high else 2},
-		{"rel": "props_and_units/prop_fire_hydrant_bollard.glb", "h": 1.0, "n": 6 if is_high else 3},
-		{"rel": "props_and_units/prop_bus_shelter.glb", "h": 3.2, "n": 3 if is_high else 1},
+		{"rel": "props_and_units/prop_cyber_streetlight.glb", "h": 7.5, "n": 8 if is_high else 4, "cull": CULL_MEDIUM_PROP, "small": false},
+		{"rel": "props_and_units/prop_traffic_signal.glb", "h": 6.2, "n": 4 if is_high else 2, "cull": CULL_MEDIUM_PROP, "small": false},
+		{"rel": "props_and_units/prop_neon_billboard.glb", "h": 8.5, "n": 4 if is_high else 2, "cull": CULL_MEDIUM_PROP, "small": false},
+		{"rel": "props_and_units/prop_vending_kiosk.glb", "h": 2.6, "n": 4 if is_high else 2, "cull": CULL_SMALL_PROP, "small": true},
+		{"rel": "props_and_units/prop_trash_dumpster.glb", "h": 1.7, "n": 5 if is_high else 2, "cull": CULL_SMALL_PROP, "small": true},
+		{"rel": "props_and_units/prop_fire_hydrant_bollard.glb", "h": 1.0, "n": 6 if is_high else 3, "cull": CULL_SMALL_PROP, "small": true},
+		{"rel": "props_and_units/prop_bus_shelter.glb", "h": 3.2, "n": 3 if is_high else 1, "cull": CULL_MEDIUM_PROP, "small": false},
 		# Pack L — Open-World Highway & Signal Landmarks (guarded by ResourceLoader.exists)
-		{"rel": "props_and_units/prop_neon_sign_pylon.glb", "h": 9.0, "n": 2 if is_high else 1},
-		{"rel": "props_and_units/prop_chainlink_security_gate.glb", "h": 3.6, "n": (3 if is_industrial else 2) if is_high else 1},
+		{"rel": "props_and_units/prop_neon_sign_pylon.glb", "h": 9.0, "n": 2 if is_high else 1, "cull": CULL_LARGE_PROP, "small": false},
+		{"rel": "props_and_units/prop_chainlink_security_gate.glb", "h": 3.6, "n": (3 if is_industrial else 2) if is_high else 1, "cull": CULL_SMALL_PROP, "small": true},
 	]
 	for rspec in roadside_specs:
 		var h_val: float = float(rspec["h"])
-		scatter_glb_batch(root, str(rspec["rel"]), int(rspec["n"]), h_val, h_val, 30.0, 170.0, pick_spot, rng, false, true, false)
+		var cull_val: float = float(rspec.get("cull", CULL_MEDIUM_PROP))
+		var is_small: bool = bool(rspec.get("small", false))
+		var fade_val: float = 25.0 if cull_val >= CULL_LARGE_PROP else 15.0
+		scatter_glb_batch(
+			root, str(rspec["rel"]), int(rspec["n"]), h_val, h_val, 30.0, 170.0, pick_spot, rng,
+			false, true, false, cull_val, fade_val, not (laptop_low_mode and is_small), is_small
+		)
 
 	# Pack L interactive landmarks: Gas Station Canopy (with explosive pump) & Pirate Radio Tower (claimable terminal)
 	var gas_rel := "buildings/bldg_gas_station_canopy.glb"
 	if ResourceLoader.exists(AssetResolver.MODELS_ROOT.path_join(gas_rel)):
 		var gas_spot: Vector3 = pick_spot.call(38.0, 155.0, false)
-		var gas_node := PlazaBuilder.try_spawn_world_glb(root, [gas_rel], gas_spot, 6.2, rng.randf() * 360.0, true, false)
+		var gas_node := PlazaBuilder.try_spawn_world_glb(
+			root, [gas_rel], gas_spot, 6.2, rng.randf() * 360.0, true, false,
+			CULL_LARGE_PROP, 25.0, true, false
+		)
 		if gas_node != null:
 			var barrel_script := load("res://core/world/explosive_barrel.gd") as Script
 			if barrel_script != null:
@@ -805,14 +864,16 @@ static func build_environmental_scatter(root: Node3D, hub_id: String, geo: Dicti
 	var tower_rel := "props_and_units/prop_pirate_radio_tower.glb"
 	if ResourceLoader.exists(AssetResolver.MODELS_ROOT.path_join(tower_rel)):
 		var tower_spot: Vector3 = pick_spot.call(42.0, 165.0, false)
-		var tower_node := PlazaBuilder.try_spawn_world_glb(root, [tower_rel], tower_spot, 16.5, rng.randf() * 360.0, true, false)
+		var tower_node := PlazaBuilder.try_spawn_world_glb(
+			root, [tower_rel], tower_spot, 16.5, rng.randf() * 360.0, true, false,
+			CULL_LARGE_PROP, 25.0, true, false
+		)
 		if tower_node != null:
-			var term_script := load("res://core/world/hackable_terminal.gd") as Script
-			if term_script != null:
-				var radio_term := term_script.new() as Node3D
+			var wip_script := load("res://core/world/world_interactive_prop.gd") as Script
+			if wip_script != null and wip_script.has_method("create_pirate_radio_tower"):
+				var radio_term := wip_script.call("create_pirate_radio_tower", Vector3(0.0, 0.0, 3.2), hub_id, hub_id.replace("_", " ").capitalize()) as Node3D
 				if radio_term != null:
 					radio_term.name = "PirateRadioClaimTerminal"
-					radio_term.position = Vector3(0.0, 0.0, 3.2)
 					radio_term.set_meta("pirate_radio_tower", true)
 					tower_node.add_child(radio_term)
 
@@ -842,4 +903,5 @@ static func build_environmental_scatter(root: Node3D, hub_id: String, geo: Dicti
 	debris_mmi.name = "ScatterDebris"
 	debris_mmi.multimesh = debris_mm
 	debris_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_apply_multimesh_culling(debris_mmi, CULL_SMALL_PROP)
 	root.add_child(debris_mmi)

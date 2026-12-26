@@ -11,6 +11,7 @@ signal player_skin_selected(skin_id: String)
 signal closed()
 
 const SidekickCatalogScript = preload("res://core/companions/sidekick_catalog.gd")
+const GamepadInputManagerScript = preload("res://core/input/gamepad_input_manager.gd")
 const PlayerBodyVisualScript = preload("res://core/player/player_body_visual.gd")
 
 const LOCKED_TOOLTIP: String = "Defend a Landmark from Evil AI to unlock"
@@ -42,6 +43,8 @@ func open_panel() -> void:
 	if _status_label != null:
 		_status_label.text = ""
 	refresh()
+	GamepadInputManagerScript.focus_first_visible_control(self)
+	GamepadInputManager.focus_first_visible_control(self)
 
 
 func close_panel() -> void:

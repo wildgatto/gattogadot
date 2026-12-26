@@ -11,6 +11,7 @@ signal closed()
 signal ticker_headline_posted(headline: String, accent_color: Color)
 
 const SidekickCatalogScript = preload("res://core/companions/sidekick_catalog.gd")
+const GamepadInputManagerScript = preload("res://core/input/gamepad_input_manager.gd")
 
 const COL_BG := Color(0.032, 0.056, 0.10, 0.96)
 const COL_CARD := Color(0.058, 0.095, 0.155, 0.95)
@@ -161,7 +162,31 @@ const EVENT_COPY: Dictionary = {
 		],
 		"ticker": "INSIDER TIP: Watch ${corp} ({direction})!",
 	},
+	"tower_hacked": {
+		"rebel": [
+			"Pirate radio tower in {target} just went live! Static cleared, beats pumping, drops boosted.",
+			"Shoutout to the signal crew who flipped {target}'s jammer red-to-cyan. Compliance scanners are blind!",
+		],
+		"corp": [
+			"Service Alert: unauthorized jazz and encrypted memos originating from {target}'s broadcast mast.",
+		],
+		"ticker": "SIGNAL HIJACK: {target} pirate tower online!",
+	},
 }
+
+const DESERT_HANDLES: PackedStringArray = [
+	"@ColtDusttrail",
+	"@PecosPickaxe",
+	"@VelvetAceNV",
+	"@BubbaHickory",
+]
+
+const RADIO_DJ_HANDLES: PackedStringArray = [
+	"@JoleneTwang",
+	"@MilesBrassNOLA",
+	"@FL_GatorWrangler",
+	"@NYHotDogKing",
+]
 
 var _posts: Array[Dictionary] = []
 var _next_post_id: int = 1
@@ -230,6 +255,11 @@ func _process(delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not visible:
 		return
+	if event.is_action_pressed("ui_cancel"):
+		close_panel()
+		if get_viewport() != null:
+			get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey:
 		var ke := event as InputEventKey
 		if ke.pressed and not ke.echo:
@@ -245,6 +275,7 @@ func open_panel() -> void:
 	_refresh_stock_strip()
 	_rebuild_feed_cards()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	GamepadInputManagerScript.focus_first_visible_control(self)
 
 
 func close_panel() -> void:
@@ -413,13 +444,17 @@ func _seed_initial_posts() -> void:
 	)
 
 
-func _append_raw_post(handle: String, role_label: String, body_text: String, is_corp: bool, emit_ticker: bool = false, initial_boosts: int = 0) -> void:
+func _append_raw_post(handle: String, role_label: String, body_text: String, is_corp: bool, emit_ticker: bool = false, initial_boosts: int = 0, avatar_key: String = "") -> void:
+	var resolved_avatar := avatar_key
+	if resolved_avatar.is_empty():
+		resolved_avatar = _resolve_post_avatar_key(handle, is_corp, "")
 	var post := {
 		"id": _next_post_id,
 		"handle": handle,
 		"role": role_label,
 		"body": body_text,
 		"is_corp": is_corp,
+		"avatar_key": resolved_avatar,
 		"boosts": initial_boosts if initial_boosts > 0 else randi_range(3, 38),
 		"boosted": false,
 		"timestamp": _format_now(),
@@ -464,7 +499,9 @@ func _rebuild_feed_cards() -> void:
 		top_row.add_theme_constant_override("separation", 8)
 		cv.add_child(top_row)
 
-		var avatar_key := "gattofeed_anchor" if is_corp else "gattofeed_hacker"
+		var avatar_key := str(post.get("avatar_key", ""))
+		if avatar_key.is_empty():
+			avatar_key = _resolve_post_avatar_key(str(post["handle"]), is_corp, "")
 		var avatar_tex := UIArtCatalog.get_avatar(avatar_key)
 		if avatar_tex != null:
 			var avatar_rect := TextureRect.new()
@@ -547,18 +584,31 @@ func post_event(event_kind: String, context: Dictionary = {}) -> void:
 	if not rebel_pool.is_empty():
 		var author := _pick_rebel_author(event_kind)
 		var text: String = replace_tokens.call(str(rebel_pool[randi() % rebel_pool.size()]))
-		_append_raw_post(str(author["handle"]), str(author["label"]), text, false, false)
+		var rebel_avatar := _resolve_post_avatar_key(str(author["handle"]), false, event_kind)
+		_append_raw_post(str(author["handle"]), str(author["label"]), text, false, false, 0, rebel_avatar)
 
 	var corp_pool: Array = spec.get("corp", []) as Array
 	if not corp_pool.is_empty() and randf() < 0.72:
 		var c_info: Dictionary = CORP_PR_HANDLES.get(corp, CORP_PR_HANDLES["OMNI"]) as Dictionary
 		var c_text: String = replace_tokens.call(str(corp_pool[randi() % corp_pool.size()]))
-		_append_raw_post(str(c_info["handle"]), str(c_info["label"]), c_text, true, false)
+		_append_raw_post(str(c_info["handle"]), str(c_info["label"]), c_text, true, false, 0, "gattofeed_anchor")
 
 	var ticker_tmpl := str(spec.get("ticker", ""))
 	if not ticker_tmpl.is_empty():
 		var ticker_line: String = replace_tokens.call(ticker_tmpl)
 		ticker_headline_posted.emit(ticker_line, COL_GOLD if event_kind == "market_insider_tip" else COL_REBEL)
+
+
+func _resolve_post_avatar_key(handle: String, is_corp: bool, event_kind: String) -> String:
+	if is_corp or event_kind == "stock_crash":
+		return "gattofeed_anchor"
+	if event_kind in ["market_insider_tip", "tower_hacked", "heist_completed"]:
+		return "gattofeed_hacker"
+	if handle in DESERT_HANDLES:
+		return "radio_desert_hawk"
+	if handle in RADIO_DJ_HANDLES or event_kind in ["state_liberated", "convoy_destroyed"]:
+		return "radio_dj_static"
+	return "gattofeed_hacker"
 
 
 func post_insider_tip(ticker: String, direction: String, detail: String) -> void:
@@ -635,6 +685,8 @@ func _on_objective_event(event_type: String, object_id: String, tags: PackedStri
 			post_event("heist_completed", {"corp": corp, "target": _pretty_hub(object_id)})
 		"state_liberated":
 			post_event("state_liberated", {"target": _pretty_hub(object_id), "corp": corp})
+		"radio_tower_hacked", "tower_hacked":
+			post_event("tower_hacked", {"target": _pretty_hub(object_id), "corp": corp})
 		"pursuit_evaded":
 			if stars >= 3:
 				post_event("pursuit_evaded", {"stars": str(stars), "target": _pretty_hub(object_id), "corp": corp})

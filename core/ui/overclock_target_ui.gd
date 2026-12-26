@@ -8,6 +8,7 @@ extends CanvasLayer
 ## - Cycle enemies (A/D / Wheel), queue up to 4 shots, EXECUTE (E/Space/Enter), or CANCEL (Esc/RMB/B).
 
 const OverclockTargetingScript = preload("res://core/combat/overclock_targeting.gd")
+const GamepadInputManagerScript = preload("res://core/input/gamepad_input_manager.gd")
 
 
 class _ScanlineOverlay extends Control:
@@ -241,6 +242,23 @@ func _on_lock_state_changed(active: bool) -> void:
 		_overlay.queue_redraw()
 	if active:
 		_refresh_header_and_queue()
+		GamepadInputManagerScript.focus_first_visible_control(self)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not visible or _targeting == null:
+		return
+	if event.is_action_pressed("ui_cancel"):
+		if _targeting.has_method("cancel_lock"):
+			_targeting.call("cancel_lock")
+		if get_viewport() != null:
+			get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("ui_tab_prev") or event.is_action_pressed("ui_tab_next"):
+		var step := -1 if event.is_action_pressed("ui_tab_prev") else 1
+		if _targeting.has_method("cycle_target"):
+			_targeting.call("cycle_target", step)
+		if get_viewport() != null:
+			get_viewport().set_input_as_handled()
 
 
 func _on_target_changed(_target: Node3D, _index: int, _total: int) -> void:

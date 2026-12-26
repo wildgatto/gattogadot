@@ -13,6 +13,52 @@ const TEX_SIDEWALK_CONCRETE_PATH: String = "res://packs/base_campaign/assets/tex
 const TEX_METAL_SCRAP_WALL_PATH: String = "res://packs/base_campaign/assets/textures/tex_metal_scrap_wall.jpg"
 const TEX_MEGACORP_GLASS_FACADE_PATH: String = "res://packs/base_campaign/assets/textures/tex_megacorp_glass_facade.jpg"
 
+const CULL_DISTANCE_SMALL: float = 110.0
+const CULL_DISTANCE_MEDIUM: float = 185.0
+const CULL_DISTANCE_LARGE: float = 340.0
+const LAPTOP_LOW_CULL_SCALE: float = 0.6
+
+static var laptop_low_mode: bool = false
+
+
+static func set_laptop_low_mode(enabled: bool) -> void:
+	laptop_low_mode = enabled
+
+
+static func effective_cull_distance(base_dist: float) -> float:
+	if base_dist <= 0.0:
+		return 0.0
+	return base_dist * (LAPTOP_LOW_CULL_SCALE if laptop_low_mode else 1.0)
+
+
+static func apply_visibility_range(
+	node: Node,
+	end_dist: float,
+	margin: float = 15.0,
+	gi_mode: GeometryInstance3D.GIMode = GeometryInstance3D.GI_MODE_STATIC
+) -> void:
+	if node == null or end_dist <= 0.0:
+		return
+	var scaled_end := effective_cull_distance(end_dist)
+	var scaled_margin := margin * (LAPTOP_LOW_CULL_SCALE if laptop_low_mode else 1.0)
+	_apply_visibility_range_recursive(node, scaled_end, scaled_margin, gi_mode)
+
+
+static func _apply_visibility_range_recursive(
+	node: Node,
+	scaled_end: float,
+	scaled_margin: float,
+	gi_mode: GeometryInstance3D.GIMode
+) -> void:
+	for child in node.get_children():
+		_apply_visibility_range_recursive(child, scaled_end, scaled_margin, gi_mode)
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		mi.visibility_range_end = scaled_end
+		mi.visibility_range_end_margin = scaled_margin
+		mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		mi.gi_mode = gi_mode
+
 
 static func resolve_landmark_model(landmark_id: String, hub_id: String, world_xz: Vector2, target_height: float = 18.0) -> Node3D:
 	if landmark_id.is_empty():
@@ -91,13 +137,26 @@ static func compute_combined_aabb(root: Node3D) -> AABB:
 	return combined
 
 
-static func configure_world_glb_meshes(node: Node, cast_shadows: bool, add_trimesh: bool) -> void:
+static func configure_world_glb_meshes(
+	node: Node,
+	cast_shadows: bool,
+	add_trimesh: bool,
+	cull_distance: float = 0.0,
+	fade_margin: float = 15.0,
+	is_small_prop: bool = false
+) -> void:
 	var children := node.get_children()
 	for child in children:
-		configure_world_glb_meshes(child, cast_shadows, add_trimesh)
+		configure_world_glb_meshes(child, cast_shadows, add_trimesh, cull_distance, fade_margin, is_small_prop)
 	if node is MeshInstance3D:
 		var mi := node as MeshInstance3D
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var allow_shadow := cast_shadows and not (laptop_low_mode and is_small_prop)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if allow_shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if cull_distance > 0.0:
+			mi.visibility_range_end = effective_cull_distance(cull_distance)
+			mi.visibility_range_end_margin = fade_margin * (LAPTOP_LOW_CULL_SCALE if laptop_low_mode else 1.0)
+			mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+			mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED if is_small_prop else GeometryInstance3D.GI_MODE_STATIC
 		if add_trimesh and mi.mesh != null:
 			var shape: Shape3D = TerrainBuilder.trimesh_shape_cache.get(mi.mesh, null) as Shape3D
 			if shape == null:
@@ -119,7 +178,11 @@ static func try_spawn_world_glb(
 	target_height: float,
 	yaw_deg: float = 0.0,
 	add_trimesh: bool = true,
-	add_ladder_zone: bool = false
+	add_ladder_zone: bool = false,
+	cull_distance: float = 0.0,
+	fade_margin: float = 15.0,
+	cast_shadows: bool = true,
+	is_small_prop: bool = false
 ) -> Node3D:
 	if parent == null or target_height <= 0.0 or rel_candidates.is_empty():
 		return null
@@ -159,7 +222,8 @@ static func try_spawn_world_glb(
 	model.position = Vector3(0.0, -bounds.position.y * scale_factor, 0.0)
 	holder.add_child(model)
 
-	configure_world_glb_meshes(model, CombatJuice.is_high_quality(), add_trimesh)
+	var allow_shadow := cast_shadows and CombatJuice.is_high_quality() and not (laptop_low_mode and is_small_prop)
+	configure_world_glb_meshes(model, allow_shadow, add_trimesh, cull_distance, fade_margin, is_small_prop)
 
 	if add_ladder_zone:
 		var min_x := bounds.position.x * scale_factor

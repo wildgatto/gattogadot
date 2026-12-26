@@ -1,4 +1,5 @@
 extends CanvasLayer
+const GamepadInputManagerScript = preload("res://core/input/gamepad_input_manager.gd")
 
 ## Sci-Fi In-Game Mod Manager UI (accessible from Main Menu, Pause Menu, or hotkey).
 ## Lists user://mods/ folder mods & .pck/.zip packs with enable/disable toggles,
@@ -23,6 +24,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		toggle()
 		if get_viewport() != null:
 			get_viewport().set_input_as_handled()
+	elif visible and event.is_action_pressed("ui_cancel"):
+		close_panel()
+		if get_viewport() != null:
+			get_viewport().set_input_as_handled()
 	elif visible and event is InputEventKey:
 		var ke := event as InputEventKey
 		if ke.pressed and not ke.echo and (ke.keycode == KEY_ESCAPE or ke.physical_keycode == KEY_ESCAPE):
@@ -35,6 +40,7 @@ func open_panel() -> void:
 	visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_refresh()
+	GamepadInputManagerScript.focus_first_visible_control(self)
 
 
 func close_panel() -> void:

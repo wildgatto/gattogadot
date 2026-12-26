@@ -10,6 +10,7 @@ signal slot_deleted(slot_id: String)
 signal closed()
 
 const TOTAL_STATES: int = 50
+const GamepadInputManagerScript = preload("res://core/input/gamepad_input_manager.gd")
 const TOTAL_PRESIDENTS: int = 45
 
 var _mode: String = "load" # "load" | "save"
@@ -47,6 +48,8 @@ func open_panel(mode: String = "load") -> void:
 	refresh_slots()
 	visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	GamepadInputManagerScript.focus_first_visible_control(self)
+	GamepadInputManager.focus_first_visible_control(self)
 
 
 func close_panel() -> void:

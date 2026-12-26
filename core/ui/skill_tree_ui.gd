@@ -1,4 +1,5 @@
 extends CanvasLayer
+const GamepadInputManagerScript = preload("res://core/input/gamepad_input_manager.gd")
 
 ## Minimal overlay UI for the Rogue-AI Skill Tree (toggled with K).
 
@@ -23,6 +24,11 @@ func bind_skill_tree(tree: Node) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if visible and event.is_action_pressed("ui_cancel"):
+		toggle()
+		if get_viewport() != null:
+			get_viewport().set_input_as_handled()
+		return
 	if event.is_action_pressed("toggle_skill_tree"):
 		toggle()
 		get_viewport().set_input_as_handled()
@@ -33,6 +39,7 @@ func toggle() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if visible else Input.MOUSE_MODE_CAPTURED
 	if visible:
 		_refresh()
+		GamepadInputManagerScript.focus_first_visible_control(self)
 
 
 func _build_ui() -> void:

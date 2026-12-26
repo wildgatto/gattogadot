@@ -20,6 +20,7 @@ signal gatto_feed_requested()
 signal tactical_siege_requested(hub_id: String)
 
 const STATE_GEOGRAPHY_PATH: String = "res://packs/base_campaign/data/state_geography.json"
+const GamepadInputManagerScript = preload("res://core/input/gamepad_input_manager.gd")
 const GOVERNORS_PATH: String = "res://packs/base_campaign/data/governors.json"
 const RECOMMENDED_STARTER_HUB: String = "nyc_spire"
 const REGION_FILTERS: Array[String] = ["ALL", "NE", "SE", "MW", "SW", "W", "AK/HI"]
@@ -147,7 +148,25 @@ func _process(delta: float) -> void:
 			_map_canvas.queue_redraw()
 
 
+const TOP_TABS: Array[String] = ["map", "factions", "codex", "achievements", "cosmetics"]
+
+
 func _unhandled_input(event: InputEvent) -> void:
+	if is_open:
+		if event.is_action_pressed("ui_cancel"):
+			set_open(false)
+			if get_viewport() != null:
+				get_viewport().set_input_as_handled()
+			return
+		if event.is_action_pressed("ui_tab_prev") or event.is_action_pressed("ui_tab_next"):
+			var step := -1 if event.is_action_pressed("ui_tab_prev") else 1
+			var idx := TOP_TABS.find(active_top_tab)
+			if idx < 0:
+				idx = 0
+			set_top_tab(TOP_TABS[posmod(idx + step, TOP_TABS.size())])
+			if get_viewport() != null:
+				get_viewport().set_input_as_handled()
+			return
 	if not handle_hotkey_internally:
 		return
 	if event.is_action_pressed("toggle_war_room_map"):
@@ -203,6 +222,7 @@ func set_open(open_state: bool) -> void:
 			_codex_panel.show_subtab(active_top_tab)
 		if _map_canvas != null:
 			_map_canvas.queue_redraw()
+		GamepadInputManagerScript.focus_first_visible_control(self)
 	else:
 		if _tooltip_panel != null:
 			_tooltip_panel.visible = false
@@ -228,7 +248,10 @@ func set_top_tab(tab_id: String) -> void:
 	for tid in _tab_buttons.keys():
 		var btn := _tab_buttons[tid] as Button
 		if btn != null:
+			btn.button_pressed = (str(tid) == clean)
 			btn.modulate = COL_CYAN if str(tid) == clean else Color(0.75, 0.82, 0.90)
+	if is_open:
+		GamepadInputManagerScript.focus_first_visible_control(self)
 	_refresh_summary_bar()
 	if clean == "map" and _map_canvas != null:
 		_map_canvas.queue_redraw()

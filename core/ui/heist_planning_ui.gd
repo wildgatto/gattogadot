@@ -11,6 +11,7 @@ signal launch_heist_requested(heist_id: String, approach: String, crew_ids: Arra
 signal closed()
 
 const HeistManagerScript = preload("res://core/missions/heist_manager.gd")
+const GamepadInputManagerScript = preload("res://core/input/gamepad_input_manager.gd")
 const SidekickCatalogScript = preload("res://core/companions/sidekick_catalog.gd")
 const PresidentPersonaScript = preload("res://core/companions/president_persona_behaviors.gd")
 
@@ -47,6 +48,7 @@ func open_board() -> void:
 	visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	refresh()
+	GamepadInputManagerScript.focus_first_visible_control(self)
 
 
 func close_board() -> void:
@@ -55,6 +57,15 @@ func close_board() -> void:
 	visible = false
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	closed.emit()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not visible:
+		return
+	if event.is_action_pressed("ui_cancel"):
+		close_board()
+		if get_viewport() != null:
+			get_viewport().set_input_as_handled()
 
 
 func _make_style(bg: Color, border: Color, border_w: int = 1, pad: int = 12) -> StyleBoxFlat:

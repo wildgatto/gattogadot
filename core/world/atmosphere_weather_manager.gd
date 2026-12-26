@@ -84,6 +84,9 @@ var _sun: DirectionalLight3D = null
 var _follow_target: Node3D = null
 var _hud: Node = null
 var _sky_mat: ProceduralSkyMaterial = null
+var _panorama_sky_mat: PanoramaSkyMaterial = null
+var _active_skybox_key: String = ""
+var _siege_override: bool = false
 
 var _biome_sky_tint: Color = Color(0.28, 0.44, 0.72)
 var _biome_horizon_tint: Color = Color(0.84, 0.78, 0.72)
@@ -214,6 +217,8 @@ func set_suspended(suspended: bool) -> void:
 				em.emitting = false
 				em.visible = false
 		_sky_mat = null
+		_panorama_sky_mat = null
+		_active_skybox_key = ""
 	else:
 		_resolve_scene_refs()
 		_suppress_competing_atmosphere_controllers()
@@ -463,6 +468,30 @@ func _suppress_competing_atmosphere_controllers() -> void:
 				(child as GPUParticles3D).visible = false
 
 
+func set_siege_mood(enabled: bool) -> void:
+	if _siege_override == enabled:
+		return
+	_siege_override = enabled
+	if not _suspended:
+		_apply_sky_material_if_active()
+		_apply_lighting_and_weather()
+
+
+func _resolve_skybox_key() -> String:
+	var h := active_hub_id.to_lower()
+	if _siege_override or "siege" in h or "hive_spire" in h or "boss" in h:
+		return "siege_red_eclipse"
+	var cur_w := target_weather if weather_blend >= 0.35 else active_weather
+	if active_biome_category == BIOME_BAYOU or cur_w in [WEATHER_RAIN, WEATHER_CYBER_STORM]:
+		if active_biome_category == BIOME_BAYOU or cur_w == WEATHER_RAIN:
+			return "bayou_storm"
+	if active_biome_category == BIOME_DESERT:
+		return "redrock_sunset"
+	if active_biome_category in [BIOME_METRO, BIOME_COASTAL] and (_is_night or time_of_day >= 18.0 or time_of_day < 6.0):
+		return "neon_twilight"
+	return ""
+
+
 func _apply_sky_material_if_active() -> void:
 	if _suspended or _world_env == null or not is_instance_valid(_world_env) or _world_env.environment == null:
 		return
@@ -476,17 +505,33 @@ func _apply_sky_material_if_active() -> void:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_sky_contribution = 0.35
 
-	if env.sky != null and env.sky.sky_material is ProceduralSkyMaterial:
-		_sky_mat = env.sky.sky_material as ProceduralSkyMaterial
-	else:
-		var sky := Sky.new()
-		_sky_mat = ProceduralSkyMaterial.new()
-		_sky_mat.sky_curve = 0.16
-		_sky_mat.ground_curve = 0.08
-		_sky_mat.sun_angle_max = 26.0
-		_sky_mat.sun_curve = 0.12
-		sky.sky_material = _sky_mat
-		env.sky = sky
+	var desired_key := _resolve_skybox_key()
+	if desired_key != _active_skybox_key or (desired_key.is_empty() and _sky_mat == null):
+		var sky_tex: Texture2D = UIArtCatalog.get_skybox(desired_key) if not desired_key.is_empty() else null
+		if sky_tex != null:
+			var pano_sky := Sky.new()
+			_panorama_sky_mat = PanoramaSkyMaterial.new()
+			_panorama_sky_mat.panorama = sky_tex
+			pano_sky.sky_material = _panorama_sky_mat
+			env.sky = pano_sky
+			_sky_mat = null
+			_active_skybox_key = desired_key
+			return
+		_active_skybox_key = ""
+		_panorama_sky_mat = null
+
+	if _panorama_sky_mat == null:
+		if env.sky != null and env.sky.sky_material is ProceduralSkyMaterial:
+			_sky_mat = env.sky.sky_material as ProceduralSkyMaterial
+		else:
+			var sky := Sky.new()
+			_sky_mat = ProceduralSkyMaterial.new()
+			_sky_mat.sky_curve = 0.16
+			_sky_mat.ground_curve = 0.08
+			_sky_mat.sun_angle_max = 26.0
+			_sky_mat.sun_curve = 0.12
+			sky.sky_material = _sky_mat
+			env.sky = sky
 
 
 func _process(delta: float) -> void:
@@ -762,6 +807,31 @@ func _apply_lighting_and_weather() -> void:
 		sun_energy += fl * 1.45
 		amb_energy += fl * 0.45
 		sky_energy += fl * 0.55
+
+	# Ensure active sky panorama tracks biome/time/weather/siege transitions smoothly
+	_apply_sky_material_if_active()
+
+	# Harmonize directional sun, ambient tint, and fog color with active skybox mood
+	match _active_skybox_key:
+		"siege_red_eclipse":
+			cur_sun = cur_sun.lerp(Color(1.0, 0.28, 0.16), 0.72)
+			cur_amb = cur_amb.lerp(Color(0.36, 0.10, 0.12), 0.65)
+			cur_fog = cur_fog.lerp(Color(0.28, 0.06, 0.07), 0.70)
+			sun_energy = maxf(sun_energy, 1.05)
+			glow_boost = maxf(glow_boost, 0.18)
+		"bayou_storm":
+			cur_sun = cur_sun.lerp(Color(0.62, 0.86, 0.80), 0.48)
+			cur_amb = cur_amb.lerp(Color(0.18, 0.38, 0.34), 0.55)
+			cur_fog = cur_fog.lerp(Color(0.22, 0.38, 0.34), 0.52)
+			fog_density = maxf(fog_density, 0.0044)
+		"redrock_sunset":
+			cur_sun = cur_sun.lerp(Color(1.0, 0.62, 0.28), 0.46)
+			cur_amb = cur_amb.lerp(Color(0.50, 0.30, 0.22), 0.38)
+			cur_fog = cur_fog.lerp(Color(0.80, 0.44, 0.28), 0.45)
+		"neon_twilight":
+			cur_sun = cur_sun.lerp(Color(0.46, 0.88, 1.0), 0.48)
+			cur_amb = cur_amb.lerp(Color(0.26, 0.16, 0.42), 0.52)
+			cur_fog = cur_fog.lerp(Color(0.14, 0.12, 0.28), 0.50)
 
 	# Drive DirectionalLight3D (Sun / Moon)
 	if _sun != null and is_instance_valid(_sun):

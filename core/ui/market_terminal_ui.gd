@@ -9,6 +9,7 @@ extends CanvasLayer
 signal closed()
 
 const COL_BG := Color(0.032, 0.056, 0.10, 0.97)
+const GamepadInputManagerScript = preload("res://core/input/gamepad_input_manager.gd")
 const COL_CARD := Color(0.055, 0.092, 0.155, 0.96)
 const COL_BORDER := Color(0.18, 0.85, 1.0, 0.72)
 const COL_GAIN := Color(0.24, 0.96, 0.56)
@@ -50,6 +51,7 @@ func open_terminal() -> void:
 	visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	refresh()
+	GamepadInputManagerScript.focus_first_visible_control(self)
 
 
 func close_terminal() -> void:
@@ -58,6 +60,15 @@ func close_terminal() -> void:
 	visible = false
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	closed.emit()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not visible:
+		return
+	if event.is_action_pressed("ui_cancel"):
+		close_terminal()
+		if get_viewport() != null:
+			get_viewport().set_input_as_handled()
 
 
 func _on_stock_updated(_ticker: String, _price: float, _delta_pct: float) -> void:

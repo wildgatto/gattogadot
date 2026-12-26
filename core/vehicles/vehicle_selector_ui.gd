@@ -6,6 +6,7 @@ extends CanvasLayer
 
 signal vehicle_selected(vehicle_id: String)
 
+const GamepadInputManagerScript = preload("res://core/input/gamepad_input_manager.gd")
 const VEHICLES: Array[Dictionary] = [
 	{
 		"id": "hover_bike",
@@ -102,6 +103,7 @@ func open_menu(current_id: String = "") -> void:
 	visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_refresh_highlights()
+	GamepadInputManagerScript.focus_first_visible_control(self)
 
 
 func close_menu() -> void:
@@ -134,7 +136,14 @@ func _pick(vid: String) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not visible or not (event is InputEventKey):
+	if not visible:
+		return
+	if event.is_action_pressed("ui_cancel"):
+		close_menu()
+		if get_viewport() != null:
+			get_viewport().set_input_as_handled()
+		return
+	if not (event is InputEventKey):
 		return
 	var ke := event as InputEventKey
 	if not ke.pressed or ke.echo:

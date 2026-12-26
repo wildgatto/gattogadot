@@ -10,6 +10,8 @@ const SETTINGS_PATH: String = "user://settings.cfg"
 const VideoCutscenePlayerScript = preload("res://core/cutscenes/video_cutscene_player.gd")
 const GamepadInputManagerScript = preload("res://core/input/gamepad_input_manager.gd")
 const GlbModelLoaderScript = preload("res://core/world/glb_model_loader.gd")
+const StateRoadAndPlazaBuilderScript = preload("res://core/world/builders/state_road_and_plaza_builder.gd")
+const StateBiomeScatterBuilderScript = preload("res://core/world/builders/state_biome_scatter_builder.gd")
 
 var graphics_preset: String = "high"  # "high" | "laptop_low"
 var display_mode: int = 0  # 0=Windowed, 1=Borderless, 2=Fullscreen
@@ -651,8 +653,11 @@ func apply_sandbox_settings() -> void:
 
 
 func apply_graphics_preset() -> void:
+	var is_laptop_low := graphics_preset == "laptop_low"
 	CombatJuice.set_quality_preset(graphics_preset)
-	GlbModelLoaderScript.set_laptop_low_mode(graphics_preset == "laptop_low")
+	GlbModelLoaderScript.set_laptop_low_mode(is_laptop_low)
+	StateRoadAndPlazaBuilderScript.set_laptop_low_mode(is_laptop_low)
+	StateBiomeScatterBuilderScript.set_laptop_low_mode(is_laptop_low)
 	if DisplayServer.get_name() == "headless":
 		return
 	var is_high := graphics_preset == "high"

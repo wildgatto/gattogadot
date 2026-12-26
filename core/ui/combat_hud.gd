@@ -1770,13 +1770,22 @@ func update_radio_hud(is_visible_now: bool, station_name: String, subtitle: Stri
 		_radio_track_label.text = subtitle
 
 
-func show_radio_bulletin(headline: String, station_name: String = "OMNISYNERGY BREAKING", duration: float = 8.0) -> void:
+func show_radio_bulletin(headline: String, station_name: String = "OMNISYNERGY BREAKING", duration: float = 8.0, avatar_key: String = "") -> void:
 	if _radio_chyron_panel == null or headline.strip_edges().is_empty():
 		return
 	if _radio_chyron_avatar != null:
-		var lower_st := station_name.to_lower()
-		var avatar_key := "radio_desert_hawk" if ("outlaw" in lower_st or "overdrive" in lower_st or "desert" in lower_st) else "radio_dj_static"
-		var tex := UIArtCatalog.get_avatar(avatar_key)
+		var resolved_key := avatar_key.strip_edges().to_lower()
+		if resolved_key.is_empty():
+			var lower_st := station_name.to_lower()
+			if "omni" in lower_st or "market" in lower_st or "compliance" in lower_st:
+				resolved_key = "gattofeed_anchor"
+			elif "hack" in lower_st or "leak" in lower_st or "heist" in lower_st:
+				resolved_key = "gattofeed_hacker"
+			elif "outlaw" in lower_st or "overdrive" in lower_st or "desert" in lower_st or "frontier" in lower_st:
+				resolved_key = "radio_desert_hawk"
+			else:
+				resolved_key = "radio_dj_static"
+		var tex := UIArtCatalog.get_avatar(resolved_key)
 		_radio_chyron_avatar.texture = tex
 		_radio_chyron_avatar.visible = (tex != null)
 	if _radio_chyron_header != null:

@@ -153,6 +153,31 @@ func open_wheel() -> void:
 	wheel_opened.emit()
 
 
+func _unhandled_input(event: InputEvent) -> void:
+	if not is_open:
+		return
+	if event.is_action_pressed("ui_cancel"):
+		close_wheel(false)
+		if get_viewport() != null:
+			get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("ui_accept"):
+		close_wheel(true)
+		if get_viewport() != null:
+			get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("ui_right") or event.is_action_pressed("ui_down"):
+		selected_index = posmod(selected_index + 1, SLICE_COUNT)
+		if _canvas != null:
+			_canvas.queue_redraw()
+		if get_viewport() != null:
+			get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("ui_left") or event.is_action_pressed("ui_up"):
+		selected_index = posmod(selected_index - 1, SLICE_COUNT)
+		if _canvas != null:
+			_canvas.queue_redraw()
+		if get_viewport() != null:
+			get_viewport().set_input_as_handled()
+
+
 func close_wheel(confirm_selection: bool = true) -> void:
 	if not is_open:
 		_restore_time_scale()

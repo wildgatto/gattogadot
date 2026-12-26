@@ -9,6 +9,7 @@ signal turn_in_mission_pressed(hub_id: String)
 signal closed()
 
 const FactionReputationScript = preload("res://core/rpg/faction_reputation.gd")
+const GamepadInputManagerScript = preload("res://core/input/gamepad_input_manager.gd")
 
 var is_open: bool = false
 var current_hub_id: String = ""
@@ -37,6 +38,11 @@ func _ready() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not is_open:
+		return
+	if event.is_action_pressed("ui_cancel"):
+		close_dialogue()
+		if get_viewport():
+			get_viewport().set_input_as_handled()
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		var ke := event as InputEventKey
@@ -113,6 +119,7 @@ func open_for_governor(gov_data: Dictionary, mission_state: String, mission_titl
 	is_open = true
 	visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	GamepadInputManagerScript.focus_first_visible_control(self)
 
 
 func open_for_side_mission(gov_data: Dictionary, side_mission: Dictionary, side_state: String) -> void:
@@ -167,6 +174,7 @@ func open_for_side_mission(gov_data: Dictionary, side_mission: Dictionary, side_
 	is_open = true
 	visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	GamepadInputManagerScript.focus_first_visible_control(self)
 
 
 func close_dialogue() -> void:

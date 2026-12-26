@@ -27,6 +27,8 @@ var _sun: DirectionalLight3D = null
 var _sky_mat: ProceduralSkyMaterial = null
 var _panorama_sky_mat: PanoramaSkyMaterial = null
 var _using_panorama_sky: bool = false
+var _active_skybox_key: String = ""
+var _siege_override: bool = false
 var _rim_light: DirectionalLight3D = null
 
 var _particle_emitters: Array[GPUParticles3D] = []
@@ -488,9 +490,11 @@ func _apply_environment_settings() -> void:
 			env.sky = pano_sky
 			_sky_mat = null
 			_using_panorama_sky = true
+			_active_skybox_key = skybox_key
 		else:
 			_using_panorama_sky = false
 			_panorama_sky_mat = null
+			_active_skybox_key = ""
 			if env.sky != null and env.sky.sky_material is ProceduralSkyMaterial:
 				_sky_mat = env.sky.sky_material as ProceduralSkyMaterial
 			else:
@@ -598,6 +602,23 @@ func _update_sun_and_sky(t: float) -> void:
 		cur_sun_col = cur_sun_col.lerp(Color(0.88, 0.92, 0.96), _overcast_factor * 0.7)
 		energy_mult *= lerpf(1.0, 0.78, _overcast_factor)
 
+	var cur_amb := Color(0.36, 0.42, 0.50).lerp(cur_hor, 0.25)
+	if _using_panorama_sky:
+		match _active_skybox_key:
+			"siege_red_eclipse":
+				cur_sun_col = cur_sun_col.lerp(Color(1.0, 0.28, 0.16), 0.72)
+				cur_amb = Color(0.36, 0.10, 0.12)
+				energy_mult = maxf(energy_mult, 0.85)
+			"bayou_storm":
+				cur_sun_col = cur_sun_col.lerp(Color(0.62, 0.86, 0.80), 0.48)
+				cur_amb = Color(0.18, 0.38, 0.34)
+			"redrock_sunset":
+				cur_sun_col = cur_sun_col.lerp(Color(1.0, 0.62, 0.28), 0.46)
+				cur_amb = Color(0.50, 0.30, 0.22)
+			"neon_twilight":
+				cur_sun_col = cur_sun_col.lerp(Color(0.46, 0.88, 1.0), 0.48)
+				cur_amb = Color(0.26, 0.16, 0.42)
+
 	var yaw_deg := _base_azimuth_deg + sin(cyc * TAU) * 32.0
 	if _sun != null and is_instance_valid(_sun):
 		_sun.rotation_degrees = Vector3(-elev_deg, yaw_deg, 0.0)
@@ -606,6 +627,7 @@ func _update_sun_and_sky(t: float) -> void:
 
 	if _rim_light != null and is_instance_valid(_rim_light):
 		_rim_light.rotation_degrees = Vector3(-18.0, yaw_deg + 165.0, 0.0)
+		_rim_light.light_color = Color(0.28, 0.92, 1.0) if _active_skybox_key == "neon_twilight" else Color(0.56, 0.80, 1.0)
 		_rim_light.light_energy = 0.36 * lerpf(0.6, 1.0, energy_mult)
 
 	if _sky_mat != null:
@@ -617,6 +639,20 @@ func _update_sun_and_sky(t: float) -> void:
 
 	if _world_env != null and is_instance_valid(_world_env) and _world_env.environment != null:
 		var blended_fog := _base_fog_color.lerp(cur_hor, 0.45)
+		if _using_panorama_sky:
+			match _active_skybox_key:
+				"siege_red_eclipse":
+					blended_fog = blended_fog.lerp(Color(0.28, 0.06, 0.07), 0.70)
+				"bayou_storm":
+					blended_fog = blended_fog.lerp(Color(0.22, 0.38, 0.34), 0.52)
+				"redrock_sunset":
+					blended_fog = blended_fog.lerp(Color(0.80, 0.44, 0.28), 0.45)
+				"neon_twilight":
+					blended_fog = blended_fog.lerp(Color(0.14, 0.12, 0.28), 0.50)
+			_world_env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+			_world_env.environment.ambient_light_color = cur_amb
+		_world_env.environment.fog_sky_affect = 0.0
+		_world_env.environment.volumetric_fog_sky_affect = 0.0
 		_world_env.environment.fog_light_color = blended_fog
 		_world_env.environment.volumetric_fog_albedo = blended_fog.lerp(cur_sun_col, 0.22)
 
@@ -637,10 +673,18 @@ func set_time_of_day(t: float) -> void:
 	_update_sun_and_sky(time_of_day)
 
 
+func set_siege_mood(enabled: bool) -> void:
+	if _siege_override == enabled:
+		return
+	_siege_override = enabled
+	_apply_environment_settings()
+	_update_sun_and_sky(time_of_day)
+
+
 func _resolve_skybox_key() -> String:
 	var h := hub_id.to_lower()
 	var f := terrain_family.to_lower()
-	if "siege" in h or "siege" in f:
+	if _siege_override or "siege" in h or "siege" in f or "hive_spire" in h or "boss" in h:
 		return "siege_red_eclipse"
 	match _weather_profile:
 		PROFILE_DESERT:
@@ -650,6 +694,8 @@ func _resolve_skybox_key() -> String:
 		PROFILE_ASH:
 			return "neon_twilight"
 		_:
+			if (time_of_day >= 0.60 or time_of_day < 0.12) and ("nyc" in h or "metro" in f or "coast" in f):
+				return "neon_twilight"
 			return ""
 
 

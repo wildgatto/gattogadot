@@ -95,7 +95,17 @@ const BREAKING_BULLETINS: Dictionary = {
 		"NEWS FLASH: Armed hauler converted into roadside confetti. Commuters applaud mildly.",
 		"BULLETIN: Cargo dispatch confirms shipment arrived early—mostly across three lanes.",
 	],
+	"tower_hacked": [
+		"SIGNAL HIJACK: %s broadcast tower flipped to pirate frequencies! Static is the sound of freedom.",
+		"PIRATE RELAY: %s tower now streaming underground beats. Regional scrap drops boosted & heat slowed!",
+		"BREAKING: Corporate jammer in %s replaced by a rebel antenna. Executives furious about the playlist.",
+	],
 }
+
+const PORTRAIT_DJ_STATIC: String = "radio_dj_static"
+const PORTRAIT_DESERT_HAWK: String = "radio_desert_hawk"
+const PORTRAIT_FEED_ANCHOR: String = "gattofeed_anchor"
+const PORTRAIT_FEED_HACKER: String = "gattofeed_hacker"
 
 const TRACK_ROTATE_INTERVAL: float = 42.0
 const NEWS_ROTATE_INTERVAL: float = 9.5
@@ -333,6 +343,32 @@ func get_current_subtitle() -> String:
 	return str((tracks[t_idx] as Dictionary)["title"])
 
 
+func get_station_avatar_key() -> String:
+	match current_station:
+		Station.REBEL_SYNTH:
+			return PORTRAIT_DJ_STATIC
+		Station.OUTLAW_OVERDRIVE:
+			return PORTRAIT_DESERT_HAWK
+		Station.COMPLIANCE_NEWS:
+			return PORTRAIT_FEED_ANCHOR
+		_:
+			return PORTRAIT_DJ_STATIC
+
+
+func get_bulletin_avatar_key(event_key: String = "") -> String:
+	match event_key:
+		"tower_hacked", "heist_completed":
+			return PORTRAIT_FEED_HACKER
+		"stock_crash", "market_alert":
+			return PORTRAIT_FEED_ANCHOR
+		"convoy_destroyed", "pursuit_evaded":
+			return PORTRAIT_DESERT_HAWK
+		"state_liberated":
+			return PORTRAIT_DJ_STATIC
+		_:
+			return get_station_avatar_key()
+
+
 func _push_hud_state() -> void:
 	if _hud == null or not is_instance_valid(_hud):
 		return
@@ -359,6 +395,8 @@ func trigger_news_bulletin(event_key: String, detail_text: String = "", context_
 	elif template.contains("%d"):
 		fallback = template % maxi(4, int(detail_text) if detail_text.is_valid_int() else 4)
 
+	var avatar_key := get_bulletin_avatar_key(event_key)
+	var station_label := "UNDERGROUND RELAY" if event_key in ["tower_hacked", "state_liberated", "heist_completed"] else ("FRONTIER DISPATCH" if event_key in ["convoy_destroyed", "pursuit_evaded"] else "OMNISYNERGY BREAKING")
 	if _ollama != null and is_instance_valid(_ollama) and _ollama.has_method("is_available") and bool(_ollama.call("is_available")) and not bool(_ollama.call("is_busy")):
 		var prompt_ctx := context_prompt if not context_prompt.is_empty() else fallback
 		_ollama.call(
@@ -368,22 +406,23 @@ func trigger_news_bulletin(event_key: String, detail_text: String = "", context_
 			prompt_ctx,
 			fallback,
 			func(line: String) -> void:
-				_display_bulletin(line)
+				_display_bulletin(line, avatar_key, station_label)
 		)
 		return
-	_display_bulletin(fallback)
+	_display_bulletin(fallback, avatar_key, station_label)
 
 
-func _display_bulletin(line: String) -> void:
+func _display_bulletin(line: String, avatar_key: String = "", station_label: String = "OMNISYNERGY BREAKING") -> void:
 	var clean := line.strip_edges()
 	if clean.is_empty():
 		return
 	_active_bulletin = clean
 	_bulletin_timer = BULLETIN_DISPLAY_TIME
-	bulletin_triggered.emit(clean, "OMNISYNERGY COMPLIANCE NEWS")
+	bulletin_triggered.emit(clean, station_label)
 	if is_mounted and _hud != null and is_instance_valid(_hud):
 		if _hud.has_method("show_radio_bulletin"):
-			_hud.call("show_radio_bulletin", clean, "OMNISYNERGY BREAKING", BULLETIN_DISPLAY_TIME)
+			var resolved_avatar := avatar_key if not avatar_key.is_empty() else get_station_avatar_key()
+			_hud.call("show_radio_bulletin", clean, station_label, BULLETIN_DISPLAY_TIME, resolved_avatar)
 		_push_hud_state()
 
 
@@ -404,6 +443,11 @@ func _on_objective_event(event_type: String, object_id: String, tags: PackedStri
 			trigger_news_bulletin("heist_completed", ticker, "A vault heist just drained %s." % ticker)
 		"convoy_destroyed", "convoy_intercepted":
 			trigger_news_bulletin("convoy_destroyed", "", "An armored megacorp supply convoy was destroyed.")
+		"radio_tower_hacked", "tower_hacked":
+			var tower_label := object_id.replace("_", " ").to_upper()
+			if tower_label.is_empty():
+				tower_label = "SECTOR"
+			trigger_news_bulletin("tower_hacked", tower_label, "A rebel just hacked the %s pirate radio tower." % tower_label)
 		"pursuit_evaded":
 			var stars := 0
 			for t in tags:

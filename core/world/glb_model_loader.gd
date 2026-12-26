@@ -67,6 +67,8 @@ static func clear_caches() -> void:
 				n.free()
 	_packed_cache.clear()
 	_node_cache.clear()
+	_outline_material = null
+	_outline_load_attempted = false
 
 
 static func apply_stylized_pass(root: Node3D, enable_outline: bool = true) -> void:

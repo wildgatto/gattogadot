@@ -8,6 +8,7 @@ signal cosmetic_selected(cosmetic_id: String)
 signal player_skin_selected(skin_id: String)
 
 const CodexAchievementsScript = preload("res://core/progression/codex_achievements.gd")
+const GamepadInputManagerScript = preload("res://core/input/gamepad_input_manager.gd")
 const SidekickCatalogScript = preload("res://core/companions/sidekick_catalog.gd")
 const PlayerBodyVisualScript = preload("res://core/player/player_body_visual.gd")
 
@@ -50,9 +51,12 @@ func set_show_internal_tabs(show_tabs: bool) -> void:
 		_tab_bar.visible = show_tabs
 
 
+const SUBTABS: Array[String] = ["codex", "achievements", "cosmetics"]
+
+
 func show_subtab(tab_id: String) -> void:
 	var clean := tab_id.to_lower().strip_edges()
-	if clean not in ["codex", "achievements", "cosmetics"]:
+	if clean not in SUBTABS:
 		clean = "codex"
 	_active_subtab = clean
 	if _codex_scroll != null:
@@ -66,6 +70,21 @@ func show_subtab(tab_id: String) -> void:
 		if btn != null:
 			btn.modulate = COL_CYAN if str(tid) == _active_subtab else Color(0.75, 0.82, 0.90)
 	refresh()
+	if visible and is_inside_tree():
+		GamepadInputManagerScript.focus_first_visible_control(self)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not visible or not _show_internal_tabs:
+		return
+	if event.is_action_pressed("ui_tab_prev") or event.is_action_pressed("ui_tab_next"):
+		var step := -1 if event.is_action_pressed("ui_tab_prev") else 1
+		var idx := SUBTABS.find(_active_subtab)
+		if idx < 0:
+			idx = 0
+		show_subtab(SUBTABS[posmod(idx + step, SUBTABS.size())])
+		if get_viewport() != null:
+			get_viewport().set_input_as_handled()
 
 
 func _get_manager() -> CodexAchievementsScript:

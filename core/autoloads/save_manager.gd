@@ -49,6 +49,7 @@ var salvage_parts: int = 40
 var vehicle_vouchers: int = 0
 var market_state: Dictionary = {}
 var completed_heists: Array[String] = []
+var claimed_radio_towers: Array[String] = []
 var crafted_weapon_mods: Dictionary = {}
 var faction_reputation: Dictionary = {
 	"rebels": 0,
@@ -323,6 +324,7 @@ func build_save_dict() -> Dictionary:
 		"vehicle_vouchers": vehicle_vouchers,
 		"market_state": market_state.duplicate(true),
 		"completed_heists": completed_heists.duplicate(),
+		"claimed_radio_towers": claimed_radio_towers.duplicate(),
 		"crafted_mods": crafted_weapon_mods.duplicate(true),
 		"factions": faction_reputation.duplicate(true),
 		"hover_bike_upgrades": hover_bike_upgrades.duplicate(true),
@@ -787,6 +789,13 @@ func apply_save_dict(data: Dictionary) -> void:
 			var hid := str(entry).strip_edges()
 			if not hid.is_empty() and not completed_heists.has(hid):
 				completed_heists.append(hid)
+	var crt_v: Variant = data.get("claimed_radio_towers", [])
+	if crt_v is Array:
+		claimed_radio_towers.clear()
+		for entry in (crt_v as Array):
+			var tid := str(entry).strip_edges().to_lower()
+			if not tid.is_empty() and not claimed_radio_towers.has(tid):
+				claimed_radio_towers.append(tid)
 	var cm_v: Variant = data.get("crafted_mods", {})
 	if cm_v is Dictionary:
 		crafted_weapon_mods = (cm_v as Dictionary).duplicate(true)
@@ -1228,6 +1237,33 @@ func add_faction_reputation(faction_id: String, delta: int) -> int:
 
 func add_credits(amount: int) -> void:
 	mission_credits = maxi(0, mission_credits + amount)
+
+
+func is_radio_tower_claimed(tower_id: String) -> bool:
+	var key := tower_id.strip_edges().to_lower()
+	if key.is_empty():
+		return false
+	return claimed_radio_towers.has(key) or claimed_radio_towers.has(key + "_radio_tower")
+
+
+func claim_radio_tower(tower_id: String) -> bool:
+	var key := tower_id.strip_edges().to_lower()
+	if key.is_empty() or claimed_radio_towers.has(key):
+		return false
+	claimed_radio_towers.append(key)
+	if _bound:
+		save_profile()
+	return true
+
+
+func get_radio_tower_reward_mult(hub_id: String = "") -> float:
+	var key := current_hub_id if hub_id.is_empty() else hub_id
+	return 1.10 if is_radio_tower_claimed(key) else 1.0
+
+
+func get_radio_tower_heat_mult(hub_id: String = "") -> float:
+	var key := current_hub_id if hub_id.is_empty() else hub_id
+	return 0.85 if is_radio_tower_claimed(key) else 1.0
 
 
 func add_xp(amount: int) -> void:

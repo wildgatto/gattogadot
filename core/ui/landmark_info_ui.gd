@@ -12,6 +12,7 @@ signal landmark_discovered(landmark_id: String, bonus_credits: int)
 signal track_mission_requested(mission_id: String)
 
 const LANDMARK_HISTORY_PATH: String = "res://packs/base_campaign/data/landmark_history.json"
+const GamepadInputManagerScript = preload("res://core/input/gamepad_input_manager.gd")
 const EXPLORER_BONUS_CREDITS: int = 75
 
 static var _history_loaded: bool = false
@@ -189,6 +190,22 @@ func set_tab(tab_name: String) -> void:
 		_history_box.visible = (tab_name == "history")
 	if _scheme_box != null:
 		_scheme_box.visible = (tab_name == "scheme")
+	if is_open:
+		GamepadInputManagerScript.focus_first_visible_control(self)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not is_open:
+		return
+	if event.is_action_pressed("ui_cancel"):
+		close_plaque()
+		if get_viewport() != null:
+			get_viewport().set_input_as_handled()
+		return
+	if event.is_action_pressed("ui_tab_prev") or event.is_action_pressed("ui_tab_next"):
+		set_tab("scheme" if active_tab == "history" else "history")
+		if get_viewport() != null:
+			get_viewport().set_input_as_handled()
 
 
 ## Opens the plaque for a landmark. Returns true if this was a first-time discovery.
@@ -216,6 +233,7 @@ func open_plaque(landmark_id: String, mission_data: Dictionary = {}, is_liberate
 	set_tab("history")
 	is_open = true
 	visible = true
+	GamepadInputManagerScript.focus_first_visible_control(self)
 
 	var target_save := save_mgr
 	if target_save == null and is_inside_tree():

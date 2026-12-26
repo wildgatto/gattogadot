@@ -12,6 +12,7 @@ signal federal_core_selected()
 signal chaos_tier_selected(tier: int)
 
 const GOVERNORS_PATH: String = "res://packs/base_campaign/data/governors.json"
+const GamepadInputManagerScript = preload("res://core/input/gamepad_input_manager.gd")
 const STATE_GEOGRAPHY_PATH: String = "res://packs/base_campaign/data/state_geography.json"
 const RECOMMENDED_STARTER_HUB: String = "nyc_spire"
 const REGION_FILTERS: Array[String] = ["ALL", "NE", "SE", "MW", "SW", "W"]
@@ -195,6 +196,11 @@ func bind_endgame(endgame_mgr: Node) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if is_open and event.is_action_pressed("ui_cancel"):
+		set_open(false)
+		if get_viewport():
+			get_viewport().set_input_as_handled()
+		return
 	if not handle_hotkey_internally:
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
@@ -217,6 +223,7 @@ func set_open(open_state: bool) -> void:
 		_refresh_detail_card()
 		if _map_canvas:
 			_map_canvas.queue_redraw()
+		GamepadInputManagerScript.focus_first_visible_control(self)
 	else:
 		if _tooltip_panel:
 			_tooltip_panel.visible = false

@@ -41,11 +41,15 @@ static func _award_xp_and_credits(context_node: Node, xp_amount: int, credit_amo
 			if st != null and st.has_method("add_xp"):
 				st.call("add_xp", xp_amount)
 	var sm := _get_save_manager(context_node)
-	if credit_amount > 0 and sm != null:
-		sm.set("mission_credits", int(sm.get("mission_credits")) + credit_amount)
+	var reward_mult := 1.0
+	if sm != null and sm.has_method("get_radio_tower_reward_mult"):
+		reward_mult = float(sm.call("get_radio_tower_reward_mult"))
+	var final_credits := int(round(float(credit_amount) * reward_mult))
+	if final_credits > 0 and sm != null:
+		sm.set("mission_credits", int(sm.get("mission_credits")) + final_credits)
 		var mm := sm.get("_mission_manager") as Node
 		if mm != null and mm.get("credits") != null:
-			mm.set("credits", int(mm.get("credits")) + credit_amount)
+			mm.set("credits", int(mm.get("credits")) + final_credits)
 
 
 const ExplosiveBarrelScript = preload("res://core/world/explosive_barrel.gd")
@@ -134,6 +138,15 @@ static func create_radar_terminal(pos: Vector3, state_name: String) -> SectorRad
 	rt.state_name = state_name
 	rt.position = pos
 	return rt
+
+
+static func create_pirate_radio_tower(pos: Vector3, hub_id: String, state_name: String = "") -> PirateRadioTowerProp:
+	var prt := PirateRadioTowerProp.new()
+	prt.hub_id = hub_id
+	prt.state_name = state_name if not state_name.is_empty() else hub_id.replace("_", " ").capitalize()
+	prt.tower_id = "%s_radio_tower" % hub_id.strip_edges().to_lower()
+	prt.position = pos
+	return prt
 
 
 class RepulsorJumpPad extends StaticBody3D:
@@ -690,3 +703,179 @@ class SectorRadarTerminal extends StaticBody3D:
 				_dish_mat.emission = Color(0.24, 0.94, 0.56)
 			return "[RADAR PING] %d hostiles, %d crates, %d intel/salvage caches marked (+50 XP, +30 CR)." % [enemies_count, crates_count, caches_count]
 		return "[RADAR PING] %d hostiles, %d crates, %d caches active in sector." % [enemies_count, crates_count, caches_count]
+
+
+class PirateRadioTowerProp extends StaticBody3D:
+	signal tower_hacked(tower_id: String, hub_id: String)
+
+	const COLOR_CORP_RED := Color(1.0, 0.16, 0.20)
+	const COLOR_PIRATE_CYAN := Color(0.18, 0.94, 1.0)
+	const COLOR_PIRATE_MAGENTA := Color(1.0, 0.22, 0.82)
+
+	var hub_id: String = ""
+	var state_name: String = ""
+	var tower_id: String = ""
+	var claimed: bool = false
+	var xp_reward: int = 120
+	var credit_reward: int = 75
+
+	var _beacon_mat: StandardMaterial3D = null
+	var _accent_mat: StandardMaterial3D = null
+	var _beacon_light: OmniLight3D = null
+	var _label: Label3D = null
+	var _pulse_time: float = 0.0
+
+	func _ready() -> void:
+		name = "PirateRadioTowerTerminal"
+		if tower_id.is_empty():
+			tower_id = "%s_radio_tower" % hub_id.strip_edges().to_lower()
+		add_to_group("pirate_radio_towers")
+		var sm := get_node_or_null("/root/SaveManager")
+		if sm != null and sm.has_method("is_radio_tower_claimed"):
+			claimed = bool(sm.call("is_radio_tower_claimed", tower_id))
+		if not claimed:
+			add_to_group("interactables")
+		_build_visuals()
+		_apply_beacon_visuals()
+
+	func _process(delta: float) -> void:
+		_pulse_time += delta
+		if claimed and _beacon_mat != null:
+			var t := 0.5 + 0.5 * sin(_pulse_time * 3.0)
+			var sig_col := COLOR_PIRATE_CYAN.lerp(COLOR_PIRATE_MAGENTA, t)
+			_beacon_mat.albedo_color = sig_col
+			_beacon_mat.emission = sig_col
+			if _beacon_light != null:
+				_beacon_light.light_color = sig_col
+
+	func _build_visuals() -> void:
+		var col := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = Vector3(1.1, 2.0, 0.9)
+		col.shape = box
+		col.position = Vector3(0.0, 1.0, 0.0)
+		add_child(col)
+
+		var frame_mat := StandardMaterial3D.new()
+		frame_mat.albedo_color = Color(0.14, 0.16, 0.22)
+		frame_mat.metallic = 0.78
+		frame_mat.roughness = 0.36
+
+		var pedestal := MeshInstance3D.new()
+		var pm := BoxMesh.new()
+		pm.size = Vector3(0.95, 1.75, 0.70)
+		pm.material = frame_mat
+		pedestal.mesh = pm
+		pedestal.position = Vector3(0.0, 0.875, 0.0)
+		add_child(pedestal)
+
+		_beacon_mat = StandardMaterial3D.new()
+		_beacon_mat.albedo_color = COLOR_CORP_RED
+		_beacon_mat.emission_enabled = true
+		_beacon_mat.emission = COLOR_CORP_RED
+		_beacon_mat.emission_energy_multiplier = 3.2
+
+		var orb := MeshInstance3D.new()
+		var smesh := SphereMesh.new()
+		smesh.radius = 0.36
+		smesh.height = 0.72
+		smesh.material = _beacon_mat
+		orb.mesh = smesh
+		orb.position = Vector3(0.0, 2.25, 0.0)
+		add_child(orb)
+
+		_accent_mat = StandardMaterial3D.new()
+		_accent_mat.albedo_color = COLOR_CORP_RED
+		_accent_mat.emission_enabled = true
+		_accent_mat.emission = COLOR_CORP_RED
+		_accent_mat.emission_energy_multiplier = 2.6
+
+		var ring := MeshInstance3D.new()
+		var torus := TorusMesh.new()
+		torus.inner_radius = 0.62
+		torus.outer_radius = 0.76
+		torus.material = _accent_mat
+		ring.mesh = torus
+		ring.position = Vector3(0.0, 2.25, 0.0)
+		add_child(ring)
+
+		_beacon_light = OmniLight3D.new()
+		_beacon_light.light_color = COLOR_CORP_RED
+		_beacon_light.light_energy = 2.6 if CombatJuice.is_high_quality() else 1.4
+		_beacon_light.omni_range = 10.0
+		_beacon_light.shadow_enabled = false
+		_beacon_light.position = Vector3(0.0, 2.5, 0.0)
+		add_child(_beacon_light)
+
+		_label = Label3D.new()
+		_label.position = Vector3(0.0, 3.1, 0.0)
+		_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		_label.font_size = 24
+		_label.pixel_size = 0.008
+		_label.outline_size = 6
+		add_child(_label)
+
+	func _apply_beacon_visuals() -> void:
+		if claimed:
+			if _beacon_mat != null:
+				_beacon_mat.albedo_color = COLOR_PIRATE_CYAN
+				_beacon_mat.emission = COLOR_PIRATE_CYAN
+			if _accent_mat != null:
+				_accent_mat.albedo_color = COLOR_PIRATE_MAGENTA
+				_accent_mat.emission = COLOR_PIRATE_MAGENTA
+			if _beacon_light != null:
+				_beacon_light.light_color = COLOR_PIRATE_CYAN
+			if _label != null:
+				_label.text = "PIRATE SIGNAL ACTIVE\n(+10% DROPS / -15% HEAT)"
+				_label.modulate = COLOR_PIRATE_CYAN
+		else:
+			if _beacon_mat != null:
+				_beacon_mat.albedo_color = COLOR_CORP_RED
+				_beacon_mat.emission = COLOR_CORP_RED
+			if _accent_mat != null:
+				_accent_mat.albedo_color = COLOR_CORP_RED
+				_accent_mat.emission = COLOR_CORP_RED
+			if _beacon_light != null:
+				_beacon_light.light_color = COLOR_CORP_RED
+			if _label != null:
+				_label.text = "[E] HACK BROADCAST TOWER"
+				_label.modulate = COLOR_CORP_RED
+
+	func get_interaction_prompt() -> String:
+		if claimed:
+			return ""
+		return "[E] HACK BROADCAST TOWER"
+
+	func interact(actor: Node = null) -> String:
+		if claimed:
+			return ""
+		claimed = true
+		remove_from_group("interactables")
+		var sm := get_node_or_null("/root/SaveManager")
+		if sm != null and sm.has_method("claim_radio_tower"):
+			sm.call("claim_radio_tower", tower_id)
+		_apply_beacon_visuals()
+
+		WorldInteractiveProps._award_xp_and_credits(self, xp_reward, credit_reward)
+
+		var am := get_node_or_null("/root/AudioManager")
+		if am != null and am.has_method("play_mission_complete"):
+			am.call("play_mission_complete")
+
+		var label := state_name if not state_name.is_empty() else hub_id.replace("_", " ").capitalize()
+		var sb := get_node_or_null("/root/SignalBus")
+		if sb != null:
+			if sb.has_signal("objective_event"):
+				sb.objective_event.emit("radio_tower_hacked", hub_id, PackedStringArray(["pirate_radio", hub_id]), actor)
+			if sb.has_signal("ai_log_message"):
+				sb.ai_log_message.emit("[PIRATE RADIO] %s tower hijacked! +10%% drops & -15%% heat active." % label)
+		elif get_tree() != null:
+			var radio := get_tree().get_first_node_in_group("pirate_radio")
+			if radio != null and radio.has_method("trigger_news_bulletin"):
+				radio.call("trigger_news_bulletin", "tower_hacked", label, "A rebel just hacked the %s broadcast tower." % label)
+			var feed := get_tree().get_first_node_in_group("gatto_feed_ui")
+			if feed != null and feed.has_method("post_event"):
+				feed.call("post_event", "tower_hacked", {"target": label, "corp": "OMNI"})
+
+		tower_hacked.emit(tower_id, hub_id)
+		return "[BROADCAST HACKED] %s pirate signal online! (+10%% drops, -15%% heat, +%d XP)" % [label, xp_reward]

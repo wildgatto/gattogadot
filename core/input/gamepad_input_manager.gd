@@ -190,6 +190,8 @@ static func ensure_bindings() -> void:
 	_add_joy_axis("ui_down", JOY_AXIS_LEFT_Y, 1.0, 0.5)
 	_add_joy_axis("ui_left", JOY_AXIS_LEFT_X, -1.0, 0.5)
 	_add_joy_axis("ui_right", JOY_AXIS_LEFT_X, 1.0, 0.5)
+	_add_joy_button("ui_tab_prev", JOY_BUTTON_LEFT_SHOULDER)
+	_add_joy_button("ui_tab_next", JOY_BUTTON_RIGHT_SHOULDER)
 
 	# Dedicated Xbox / Steam Deck actions.
 	_add_joy_button("gamepad_interact_reload", JOY_BUTTON_X)
@@ -202,6 +204,55 @@ static func ensure_bindings() -> void:
 	_add_joy_button("gamepad_dpad_right", JOY_BUTTON_DPAD_RIGHT)
 	_add_joy_button("gamepad_pause", JOY_BUTTON_START)
 	_add_joy_button("gamepad_gatto_feed", JOY_BUTTON_BACK)
+
+
+static func make_focus_stylebox(accent: Color = Color(0.22, 0.94, 1.0, 0.95)) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(accent.r, accent.g, accent.b, 0.16)
+	sb.border_color = accent
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(5)
+	sb.set_content_margin_all(4)
+	return sb
+
+
+## Walks root depth-first and calls grab_focus() deferred on the first visible,
+## enabled BaseButton (or falls back to the first visible focusable Control).
+static func focus_first_visible_control(root: Node) -> Control:
+	if root == null or not is_instance_valid(root):
+		return null
+	var target := _find_first_focusable(root, true)
+	if target == null:
+		target = _find_first_focusable(root, false)
+	if target == null:
+		return null
+	if target is BaseButton and not target.has_theme_stylebox_override("focus"):
+		target.add_theme_stylebox_override("focus", make_focus_stylebox())
+	if target.is_inside_tree():
+		target.call_deferred("grab_focus")
+	return target
+
+
+static func _find_first_focusable(node: Node, buttons_only: bool) -> Control:
+	if node is Control:
+		var ctrl := node as Control
+		if not ctrl.visible:
+			return null
+		if ctrl.focus_mode != Control.FOCUS_NONE:
+			if ctrl is BaseButton:
+				var btn := ctrl as BaseButton
+				if not btn.disabled:
+					return btn
+			elif not buttons_only:
+				return ctrl
+	elif node is CanvasLayer:
+		if not (node as CanvasLayer).visible:
+			return null
+	for child in node.get_children():
+		var found := _find_first_focusable(child, buttons_only)
+		if found != null:
+			return found
+	return null
 
 
 static func _ensure_action(action_name: String, deadzone: float = 0.25) -> void:

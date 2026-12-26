@@ -2,6 +2,7 @@ class_name WorkbenchUI
 extends CanvasLayer
 
 const LegendaryDatabaseScript = preload("res://core/loot/legendary_database.gd")
+const GamepadInputManagerScript = preload("res://core/input/gamepad_input_manager.gd")
 const LegendaryPerkVFXScript = preload("res://core/loot/legendary_perk_vfx.gd")
 const MegacorpMarketScript = preload("res://core/economy/megacorp_market.gd")
 const ShieldSystemScript = preload("res://core/combat/shield_system.gd")
@@ -77,11 +78,19 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if visible and event.is_action_pressed("ui_cancel"):
+		visible = false
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		if get_viewport() != null:
+			get_viewport().set_input_as_handled()
+		return
 	if not handle_hotkey_internally:
 		return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_B:
 		visible = not visible
 		refresh()
+		if visible:
+			GamepadInputManagerScript.focus_first_visible_control(self)
 
 
 func bind_workbench(wb: WeaponWorkbench, weapon: ProceduralWeaponData = null) -> void:
