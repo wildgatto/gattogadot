@@ -12,9 +12,28 @@ const GamepadInputManagerScript = preload("res://core/input/gamepad_input_manage
 const GlbModelLoaderScript = preload("res://core/world/glb_model_loader.gd")
 const StateRoadAndPlazaBuilderScript = preload("res://core/world/builders/state_road_and_plaza_builder.gd")
 const StateBiomeScatterBuilderScript = preload("res://core/world/builders/state_biome_scatter_builder.gd")
+const StylizedMeshFactoryScript = preload("res://core/visuals/stylized_mesh_factory.gd")
 
-var graphics_preset: String = "high"  # "high" | "laptop_low"
+const PRESET_IDS: Array[String] = ["ultra", "high", "medium", "laptop_low", "custom"]
+const RENDER_SCALE_VALUES: Array[float] = [1.0, 0.85, 0.75, 0.60]
+const INK_OUTLINE_IDS: Array[String] = ["sobel", "sobel_hull", "off"]
+const SHADOW_MODE_IDS: Array[String] = ["high", "medium", "off"]
+const DRAW_DISTANCE_IDS: Array[String] = ["far", "normal", "near"]
+
+var graphics_preset: String = "high"  # "ultra" | "high" | "medium" | "laptop_low" | "custom"
 var display_mode: int = 0  # 0=Windowed, 1=Borderless, 2=Fullscreen
+var vsync_enabled: bool = true
+var render_scale: float = 1.0
+var ink_outlines_mode: String = "sobel"  # "sobel" | "sobel_hull" | "off"
+var shadows_mode: String = "high"  # "high" | "medium" | "off"
+var ssao_enabled: bool = true
+var sdfgi_enabled: bool = false
+var volumetric_fog_enabled: bool = false
+var draw_distance_mode: String = "normal"  # "far" | "normal" | "near"
+var show_fps_overlay: bool = false
+var detected_gpu_name: String = "Unknown"
+var detected_gpu_vendor: String = ""
+var recommended_preset: String = "laptop_low"
 var master_vol: float = 0.85
 var music_enabled: bool = true
 var music_vol: float = 0.70
@@ -35,8 +54,19 @@ var time_of_day_mode: String = "dynamic"  # "dynamic" | "daylight" | "golden_sun
 var dynamic_weather_enabled: bool = true
 
 var _root: Control = null
+var _gpu_info_lbl: Label = null
+var _auto_detect_btn: Button = null
 var _preset_btn: OptionButton = null
 var _display_btn: OptionButton = null
+var _vsync_cb: CheckBox = null
+var _render_scale_btn: OptionButton = null
+var _ink_outlines_btn: OptionButton = null
+var _shadows_btn: OptionButton = null
+var _ssao_cb: CheckBox = null
+var _sdfgi_cb: CheckBox = null
+var _volumetric_fog_cb: CheckBox = null
+var _draw_distance_btn: OptionButton = null
+var _fps_overlay_cb: CheckBox = null
 var _time_mode_btn: OptionButton = null
 var _weather_cb: CheckBox = null
 var _master_slider: HSlider = null
@@ -143,32 +173,211 @@ func _build_ui() -> void:
 	body.add_theme_constant_override("separation", 10)
 	scroll.add_child(body)
 
+	# GPU auto-detection header
+	_refresh_detected_gpu_info()
+	var gpu_row := HBoxContainer.new()
+	gpu_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gpu_row.add_theme_constant_override("separation", 8)
+	_gpu_info_lbl = Label.new()
+	_gpu_info_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_gpu_info_lbl.add_theme_font_size_override("font_size", 13)
+	_gpu_info_lbl.modulate = Color(0.68, 0.90, 1.0)
+	_gpu_info_lbl.text = _format_gpu_info_text()
+	gpu_row.add_child(_gpu_info_lbl)
+	_auto_detect_btn = Button.new()
+	_auto_detect_btn.text = "Auto-Detect"
+	_auto_detect_btn.focus_mode = Control.FOCUS_ALL
+	_auto_detect_btn.custom_minimum_size = Vector2(120, 28)
+	_auto_detect_btn.pressed.connect(func() -> void:
+		run_gpu_auto_detect(true)
+	)
+	gpu_row.add_child(_auto_detect_btn)
+	body.add_child(gpu_row)
+
 	# Graphics preset
-	var preset_row := _make_row("Graphics Preset")
+	var preset_row := _make_row("Quality Preset")
 	_preset_btn = OptionButton.new()
-	_preset_btn.add_item("High (RX 7800 XT)", 0)
-	_preset_btn.add_item("Laptop Low", 1)
+	_preset_btn.focus_mode = Control.FOCUS_ALL
+	_preset_btn.add_item("Ultra", 0)
+	_preset_btn.add_item("High", 1)
+	_preset_btn.add_item("Medium", 2)
+	_preset_btn.add_item("Low (Laptop)", 3)
+	_preset_btn.add_item("Custom", 4)
 	_preset_btn.custom_minimum_size = Vector2(220, 0)
 	_preset_btn.item_selected.connect(func(idx: int) -> void:
-		graphics_preset = "high" if idx == 0 else "laptop_low"
+		var chosen := PRESET_IDS[clampi(idx, 0, PRESET_IDS.size() - 1)]
+		graphics_preset = chosen
+		if chosen != "custom":
+			_apply_preset_defaults(chosen)
+		_sync_widgets()
 		apply_graphics_preset()
+		save_settings()
 	)
 	preset_row.add_child(_preset_btn)
 	body.add_child(preset_row)
 
-	# Display mode
-	var disp_row := _make_row("Display Mode")
+	# Display / Window mode
+	var disp_row := _make_row("Window Mode")
 	_display_btn = OptionButton.new()
-	_display_btn.add_item("Windowed", 0)
-	_display_btn.add_item("Borderless", 1)
+	_display_btn.focus_mode = Control.FOCUS_ALL
 	_display_btn.add_item("Fullscreen", 2)
+	_display_btn.add_item("Borderless", 1)
+	_display_btn.add_item("Windowed", 0)
 	_display_btn.custom_minimum_size = Vector2(220, 0)
 	_display_btn.item_selected.connect(func(idx: int) -> void:
-		display_mode = idx
+		display_mode = _display_btn.get_item_id(idx)
 		apply_display_mode()
+		save_settings()
 	)
 	disp_row.add_child(_display_btn)
 	body.add_child(disp_row)
+
+	# VSync
+	var vsync_row := _make_row("VSync")
+	_vsync_cb = CheckBox.new()
+	_vsync_cb.focus_mode = Control.FOCUS_ALL
+	_vsync_cb.button_pressed = vsync_enabled
+	_vsync_cb.text = "On" if vsync_enabled else "Off"
+	_vsync_cb.toggled.connect(func(pressed: bool) -> void:
+		vsync_enabled = pressed
+		_vsync_cb.text = "On" if pressed else "Off"
+		apply_display_mode()
+		save_settings()
+	)
+	vsync_row.add_child(_vsync_cb)
+	body.add_child(vsync_row)
+
+	# 3D Render Scale
+	var scale_row := _make_row("3D Render Scale")
+	_render_scale_btn = OptionButton.new()
+	_render_scale_btn.focus_mode = Control.FOCUS_ALL
+	_render_scale_btn.add_item("100%", 0)
+	_render_scale_btn.add_item("85%", 1)
+	_render_scale_btn.add_item("75%", 2)
+	_render_scale_btn.add_item("60%", 3)
+	_render_scale_btn.custom_minimum_size = Vector2(220, 0)
+	_render_scale_btn.item_selected.connect(func(idx: int) -> void:
+		render_scale = RENDER_SCALE_VALUES[clampi(idx, 0, RENDER_SCALE_VALUES.size() - 1)]
+		_mark_custom_preset()
+		apply_graphics_preset()
+		save_settings()
+	)
+	scale_row.add_child(_render_scale_btn)
+	body.add_child(scale_row)
+
+	# Ink Outlines
+	var ink_row := _make_row("Ink Outlines")
+	_ink_outlines_btn = OptionButton.new()
+	_ink_outlines_btn.focus_mode = Control.FOCUS_ALL
+	_ink_outlines_btn.add_item("Screen Sobel", 0)
+	_ink_outlines_btn.add_item("Sobel + Hull", 1)
+	_ink_outlines_btn.add_item("Off", 2)
+	_ink_outlines_btn.custom_minimum_size = Vector2(220, 0)
+	_ink_outlines_btn.item_selected.connect(func(idx: int) -> void:
+		ink_outlines_mode = INK_OUTLINE_IDS[clampi(idx, 0, INK_OUTLINE_IDS.size() - 1)]
+		_mark_custom_preset()
+		apply_graphics_preset()
+		save_settings()
+	)
+	ink_row.add_child(_ink_outlines_btn)
+	body.add_child(ink_row)
+
+	# Shadows
+	var shadow_row := _make_row("Shadows")
+	_shadows_btn = OptionButton.new()
+	_shadows_btn.focus_mode = Control.FOCUS_ALL
+	_shadows_btn.add_item("High", 0)
+	_shadows_btn.add_item("Medium", 1)
+	_shadows_btn.add_item("Off", 2)
+	_shadows_btn.custom_minimum_size = Vector2(220, 0)
+	_shadows_btn.item_selected.connect(func(idx: int) -> void:
+		shadows_mode = SHADOW_MODE_IDS[clampi(idx, 0, SHADOW_MODE_IDS.size() - 1)]
+		_mark_custom_preset()
+		apply_graphics_preset()
+		save_settings()
+	)
+	shadow_row.add_child(_shadows_btn)
+	body.add_child(shadow_row)
+
+	# SSAO
+	var ssao_row := _make_row("SSAO")
+	_ssao_cb = CheckBox.new()
+	_ssao_cb.focus_mode = Control.FOCUS_ALL
+	_ssao_cb.button_pressed = ssao_enabled
+	_ssao_cb.text = "On" if ssao_enabled else "Off"
+	_ssao_cb.toggled.connect(func(pressed: bool) -> void:
+		ssao_enabled = pressed
+		_ssao_cb.text = "On" if pressed else "Off"
+		_mark_custom_preset()
+		apply_graphics_preset()
+		save_settings()
+	)
+	ssao_row.add_child(_ssao_cb)
+	body.add_child(ssao_row)
+
+	# SDFGI
+	var sdfgi_row := _make_row("SDFGI")
+	_sdfgi_cb = CheckBox.new()
+	_sdfgi_cb.focus_mode = Control.FOCUS_ALL
+	_sdfgi_cb.button_pressed = sdfgi_enabled
+	_sdfgi_cb.text = "On" if sdfgi_enabled else "Off"
+	_sdfgi_cb.toggled.connect(func(pressed: bool) -> void:
+		sdfgi_enabled = pressed
+		_sdfgi_cb.text = "On" if pressed else "Off"
+		_mark_custom_preset()
+		apply_graphics_preset()
+		save_settings()
+	)
+	sdfgi_row.add_child(_sdfgi_cb)
+	body.add_child(sdfgi_row)
+
+	# Volumetric Fog
+	var vfog_row := _make_row("Volumetric Fog")
+	_volumetric_fog_cb = CheckBox.new()
+	_volumetric_fog_cb.focus_mode = Control.FOCUS_ALL
+	_volumetric_fog_cb.button_pressed = volumetric_fog_enabled
+	_volumetric_fog_cb.text = "On" if volumetric_fog_enabled else "Off"
+	_volumetric_fog_cb.toggled.connect(func(pressed: bool) -> void:
+		volumetric_fog_enabled = pressed
+		_volumetric_fog_cb.text = "On" if pressed else "Off"
+		_mark_custom_preset()
+		apply_graphics_preset()
+		save_settings()
+	)
+	vfog_row.add_child(_volumetric_fog_cb)
+	body.add_child(vfog_row)
+
+	# Draw Distance
+	var draw_row := _make_row("Draw Distance")
+	_draw_distance_btn = OptionButton.new()
+	_draw_distance_btn.focus_mode = Control.FOCUS_ALL
+	_draw_distance_btn.add_item("Far", 0)
+	_draw_distance_btn.add_item("Normal", 1)
+	_draw_distance_btn.add_item("Near", 2)
+	_draw_distance_btn.custom_minimum_size = Vector2(220, 0)
+	_draw_distance_btn.item_selected.connect(func(idx: int) -> void:
+		draw_distance_mode = DRAW_DISTANCE_IDS[clampi(idx, 0, DRAW_DISTANCE_IDS.size() - 1)]
+		_mark_custom_preset()
+		apply_graphics_preset()
+		save_settings()
+	)
+	draw_row.add_child(_draw_distance_btn)
+	body.add_child(draw_row)
+
+	# Show FPS Overlay (synced with F3)
+	var fps_row := _make_row("Show FPS Overlay (F3)")
+	_fps_overlay_cb = CheckBox.new()
+	_fps_overlay_cb.focus_mode = Control.FOCUS_ALL
+	_fps_overlay_cb.button_pressed = show_fps_overlay
+	_fps_overlay_cb.text = "On" if show_fps_overlay else "Off"
+	_fps_overlay_cb.toggled.connect(func(pressed: bool) -> void:
+		show_fps_overlay = pressed
+		_fps_overlay_cb.text = "On" if pressed else "Off"
+		apply_fps_overlay_setting()
+		save_settings()
+	)
+	fps_row.add_child(_fps_overlay_cb)
+	body.add_child(fps_row)
 
 	# Time of Day mode
 	var tod_row := _make_row("Time of Day")
@@ -490,10 +699,42 @@ func _add_slider_row(parent: Node, label_text: String, min_v: float, max_v: floa
 
 
 func _sync_widgets() -> void:
+	_refresh_detected_gpu_info()
+	if _gpu_info_lbl:
+		_gpu_info_lbl.text = _format_gpu_info_text()
 	if _preset_btn:
-		_preset_btn.selected = 0 if graphics_preset == "high" else 1
+		var p_idx := PRESET_IDS.find(graphics_preset)
+		_preset_btn.selected = p_idx if p_idx >= 0 else 1
 	if _display_btn:
-		_display_btn.selected = clampi(display_mode, 0, 2)
+		var target_id := clampi(display_mode, 0, 2)
+		var d_idx := _display_btn.get_item_index(target_id)
+		_display_btn.selected = d_idx if d_idx >= 0 else 0
+	if _vsync_cb:
+		_vsync_cb.set_pressed_no_signal(vsync_enabled)
+		_vsync_cb.text = "On" if vsync_enabled else "Off"
+	if _render_scale_btn:
+		_render_scale_btn.selected = _render_scale_to_index(render_scale)
+	if _ink_outlines_btn:
+		var ink_idx := INK_OUTLINE_IDS.find(ink_outlines_mode)
+		_ink_outlines_btn.selected = ink_idx if ink_idx >= 0 else 0
+	if _shadows_btn:
+		var sh_idx := SHADOW_MODE_IDS.find(shadows_mode)
+		_shadows_btn.selected = sh_idx if sh_idx >= 0 else 0
+	if _ssao_cb:
+		_ssao_cb.set_pressed_no_signal(ssao_enabled)
+		_ssao_cb.text = "On" if ssao_enabled else "Off"
+	if _sdfgi_cb:
+		_sdfgi_cb.set_pressed_no_signal(sdfgi_enabled)
+		_sdfgi_cb.text = "On" if sdfgi_enabled else "Off"
+	if _volumetric_fog_cb:
+		_volumetric_fog_cb.set_pressed_no_signal(volumetric_fog_enabled)
+		_volumetric_fog_cb.text = "On" if volumetric_fog_enabled else "Off"
+	if _draw_distance_btn:
+		var dd_idx := DRAW_DISTANCE_IDS.find(draw_distance_mode)
+		_draw_distance_btn.selected = dd_idx if dd_idx >= 0 else 1
+	if _fps_overlay_cb:
+		_fps_overlay_cb.set_pressed_no_signal(show_fps_overlay)
+		_fps_overlay_cb.text = "On" if show_fps_overlay else "Off"
 	if _time_mode_btn:
 		match time_of_day_mode:
 			"daylight":
@@ -659,41 +900,237 @@ func apply_sandbox_settings() -> void:
 		sm.call("set_sandbox_unlock_all_enabled", unlock_all_sidekicks_sandbox)
 
 
+static func get_detected_gpu_name() -> String:
+	if DisplayServer.get_name() == "headless":
+		return "Headless"
+	var raw_name := RenderingServer.get_video_adapter_name().strip_edges()
+	return raw_name if not raw_name.is_empty() else "Unknown GPU"
+
+
+static func get_detected_gpu_vendor() -> String:
+	if DisplayServer.get_name() == "headless":
+		return ""
+	return RenderingServer.get_video_adapter_vendor().strip_edges()
+
+
+static func detect_recommended_preset(adapter_name: String) -> String:
+	var n := adapter_name.to_lower().strip_edges()
+	if n.is_empty() or n.contains("llvmpipe") or n.contains("headless") or n.contains("swiftshader"):
+		return "laptop_low"
+	# Ultra: high-end 12-16GB+ dGPUs
+	for token in [
+		"rx 7800", "rx 7900", "rx 9070", "rx 6900", "rx 6950",
+		"rtx 3080", "rtx 3090", "rtx 4070", "rtx 4080", "rtx 4090",
+		"rtx 5070", "rtx 5080", "rtx 5090",
+	]:
+		if n.contains(token):
+			return "ultra"
+	# High: midrange 8GB dGPUs
+	for token in [
+		"rx 7600", "rx 7700", "rx 6600", "rx 6700", "rx 6800",
+		"rtx 3060", "rtx 3070", "rtx 4060", "rtx 2070", "rtx 2080",
+		"arc a750", "arc a770", "arc b580", "arc b570",
+	]:
+		if n.contains(token):
+			return "high"
+	# Medium: older dGPUs & strong handheld/APUs
+	for token in [
+		"780m", "880m", "890m", "vangogh", "steam deck",
+		"gtx 1060", "gtx 1070", "gtx 1080", "gtx 1660", "gtx 1650",
+		"rtx 2060", "rtx 3050", "rx 580", "rx 590", "rx 5600", "rx 5700",
+	]:
+		if n.contains(token):
+			return "medium"
+	# Low (Laptop): integrated/low-power GPUs or unknown fallback
+	return "laptop_low"
+
+
+static func preset_display_name(preset_id: String) -> String:
+	match preset_id:
+		"ultra":
+			return "Ultra"
+		"high":
+			return "High"
+		"medium":
+			return "Medium"
+		"laptop_low":
+			return "Low (Laptop)"
+		"custom":
+			return "Custom"
+		_:
+			return "Low (Laptop)"
+
+
+func _refresh_detected_gpu_info() -> void:
+	detected_gpu_name = get_detected_gpu_name()
+	detected_gpu_vendor = get_detected_gpu_vendor()
+	recommended_preset = detect_recommended_preset(detected_gpu_name)
+
+
+func _format_gpu_info_text() -> String:
+	return "Detected GPU: %s (Recommended: %s)" % [detected_gpu_name, preset_display_name(recommended_preset)]
+
+
+func _render_scale_to_index(val: float) -> int:
+	var best_idx := 0
+	var best_diff := INF
+	for i in range(RENDER_SCALE_VALUES.size()):
+		var d := absf(val - RENDER_SCALE_VALUES[i])
+		if d < best_diff:
+			best_diff = d
+			best_idx = i
+	return best_idx
+
+
+func _mark_custom_preset() -> void:
+	if graphics_preset != "custom":
+		graphics_preset = "custom"
+		if _preset_btn:
+			var c_idx := PRESET_IDS.find("custom")
+			if c_idx >= 0:
+				_preset_btn.selected = c_idx
+
+
+func _apply_preset_defaults(preset_id: String) -> void:
+	match preset_id:
+		"ultra":
+			render_scale = 1.0
+			ink_outlines_mode = "sobel_hull"
+			shadows_mode = "high"
+			ssao_enabled = true
+			sdfgi_enabled = true
+			volumetric_fog_enabled = true
+			draw_distance_mode = "far"
+		"high":
+			render_scale = 1.0
+			ink_outlines_mode = "sobel"
+			shadows_mode = "high"
+			ssao_enabled = true
+			sdfgi_enabled = false
+			volumetric_fog_enabled = false
+			draw_distance_mode = "normal"
+		"medium":
+			render_scale = 0.85
+			ink_outlines_mode = "sobel"
+			shadows_mode = "medium"
+			ssao_enabled = false
+			sdfgi_enabled = false
+			volumetric_fog_enabled = false
+			draw_distance_mode = "normal"
+		"laptop_low":
+			render_scale = 0.75
+			ink_outlines_mode = "off"
+			shadows_mode = "off"
+			ssao_enabled = false
+			sdfgi_enabled = false
+			volumetric_fog_enabled = false
+			draw_distance_mode = "near"
+
+
+func run_gpu_auto_detect(apply_and_save: bool = true) -> String:
+	_refresh_detected_gpu_info()
+	graphics_preset = recommended_preset
+	_apply_preset_defaults(graphics_preset)
+	if apply_and_save:
+		_sync_widgets()
+		apply_graphics_preset()
+		save_settings()
+	return graphics_preset
+
+
+func apply_fps_overlay_setting() -> void:
+	if not is_inside_tree():
+		return
+	var hud := get_tree().get_first_node_in_group("combat_hud")
+	if hud != null and hud.has_method("set_perf_overlay_enabled"):
+		hud.call("set_perf_overlay_enabled", show_fps_overlay)
+
+
+func _draw_distance_scale_for_mode(mode_id: String) -> float:
+	match mode_id:
+		"far":
+			return 1.25
+		"near":
+			return 0.60
+		_:
+			return 1.0
+
+
+func _apply_screen_sobel_toggle(enabled: bool) -> void:
+	StylizedMeshFactoryScript.set_outline_enabled(enabled)
+	if not is_inside_tree():
+		return
+	var root := get_tree().root
+	if root == null:
+		return
+	var nodes := root.find_children("InkOutlinePostProcess", "MeshInstance3D", true, false)
+	for n in nodes:
+		if n is MeshInstance3D:
+			StylizedMeshFactoryScript.apply_outline_toggle(n as MeshInstance3D, enabled)
+
+
 func apply_graphics_preset() -> void:
 	var is_laptop_low := graphics_preset == "laptop_low"
-	CombatJuice.set_quality_preset(graphics_preset)
+	var is_ultra := graphics_preset == "ultra"
+	var is_high_tier := graphics_preset in ["ultra", "high", "medium", "custom"] and not is_laptop_low
+	CombatJuice.set_quality_preset("low" if is_laptop_low else "high")
 	GlbModelLoaderScript.set_laptop_low_mode(is_laptop_low)
+	GlbModelLoaderScript.set_hull_outline_enabled(ink_outlines_mode == "sobel_hull")
 	StateRoadAndPlazaBuilderScript.set_laptop_low_mode(is_laptop_low)
+	StateRoadAndPlazaBuilderScript.set_draw_distance_scale(_draw_distance_scale_for_mode(draw_distance_mode))
 	StateBiomeScatterBuilderScript.set_laptop_low_mode(is_laptop_low)
+	StateBiomeScatterBuilderScript.set_draw_distance_scale(_draw_distance_scale_for_mode(draw_distance_mode))
+	_apply_screen_sobel_toggle(ink_outlines_mode != "off")
+	apply_fps_overlay_setting()
 	if DisplayServer.get_name() == "headless":
 		return
-	var is_high := graphics_preset == "high"
 	var vp := get_viewport()
 	if vp:
-		vp.scaling_3d_scale = 1.0 if is_high else 0.75
+		vp.scaling_3d_scale = clampf(render_scale, 0.5, 1.0)
+		if vp.scaling_3d_scale < 0.999:
+			vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR2
+		else:
+			vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 	var we := get_tree().root.find_child("WorldEnvironment", true, false) as WorldEnvironment
 	if we and we.environment:
-		we.environment.glow_enabled = is_high
-		we.environment.ssao_enabled = is_high
-		we.environment.volumetric_fog_enabled = is_high
+		we.environment.glow_enabled = is_high_tier
+		we.environment.ssao_enabled = ssao_enabled
+		we.environment.sdfgi_enabled = sdfgi_enabled
+		we.environment.volumetric_fog_enabled = volumetric_fog_enabled
 	var sun_node := get_tree().root.find_child("Sun", true, false) as DirectionalLight3D
 	if sun_node:
-		sun_node.shadow_enabled = true
-		sun_node.directional_shadow_max_distance = 220.0 if is_high else 95.0
+		match shadows_mode:
+			"off":
+				sun_node.shadow_enabled = false
+			"medium":
+				sun_node.shadow_enabled = true
+				sun_node.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+				sun_node.directional_shadow_max_distance = 80.0
+			_:
+				sun_node.shadow_enabled = true
+				if is_ultra:
+					sun_node.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+					sun_node.directional_shadow_max_distance = 160.0
+				else:
+					sun_node.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+					sun_node.directional_shadow_max_distance = 110.0
 	for water_node in get_tree().get_nodes_in_group("state_water_planes"):
 		if water_node is MeshInstance3D:
 			var mi := water_node as MeshInstance3D
 			if mi.material_override is ShaderMaterial:
-				(mi.material_override as ShaderMaterial).set_shader_parameter("reflections_enabled", 1.0 if is_high else 0.0)
+				(mi.material_override as ShaderMaterial).set_shader_parameter("reflections_enabled", 1.0 if is_high_tier else 0.0)
 	var atm_mgr := get_tree().get_first_node_in_group("atmosphere_weather_manager")
 	if atm_mgr != null and atm_mgr.has_method("apply_quality_preset"):
-		atm_mgr.call("apply_quality_preset", is_high)
+		atm_mgr.call("apply_quality_preset", is_high_tier)
 
 
 func apply_display_mode() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	_display_mode_changed = true
+	DisplayServer.window_set_vsync_mode(
+		DisplayServer.VSYNC_ENABLED if vsync_enabled else DisplayServer.VSYNC_DISABLED
+	)
 	match display_mode:
 		1:
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
@@ -729,8 +1166,19 @@ func apply_mouse_sensitivity() -> void:
 
 func save_settings() -> void:
 	var cfg := ConfigFile.new()
+	cfg.load(SETTINGS_PATH)
 	cfg.set_value("video", "graphics_preset", graphics_preset)
 	cfg.set_value("video", "display_mode", display_mode)
+	cfg.set_value("video", "vsync_enabled", vsync_enabled)
+	cfg.set_value("video", "render_scale", render_scale)
+	cfg.set_value("video", "ink_outlines_mode", ink_outlines_mode)
+	cfg.set_value("video", "shadows_mode", shadows_mode)
+	cfg.set_value("video", "ssao_enabled", ssao_enabled)
+	cfg.set_value("video", "sdfgi_enabled", sdfgi_enabled)
+	cfg.set_value("video", "volumetric_fog_enabled", volumetric_fog_enabled)
+	cfg.set_value("video", "draw_distance_mode", draw_distance_mode)
+	cfg.set_value("video", "show_fps_overlay", show_fps_overlay)
+	cfg.set_value("video", "gpu_auto_detected", true)
 	cfg.set_value("audio", "master", master_vol)
 	cfg.set_value("audio", "music_enabled", music_enabled)
 	cfg.set_value("audio", "music", music_vol)
@@ -753,11 +1201,33 @@ func save_settings() -> void:
 
 
 func load_settings() -> void:
+	_refresh_detected_gpu_info()
 	var cfg := ConfigFile.new()
-	if cfg.load(SETTINGS_PATH) != OK:
-		return
-	graphics_preset = str(cfg.get_value("video", "graphics_preset", "high"))
+	var loaded := cfg.load(SETTINGS_PATH) == OK
+	var has_saved_video := loaded and cfg.has_section_key("video", "graphics_preset")
+	if not has_saved_video:
+		run_gpu_auto_detect(false)
+		save_settings()
+		if not loaded:
+			return
+	else:
+		var saved_preset := str(cfg.get_value("video", "graphics_preset", recommended_preset)).strip_edges().to_lower()
+		graphics_preset = saved_preset if saved_preset in PRESET_IDS else recommended_preset
+		if graphics_preset != "custom":
+			_apply_preset_defaults(graphics_preset)
 	display_mode = int(cfg.get_value("video", "display_mode", 0))
+	vsync_enabled = bool(cfg.get_value("video", "vsync_enabled", true))
+	render_scale = clampf(float(cfg.get_value("video", "render_scale", render_scale)), 0.5, 1.0)
+	var saved_ink := str(cfg.get_value("video", "ink_outlines_mode", ink_outlines_mode)).strip_edges().to_lower()
+	ink_outlines_mode = saved_ink if saved_ink in INK_OUTLINE_IDS else "sobel"
+	var saved_sh := str(cfg.get_value("video", "shadows_mode", shadows_mode)).strip_edges().to_lower()
+	shadows_mode = saved_sh if saved_sh in SHADOW_MODE_IDS else "high"
+	ssao_enabled = bool(cfg.get_value("video", "ssao_enabled", ssao_enabled))
+	sdfgi_enabled = bool(cfg.get_value("video", "sdfgi_enabled", sdfgi_enabled))
+	volumetric_fog_enabled = bool(cfg.get_value("video", "volumetric_fog_enabled", volumetric_fog_enabled))
+	var saved_dd := str(cfg.get_value("video", "draw_distance_mode", draw_distance_mode)).strip_edges().to_lower()
+	draw_distance_mode = saved_dd if saved_dd in DRAW_DISTANCE_IDS else "normal"
+	show_fps_overlay = bool(cfg.get_value("video", "show_fps_overlay", false))
 	master_vol = float(cfg.get_value("audio", "master", 0.85))
 	music_enabled = bool(cfg.get_value("audio", "music_enabled", true))
 	music_vol = float(cfg.get_value("audio", "music", 0.70))

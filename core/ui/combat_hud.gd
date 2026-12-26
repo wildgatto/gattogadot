@@ -218,6 +218,11 @@ var _gatto_ticker_timer: float = 0.0
 var _gatto_ticker_enabled: bool = true
 var _atmosphere_panel: PanelContainer = null
 var _atmosphere_label: Label = null
+var _perf_panel: PanelContainer = null
+var _perf_label: Label = null
+var _perf_overlay_enabled: bool = false
+var _perf_update_timer: float = 0.0
+var _perf_smoothed_frame_ms: float = 16.6
 
 @onready var _boss_backdrop: PanelContainer = get_node_or_null("%BossBackdrop") as PanelContainer
 @onready var _boss_name_label: Label = get_node_or_null("%BossNameLabel") as Label
@@ -246,6 +251,7 @@ func _ready() -> void:
 	_build_sidekick_unlock_banner()
 	_build_phase4_overlays()
 	_load_gatto_ticker_setting()
+	_load_perf_overlay_setting()
 	var sb := get_node_or_null("/root/SignalBus")
 	if sb != null and sb.has_signal("ai_log_message") and not sb.ai_log_message.is_connected(show_log):
 		sb.ai_log_message.connect(show_log)
@@ -404,9 +410,22 @@ func _process(delta: float) -> void:
 		if _gatto_ticker_panel != null:
 			_gatto_ticker_panel.visible = _gatto_ticker_enabled and _gatto_ticker_timer > 0.0
 			_gatto_ticker_panel.modulate = Color(1.0, 1.0, 1.0, clampf(_gatto_ticker_timer / 0.65, 0.0, 1.0))
+	if _perf_overlay_enabled and _perf_panel != null:
+		_perf_smoothed_frame_ms = lerpf(_perf_smoothed_frame_ms, delta * 1000.0, clampf(delta * 8.0, 0.05, 1.0))
+		_perf_update_timer += delta
+		if _perf_update_timer >= 0.25:
+			_perf_update_timer = 0.0
+			_refresh_perf_overlay()
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey:
+		var ke := event as InputEventKey
+		if ke.pressed and not ke.echo and (ke.keycode == KEY_F3 or ke.physical_keycode == KEY_F3):
+			toggle_perf_overlay()
+			if get_viewport() != null:
+				get_viewport().set_input_as_handled()
+			return
 	if _unlock_banner == null or not _unlock_banner.visible or _unlock_banner_id.is_empty():
 		return
 	if event is InputEventKey:
@@ -1749,6 +1768,97 @@ func _build_phase4_overlays() -> void:
 	_atmosphere_label.add_theme_font_size_override("font_size", 11)
 	_atmosphere_label.modulate = Color(0.92, 0.96, 1.0, 0.92)
 	_atmosphere_panel.add_child(_atmosphere_label)
+
+	# Compact F3 Performance Overlay (top-right, toggled with F3 or Settings)
+	_perf_panel = PanelContainer.new()
+	_perf_panel.name = "PerformanceOverlay"
+	_perf_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_perf_panel.offset_left = -310.0
+	_perf_panel.offset_right = -18.0
+	_perf_panel.offset_top = 18.0
+	_perf_panel.offset_bottom = 128.0
+	var psb := _make_panel_style(Color(0.20, 0.96, 0.62, 0.85))
+	psb.bg_color = Color(0.02, 0.05, 0.08, 0.84)
+	psb.set_content_margin_all(8)
+	_perf_panel.add_theme_stylebox_override("panel", psb)
+	_perf_panel.visible = _perf_overlay_enabled
+	_perf_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_perf_panel)
+
+	_perf_label = Label.new()
+	_perf_label.name = "PerformanceLabel"
+	_perf_label.add_theme_font_size_override("font_size", 11)
+	_perf_label.modulate = Color(0.76, 1.0, 0.88, 0.96)
+	_perf_panel.add_child(_perf_label)
+	_refresh_perf_overlay()
+
+
+func _load_perf_overlay_setting() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load("user://settings.cfg") == OK:
+		_perf_overlay_enabled = bool(cfg.get_value("video", "show_fps_overlay", false))
+	else:
+		_perf_overlay_enabled = false
+	if _perf_panel != null:
+		_perf_panel.visible = _perf_overlay_enabled
+	if _perf_overlay_enabled:
+		_refresh_perf_overlay()
+
+
+func _persist_perf_overlay_setting() -> void:
+	var cfg := ConfigFile.new()
+	cfg.load("user://settings.cfg")
+	cfg.set_value("video", "show_fps_overlay", _perf_overlay_enabled)
+	cfg.save("user://settings.cfg")
+
+
+func set_perf_overlay_enabled(enabled: bool) -> void:
+	_perf_overlay_enabled = enabled
+	_perf_update_timer = 0.0
+	if _perf_panel != null:
+		_perf_panel.visible = enabled
+	if enabled:
+		_refresh_perf_overlay()
+
+
+func toggle_perf_overlay() -> void:
+	set_perf_overlay_enabled(not _perf_overlay_enabled)
+	_persist_perf_overlay_setting()
+
+
+func is_perf_overlay_enabled() -> bool:
+	return _perf_overlay_enabled
+
+
+func _refresh_perf_overlay() -> void:
+	if _perf_label == null:
+		return
+	var fps := int(Engine.get_frames_per_second())
+	var frame_ms := _perf_smoothed_frame_ms
+	var draw_calls := int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+	var primitives := int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
+	var vram_mb := float(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED)) / (1024.0 * 1024.0)
+	var gpu_name := "Headless"
+	if DisplayServer.get_name() != "headless":
+		var detected := RenderingServer.get_video_adapter_name().strip_edges()
+		if not detected.is_empty():
+			gpu_name = detected
+	if gpu_name.length() > 30:
+		gpu_name = gpu_name.substr(0, 27) + "..."
+	_perf_label.text = (
+		"[F3] PERF  |  %d FPS (%.1f ms)\n" % [fps, frame_ms] +
+		"Calls: %d  |  Prims: %s\n" % [draw_calls, _format_perf_count(primitives)] +
+		"VRAM: %.0f MB\n" % vram_mb +
+		"GPU: %s" % gpu_name
+	)
+
+
+func _format_perf_count(val: int) -> String:
+	if val >= 1000000:
+		return "%.2fM" % (float(val) / 1000000.0)
+	if val >= 1000:
+		return "%.1fK" % (float(val) / 1000.0)
+	return str(val)
 
 
 func update_radio_hud(is_visible_now: bool, station_name: String, subtitle: String, accent_color: Color = Color(0.22, 0.94, 1.0)) -> void:

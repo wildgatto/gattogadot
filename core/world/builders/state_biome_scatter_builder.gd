@@ -20,14 +20,25 @@ static func set_laptop_low_mode(enabled: bool) -> void:
 	laptop_low_mode = enabled
 
 
+static func set_draw_distance_scale(scale_val: float) -> void:
+	PlazaBuilder.set_draw_distance_scale(scale_val)
+
+
 static func _apply_multimesh_culling(mmi: MultiMeshInstance3D, cull_distance: float, fade_margin: float = 15.0) -> void:
 	if mmi == null or cull_distance <= 0.0:
 		return
-	var scale := PlazaBuilder.LAPTOP_LOW_CULL_SCALE if laptop_low_mode else 1.0
-	mmi.visibility_range_end = cull_distance * scale
-	mmi.visibility_range_end_margin = fade_margin * scale
+	var cull_scale := PlazaBuilder.get_draw_distance_scale()
+	mmi.visibility_range_end = cull_distance * cull_scale
+	mmi.visibility_range_end_margin = fade_margin * cull_scale
 	mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 	mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+
+
+static func _disable_gi_recursive(node: Node) -> void:
+	if node is GeometryInstance3D:
+		(node as GeometryInstance3D).gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	for child in node.get_children():
+		_disable_gi_recursive(child)
 
 
 static func make_grass_clump_mesh() -> ArrayMesh:
@@ -510,6 +521,7 @@ static func scatter_glb_batch(
 			cull_distance, fade_margin, allow_shadows, is_small_prop
 		)
 		if node != null:
+			_disable_gi_recursive(node)
 			if add_trimesh and not use_trimesh:
 				var body := StaticBody3D.new()
 				body.name = "ScatterBoxCollider"
@@ -522,10 +534,19 @@ static func scatter_glb_batch(
 					cs.shape = cyl
 					cs.position = Vector3(0.0, cyl.height * 0.5, 0.0)
 				else:
+					var bounds := PlazaBuilder.compute_combined_aabb(node)
 					var box := BoxShape3D.new()
-					box.size = Vector3(clampf(h * 0.9, 1.0, 7.5), h * 0.85, clampf(h * 0.9, 1.0, 7.5))
+					if bounds.size.length_squared() > 0.001:
+						box.size = Vector3(
+							clampf(bounds.size.x, 0.5, 14.0),
+							clampf(bounds.size.y, 0.5, 18.0),
+							clampf(bounds.size.z, 0.5, 14.0)
+						)
+						cs.position = bounds.position + bounds.size * 0.5
+					else:
+						box.size = Vector3(clampf(h * 0.9, 1.0, 7.5), h * 0.85, clampf(h * 0.9, 1.0, 7.5))
+						cs.position = Vector3(0.0, box.size.y * 0.5, 0.0)
 					cs.shape = box
-					cs.position = Vector3(0.0, box.size.y * 0.5, 0.0)
 				body.add_child(cs)
 				node.add_child(body)
 			spawned += 1

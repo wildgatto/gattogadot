@@ -30,6 +30,7 @@ const STYLIZED_ROUGHNESS_FLOOR: float = 0.58
 const STYLIZED_METALLIC_CAP: float = 0.45
 
 static var laptop_low_mode: bool = false
+static var hull_outline_enabled: bool = false
 
 static var _packed_cache: Dictionary = {}
 static var _node_cache: Dictionary = {}
@@ -39,6 +40,10 @@ static var _outline_load_attempted: bool = false
 
 static func set_laptop_low_mode(enabled: bool) -> void:
 	laptop_low_mode = enabled
+
+
+static func set_hull_outline_enabled(enabled: bool) -> void:
+	hull_outline_enabled = enabled
 
 
 static func _get_outline_material() -> ShaderMaterial:
@@ -71,7 +76,7 @@ static func clear_caches() -> void:
 	_outline_load_attempted = false
 
 
-static func apply_stylized_pass(root: Node3D, enable_outline: bool = true) -> void:
+static func apply_stylized_pass(root: Node3D, enable_outline: bool = false) -> void:
 	if root == null:
 		return
 	var use_outline := enable_outline and not laptop_low_mode
@@ -163,7 +168,7 @@ static func load_glb(res_path: String) -> Node3D:
 			var inst := cached_ps.instantiate()
 			if inst is Node3D:
 				var n3d := inst as Node3D
-				apply_stylized_pass(n3d)
+				apply_stylized_pass(n3d, hull_outline_enabled)
 				return n3d
 
 	if _node_cache.has(resolved):
@@ -172,7 +177,7 @@ static func load_glb(res_path: String) -> Node3D:
 			var dup := cached_node.duplicate()
 			if dup is Node3D:
 				var n3d := dup as Node3D
-				apply_stylized_pass(n3d)
+				apply_stylized_pass(n3d, hull_outline_enabled)
 				return n3d
 
 	# 1. Try imported resource first
@@ -184,7 +189,7 @@ static func load_glb(res_path: String) -> Node3D:
 			var inst := ps.instantiate()
 			if inst is Node3D:
 				var n3d := inst as Node3D
-				apply_stylized_pass(n3d)
+				apply_stylized_pass(n3d, hull_outline_enabled)
 				return n3d
 
 	# 2. Fallback: load directly from disk via GLTFDocument
@@ -201,7 +206,7 @@ static func load_glb(res_path: String) -> Node3D:
 				var dup := proto.duplicate()
 				if dup is Node3D:
 					var n3d := dup as Node3D
-					apply_stylized_pass(n3d)
+					apply_stylized_pass(n3d, hull_outline_enabled)
 					return n3d
 
 	return null

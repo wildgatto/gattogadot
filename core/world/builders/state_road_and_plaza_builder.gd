@@ -19,16 +19,27 @@ const CULL_DISTANCE_LARGE: float = 340.0
 const LAPTOP_LOW_CULL_SCALE: float = 0.6
 
 static var laptop_low_mode: bool = false
+static var _draw_distance_scale_override: float = -1.0
 
 
 static func set_laptop_low_mode(enabled: bool) -> void:
 	laptop_low_mode = enabled
 
 
+static func set_draw_distance_scale(scale_val: float) -> void:
+	_draw_distance_scale_override = clampf(scale_val, 0.4, 2.0)
+
+
+static func get_draw_distance_scale() -> float:
+	if _draw_distance_scale_override > 0.0:
+		return _draw_distance_scale_override
+	return LAPTOP_LOW_CULL_SCALE if laptop_low_mode else 1.0
+
+
 static func effective_cull_distance(base_dist: float) -> float:
 	if base_dist <= 0.0:
 		return 0.0
-	return base_dist * (LAPTOP_LOW_CULL_SCALE if laptop_low_mode else 1.0)
+	return base_dist * get_draw_distance_scale()
 
 
 static func apply_visibility_range(
@@ -39,8 +50,9 @@ static func apply_visibility_range(
 ) -> void:
 	if node == null or end_dist <= 0.0:
 		return
-	var scaled_end := effective_cull_distance(end_dist)
-	var scaled_margin := margin * (LAPTOP_LOW_CULL_SCALE if laptop_low_mode else 1.0)
+	var cull_scale := get_draw_distance_scale()
+	var scaled_end := end_dist * cull_scale
+	var scaled_margin := margin * cull_scale
 	_apply_visibility_range_recursive(node, scaled_end, scaled_margin, gi_mode)
 
 
@@ -153,8 +165,9 @@ static func configure_world_glb_meshes(
 		var allow_shadow := cast_shadows and not (laptop_low_mode and is_small_prop)
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if allow_shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if cull_distance > 0.0:
-			mi.visibility_range_end = effective_cull_distance(cull_distance)
-			mi.visibility_range_end_margin = fade_margin * (LAPTOP_LOW_CULL_SCALE if laptop_low_mode else 1.0)
+			var cull_scale := get_draw_distance_scale()
+			mi.visibility_range_end = cull_distance * cull_scale
+			mi.visibility_range_end_margin = fade_margin * cull_scale
 			mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 			mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED if is_small_prop else GeometryInstance3D.GI_MODE_STATIC
 		if add_trimesh and mi.mesh != null:
