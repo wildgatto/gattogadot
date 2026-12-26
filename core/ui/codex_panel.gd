@@ -36,13 +36,24 @@ var _cos_grid: GridContainer = null
 var _summary_label: Label = null
 var _show_internal_tabs: bool = true
 var _tab_bar: HBoxContainer = null
+var _codex_dirty: bool = true
+var _ach_dirty: bool = true
+var _cos_dirty: bool = true
+
+static var _portrait_texture_cache: Dictionary = {}
+static var _starter_portrait_cache: Dictionary = {}
 
 
 func _ready() -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_build_ui()
-	refresh()
+	visibility_changed.connect(func() -> void:
+		if visible:
+			refresh()
+	)
+	if visible:
+		refresh()
 
 
 func set_show_internal_tabs(show_tabs: bool) -> void:
@@ -69,9 +80,43 @@ func show_subtab(tab_id: String) -> void:
 		var btn := _subtab_buttons[tid] as Button
 		if btn != null:
 			btn.modulate = COL_CYAN if str(tid) == _active_subtab else Color(0.75, 0.82, 0.90)
-	refresh()
+	if _is_subtab_dirty(_active_subtab):
+		refresh()
 	if visible and is_inside_tree():
 		GamepadInputManagerScript.focus_first_visible_control(self)
+
+
+func _is_subtab_dirty(tab_id: String) -> bool:
+	match tab_id:
+		"codex":
+			return _codex_dirty
+		"achievements":
+			return _ach_dirty
+		"cosmetics":
+			return _cos_dirty
+	return true
+
+
+func mark_all_dirty() -> void:
+	_codex_dirty = true
+	_ach_dirty = true
+	_cos_dirty = true
+
+
+static func _get_cached_president_portrait(pid: String) -> Texture2D:
+	if _portrait_texture_cache.has(pid):
+		return _portrait_texture_cache[pid] as Texture2D
+	var tex: Texture2D = SidekickCatalogScript.load_portrait_texture(pid)
+	_portrait_texture_cache[pid] = tex
+	return tex
+
+
+static func _get_cached_starter_portrait(sid: String) -> Texture2D:
+	if _starter_portrait_cache.has(sid):
+		return _starter_portrait_cache[sid] as Texture2D
+	var tex: Texture2D = PlayerBodyVisualScript.load_starter_portrait(sid)
+	_starter_portrait_cache[sid] = tex
+	return tex
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -229,7 +274,7 @@ func _build_ui() -> void:
 
 
 func refresh() -> void:
-	if _codex_grid == null:
+	if _codex_grid == null or not visible:
 		return
 	var mgr := _get_manager()
 	if mgr != null:
@@ -246,10 +291,20 @@ func refresh() -> void:
 			str(CodexAchievementsScript.get_cosmetic(equipped_cos).get("name", "Default Cyan")),
 		]
 
-	_rebuild_codex(stats)
-	_rebuild_achievements(mgr, stats, ach_defs)
-	_rebuild_player_skins()
-	_rebuild_cosmetics(mgr, equipped_cos)
+	match _active_subtab:
+		"codex":
+			if _codex_dirty:
+				_rebuild_codex(stats)
+				_codex_dirty = false
+		"achievements":
+			if _ach_dirty:
+				_rebuild_achievements(mgr, stats, ach_defs)
+				_ach_dirty = false
+		"cosmetics":
+			if _cos_dirty:
+				_rebuild_player_skins()
+				_rebuild_cosmetics(mgr, equipped_cos)
+				_cos_dirty = false
 
 
 func _make_card_style(border_col: Color) -> StyleBoxFlat:
@@ -446,11 +501,14 @@ func _equip_player_skin(skin_id: String, display_name: String) -> void:
 				var msg := ("Skin Equipped: %s (Press F4 for 3rd-Person)" % display_name) if is_fp else ("Skin Equipped: %s" % display_name)
 				hud.call("show_toast", msg, 2.8)
 	player_skin_selected.emit(skin_id)
+	_cos_dirty = true
 	refresh()
 
 
 func _rebuild_player_skins() -> void:
 	if _skin_grid == null or _starter_skin_grid == null:
+		return
+	if _active_subtab != "cosmetics" or not visible:
 		return
 	for c in _starter_skin_grid.get_children():
 		_starter_skin_grid.remove_child(c)
@@ -502,7 +560,7 @@ func _rebuild_player_skins() -> void:
 		art_box.add_theme_stylebox_override("panel", asb)
 		svbox.add_child(art_box)
 
-		var ptex: Texture2D = PlayerBodyVisualScript.load_starter_portrait(sid)
+		var ptex: Texture2D = _get_cached_starter_portrait(sid)
 		if ptex != null:
 			var tr := TextureRect.new()
 			tr.texture = ptex
@@ -594,7 +652,7 @@ func _rebuild_player_skins() -> void:
 		art.add_theme_stylebox_override("panel", afsb)
 		hbox.add_child(art)
 
-		var tex: Texture2D = SidekickCatalogScript.load_portrait_texture(pid)
+		var tex: Texture2D = _get_cached_president_portrait(pid)
 		if tex != null:
 			var tr := TextureRect.new()
 			tr.texture = tex
@@ -730,6 +788,7 @@ func _rebuild_cosmetics(mgr: CodexAchievementsScript, equipped_id: String) -> vo
 			var m := _get_manager()
 			if m != null and m.equip_cosmetic(captured_id):
 				cosmetic_selected.emit(captured_id)
+				_cos_dirty = true
 				refresh()
 		)
 		vbox.add_child(btn)

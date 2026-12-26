@@ -120,10 +120,16 @@ var _region_buttons: Dictionary = {}
 var _endgame_manager: Node = null
 var _sector_generator: Node = null
 var _player_node: Node3D = null
+static var _metadata_loaded: bool = false
+static var _cached_governors_by_hub: Dictionary = {}
+static var _cached_landmarks_by_hub: Dictionary = {}
+static var _cached_hub_by_state_code: Dictionary = {}
 var _governors_by_hub: Dictionary = {}
 var _landmarks_by_hub: Dictionary = {}
 var _hub_by_state_code: Dictionary = {}
 var _hex_centers: Dictionary = {} # hub_id -> Vector2
+var _cached_layout_size: Vector2 = Vector2(-1.0, -1.0)
+var _state_render_cache: Dictionary = {} # hub_id -> {fill, border, status, defended, total, filtered_out}
 var _hex_radius: float = 28.0
 var _pulse_time: float = 0.0
 var _travel_targets: Array[Dictionary] = []
@@ -134,6 +140,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	visible = is_open
 	_load_metadata()
+	_rebuild_state_render_cache()
 	_build_ui()
 	_refresh_summary_bar()
 	select_hub("nyc_spire")
@@ -216,6 +223,7 @@ func set_open(open_state: bool) -> void:
 	is_open = open_state
 	visible = is_open
 	if is_open:
+		_rebuild_state_render_cache()
 		_refresh_summary_bar()
 		_refresh_inspector()
 		if _codex_panel != null and active_top_tab != "map":
@@ -263,6 +271,7 @@ func set_region_filter(region_code: String) -> void:
 		var btn := _region_buttons[rc] as Button
 		if btn != null:
 			btn.modulate = COL_GOLD if str(rc) == region_code else Color(0.80, 0.86, 0.94)
+	_rebuild_state_render_cache()
 	if _map_canvas != null:
 		_map_canvas.queue_redraw()
 
@@ -335,6 +344,7 @@ func fast_travel_to(hub_id: String, landmark_id: String = "", offset_xz: Vector2
 		fast_travel_target_requested.emit(rid, landmark_id, offset_xz)
 	set_open(false)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	_rebuild_state_render_cache()
 	_refresh_summary_bar()
 	_refresh_inspector()
 	if _map_canvas != null:
@@ -485,14 +495,20 @@ func _refresh_factions_panel() -> void:
 # ---------------------------------------------------------------------------
 
 func _load_metadata() -> void:
-	_governors_by_hub.clear()
-	_landmarks_by_hub.clear()
-	_hub_by_state_code.clear()
+	if _metadata_loaded:
+		_governors_by_hub = _cached_governors_by_hub
+		_landmarks_by_hub = _cached_landmarks_by_hub
+		_hub_by_state_code = _cached_hub_by_state_code
+		return
+
+	_cached_governors_by_hub.clear()
+	_cached_landmarks_by_hub.clear()
+	_cached_hub_by_state_code.clear()
 
 	for h in USWorldMap.get_all_hubs():
 		var code := str(h.get("state_code", "")).to_upper()
 		if not code.is_empty():
-			_hub_by_state_code[code] = h
+			_cached_hub_by_state_code[code] = h
 
 	if FileAccess.file_exists(GOVERNORS_PATH):
 		var gf := FileAccess.open(GOVERNORS_PATH, FileAccess.READ)
@@ -503,7 +519,7 @@ func _load_metadata() -> void:
 				if list is Array:
 					for g in (list as Array):
 						if g is Dictionary:
-							_governors_by_hub[str((g as Dictionary).get("hub_id", ""))] = g
+							_cached_governors_by_hub[str((g as Dictionary).get("hub_id", ""))] = g
 
 	if FileAccess.file_exists(STATE_GEOGRAPHY_PATH):
 		var sf := FileAccess.open(STATE_GEOGRAPHY_PATH, FileAccess.READ)
@@ -539,7 +555,31 @@ func _load_metadata() -> void:
 									"type": str(lmd.get("landmark_type", "")),
 									"offset": off_vec,
 								})
-					_landmarks_by_hub[hid] = lm_arr
+					_cached_landmarks_by_hub[hid] = lm_arr
+
+	_metadata_loaded = true
+	_governors_by_hub = _cached_governors_by_hub
+	_landmarks_by_hub = _cached_landmarks_by_hub
+	_hub_by_state_code = _cached_hub_by_state_code
+
+
+func _rebuild_state_render_cache() -> void:
+	_state_render_cache.clear()
+	for h in USWorldMap.get_all_hubs():
+		var hid := str(h.get("id", ""))
+		if hid.is_empty():
+			continue
+		var cinfo := _state_colors(h)
+		var lm_stats := _get_state_landmark_stats(h)
+		var freg := str(h.get("filter_region", "ALL"))
+		_state_render_cache[hid] = {
+			"fill": cinfo["fill"] as Color,
+			"border": cinfo["border"] as Color,
+			"status": str(cinfo["status"]),
+			"defended": int(lm_stats["defended"]),
+			"total": int(lm_stats["total"]),
+			"filtered_out": (active_region_filter != "ALL" and freg != active_region_filter),
+		}
 
 
 func _map_biome_category(hub: Dictionary) -> String:
@@ -1251,6 +1291,9 @@ func _refresh_inspector() -> void:
 # ---------------------------------------------------------------------------
 
 func _compute_layout(sz: Vector2) -> void:
+	if sz.is_equal_approx(_cached_layout_size) and not _hex_centers.is_empty():
+		return
+	_cached_layout_size = sz
 	_hex_centers.clear()
 	var usable_w := maxf(sz.x - 40.0, 200.0)
 	var usable_h := maxf(sz.y - 44.0, 200.0)
@@ -1351,22 +1394,29 @@ func _on_draw_map() -> void:
 			_map_canvas.draw_string(font, r.position + Vector2(8.0, 15.0), str(spec["label"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.62, 0.84, 0.96))
 
 	# Draw all 50 hex state tiles
+	if _state_render_cache.is_empty():
+		_rebuild_state_render_cache()
 	var pulse := 0.5 + 0.5 * sin(_pulse_time * 4.2)
+	var selected_center := Vector2.ZERO
+	var selected_found := false
 	for h in USWorldMap.get_all_hubs():
 		var hid := str(h.get("id", ""))
 		if not _hex_centers.has(hid):
 			continue
 		var code := str(h.get("state_code", "")).to_upper()
 		var center: Vector2 = _hex_centers[hid] as Vector2
-		var freg := str(h.get("filter_region", "ALL"))
-		var filtered_out := (active_region_filter != "ALL" and freg != active_region_filter)
+		var cached: Dictionary = _state_render_cache.get(hid, {})
+		var filtered_out := bool(cached.get("filtered_out", false))
 		var is_sel := (hid == selected_hub_id)
 		var is_hov := (hid == hovered_hub_id)
-		var cinfo := _state_colors(h)
-		var fill_col: Color = cinfo["fill"] as Color
-		var border_col: Color = cinfo["border"] as Color
-		var status := str(cinfo["status"])
-		var lm_stats := _get_state_landmark_stats(h)
+		var fill_col: Color = cached.get("fill", COL_OMNI_FILL) as Color
+		var border_col: Color = cached.get("border", COL_OMNI_BORDER) as Color
+		var status := str(cached.get("status", "corporate"))
+		var lm_def := int(cached.get("defended", 0))
+
+		if is_sel:
+			selected_center = center
+			selected_found = true
 
 		if filtered_out:
 			fill_col.a *= 0.24
@@ -1383,14 +1433,20 @@ func _on_draw_map() -> void:
 		var border_w := 3.0 if (status == "complete" or is_sel) else (2.2 if is_hov else 1.6)
 		_map_canvas.draw_polyline(closed, border_col, border_w, true)
 
-		# Subtle holographic glow ring for liberated / 100% / selected states
-		if not filtered_out and (is_sel or (high_q and status in ["liberated", "complete"])):
-			var glow_col := COL_SELECTED_RING if is_sel else border_col
-			glow_col.a = (0.72 + pulse * 0.25) if is_sel else 0.26
-			var outer_r := draw_r + (3.2 + pulse * 1.8 if is_sel else 2.2)
+		# Subtle holographic glow ring for liberated / 100% states
+		if not filtered_out and not is_sel and high_q and status in ["liberated", "complete"]:
+			var glow_col := border_col
+			glow_col.a = 0.26
+			var outer_r := draw_r + 2.2
 			var gpoly := _make_hex_poly(center, outer_r)
 			gpoly.append(gpoly[0])
-			_map_canvas.draw_polyline(gpoly, glow_col, 2.0 if is_sel else 1.2, true)
+			_map_canvas.draw_polyline(gpoly, glow_col, 1.2, true)
+
+		# Subtle hover outline when hovering a non-selected state
+		if is_hov and not is_sel and not filtered_out:
+			var hov_poly := _make_hex_poly(center, draw_r + 1.5)
+			hov_poly.append(hov_poly[0])
+			_map_canvas.draw_polyline(hov_poly, Color(1.0, 1.0, 1.0, 0.55), 1.6, true)
 
 		# 2-letter state code + landmark progress ticks / 100% star badge
 		if font != null:
@@ -1404,12 +1460,21 @@ func _on_draw_map() -> void:
 				_map_canvas.draw_string_outline(font, center + Vector2(-5.0, -_hex_radius * 0.34), "★", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 2, COL_TEXT_OUTLINE)
 				_map_canvas.draw_string(font, center + Vector2(-5.0, -_hex_radius * 0.34), "★", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, COL_GOLD)
 			elif not filtered_out:
-				var lm_def := int(lm_stats["defended"])
 				for dot_i in range(3):
 					var dx := (float(dot_i) - 1.0) * 6.5
 					var dpos := center + Vector2(dx, _hex_radius * 0.44)
 					var dcol := COL_GOLD if dot_i < lm_def else Color(0.18, 0.28, 0.40, 0.75)
 					_map_canvas.draw_circle(dpos, 2.1, dcol)
+
+	# Persistent high-contrast gold/cyan selection ring drawn on top even while hovering other states
+	if selected_found:
+		var sel_base_r := _hex_radius * (1.00 if selected_hub_id == hovered_hub_id else 0.94)
+		var inner_ring := _make_hex_poly(selected_center, sel_base_r + 1.0)
+		inner_ring.append(inner_ring[0])
+		_map_canvas.draw_polyline(inner_ring, Color(COL_CYAN.r, COL_CYAN.g, COL_CYAN.b, 0.95), 2.4, true)
+		var outer_ring := _make_hex_poly(selected_center, sel_base_r + 3.8 + pulse * 1.8)
+		outer_ring.append(outer_ring[0])
+		_map_canvas.draw_polyline(outer_ring, Color(COL_GOLD.r, COL_GOLD.g, COL_GOLD.b, 0.80 + pulse * 0.20), 2.8, true)
 
 
 func _find_hub_at(mouse_pos: Vector2) -> String:
@@ -1432,21 +1497,27 @@ func _on_map_gui_input(event: InputEvent) -> void:
 		var hit_id := _find_hub_at(mm.position)
 		if hit_id != hovered_hub_id:
 			hovered_hub_id = hit_id
-			if not hit_id.is_empty():
-				select_hub(hit_id)
 			_map_canvas.queue_redraw()
 		if not hit_id.is_empty() and _tooltip_panel != null and _tooltip_label != null:
 			var h := USWorldMap.get_hub(hit_id)
-			var lm_stats := _get_state_landmark_stats(h)
-			var cinfo := _state_colors(h)
-			var status_txt := "★ 100% COMPLETE" if str(cinfo["status"]) == "complete" else ("LIBERATED" if str(cinfo["status"]) == "liberated" else str(h.get("corp", "")))
+			var cached: Dictionary = _state_render_cache.get(hit_id, {})
+			var st := str(cached.get("status", ""))
+			var lm_def := int(cached.get("defended", 0))
+			var lm_tot := int(cached.get("total", 3))
+			if cached.is_empty():
+				var lm_stats := _get_state_landmark_stats(h)
+				var cinfo := _state_colors(h)
+				st = str(cinfo["status"])
+				lm_def = int(lm_stats["defended"])
+				lm_tot = int(lm_stats["total"])
+			var status_txt := "★ 100% COMPLETE" if st == "complete" else ("LIBERATED" if st == "liberated" else str(h.get("corp", "")))
 			_tooltip_label.text = "%s — %s\n%s  |  Biome: %s  |  Landmarks: %d/%d" % [
 				str(h.get("state_code", "")),
 				str(h.get("state", h.get("name", hit_id))),
 				status_txt,
 				_map_biome_category(h).to_upper(),
-				int(lm_stats["defended"]),
-				int(lm_stats["total"]),
+				lm_def,
+				lm_tot,
 			]
 			_tooltip_panel.visible = true
 			_tooltip_panel.reset_size()
