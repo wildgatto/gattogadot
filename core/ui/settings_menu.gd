@@ -94,6 +94,7 @@ var _display_mode_changed: bool = false
 func _ready() -> void:
 	layer = 40
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	add_to_group("settings_menu")
 	load_settings()
 	_build_ui()
 	visible = false
@@ -1091,8 +1092,37 @@ func apply_graphics_preset() -> void:
 			vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR2
 		else:
 			vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+		match graphics_preset:
+			"ultra":
+				vp.msaa_3d = Viewport.MSAA_4X
+				vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
+				vp.use_debanding = true
+			"high":
+				vp.msaa_3d = Viewport.MSAA_2X
+				vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
+				vp.use_debanding = true
+			"medium":
+				vp.msaa_3d = Viewport.MSAA_DISABLED
+				vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
+				vp.use_debanding = true
+			"laptop_low":
+				vp.msaa_3d = Viewport.MSAA_DISABLED
+				vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
+				vp.use_debanding = false
+			_:
+				vp.msaa_3d = Viewport.MSAA_2X if is_high_tier else Viewport.MSAA_DISABLED
+				vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if is_high_tier else Viewport.SCREEN_SPACE_AA_DISABLED
+				vp.use_debanding = is_high_tier
 	var we := get_tree().root.find_child("WorldEnvironment", true, false) as WorldEnvironment
 	if we and we.environment:
+		we.environment.tonemap_mode = Environment.TONE_MAPPER_AGX
+		we.environment.tonemap_exposure = 1.08
+		we.environment.adjustment_enabled = true
+		we.environment.adjustment_contrast = 1.08
+		we.environment.adjustment_saturation = 1.15
+		we.environment.ssao_radius = 0.85
+		we.environment.ssao_intensity = 0.95
+		we.environment.ssao_power = 1.2
 		we.environment.glow_enabled = is_high_tier
 		we.environment.ssao_enabled = ssao_enabled
 		we.environment.sdfgi_enabled = sdfgi_enabled

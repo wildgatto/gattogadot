@@ -75,7 +75,7 @@ var _transition_progress: float = 1.0
 var _lightning_timer: float = 14.0
 var _lightning_flash: float = 0.0
 var _hud_update_accum: float = 0.0
-var _neon_scan_accum: float = 0.0
+var _lighting_update_accum: float = 0.0
 var _preset_check_accum: float = 0.0
 var _initialized: bool = false
 
@@ -86,6 +86,7 @@ var _hud: Node = null
 var _sky_mat: ProceduralSkyMaterial = null
 var _panorama_sky_mat: PanoramaSkyMaterial = null
 var _active_skybox_key: String = ""
+var _last_tried_skybox_key: String = ""
 var _siege_override: bool = false
 
 var _biome_sky_tint: Color = Color(0.28, 0.44, 0.72)
@@ -195,6 +196,7 @@ func set_hub_context(hub_id: String, biome: BiomeProfile = null, state_code: Str
 	_weather_timer = _pick_weather_hold_duration()
 
 	_suppress_competing_atmosphere_controllers()
+	_last_tried_skybox_key = ""
 	_refresh_facade_material_cache()
 	set_suspended(false)
 	_apply_sky_material_if_active()
@@ -219,6 +221,7 @@ func set_suspended(suspended: bool) -> void:
 		_sky_mat = null
 		_panorama_sky_mat = null
 		_active_skybox_key = ""
+		_last_tried_skybox_key = ""
 	else:
 		_resolve_scene_refs()
 		_suppress_competing_atmosphere_controllers()
@@ -398,11 +401,11 @@ func _extract_biome_tints(theme: Dictionary, biome: BiomeProfile) -> void:
 		_biome_fog_tint = Color(0.68, 0.70, 0.74)
 
 	if theme.has("fog_density"):
-		_biome_fog_density = clampf(float(theme["fog_density"]), 0.0014, 0.0052)
+		_biome_fog_density = clampf(float(theme["fog_density"]), 0.0012, 0.0028)
 	elif biome != null:
-		_biome_fog_density = clampf(biome.fog_density, 0.0014, 0.0052)
+		_biome_fog_density = clampf(biome.fog_density, 0.0012, 0.0028)
 	else:
-		_biome_fog_density = 0.0024
+		_biome_fog_density = 0.0015
 
 	if biome != null:
 		_biome_accent_tint = biome.accent_color
@@ -472,6 +475,7 @@ func set_siege_mood(enabled: bool) -> void:
 	if _siege_override == enabled:
 		return
 	_siege_override = enabled
+	_last_tried_skybox_key = ""
 	if not _suspended:
 		_apply_sky_material_if_active()
 		_apply_lighting_and_weather()
@@ -498,6 +502,12 @@ func _apply_sky_material_if_active() -> void:
 	var env := _world_env.environment
 	env.background_mode = Environment.BG_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
+	env.adjustment_enabled = true
+	env.adjustment_contrast = 1.08
+	env.adjustment_saturation = 1.15
+	env.ssao_radius = 0.85
+	env.ssao_intensity = 0.95
+	env.ssao_power = 1.2
 	env.sdfgi_enabled = false
 	env.fog_enabled = true
 	env.fog_sky_affect = 0.0
@@ -507,24 +517,33 @@ func _apply_sky_material_if_active() -> void:
 
 	var desired_key := _resolve_skybox_key()
 	if desired_key != _active_skybox_key or (desired_key.is_empty() and _sky_mat == null):
-		var sky_tex: Texture2D = UIArtCatalog.get_skybox(desired_key) if not desired_key.is_empty() else null
-		if sky_tex != null:
-			var pano_sky := Sky.new()
-			_panorama_sky_mat = PanoramaSkyMaterial.new()
-			_panorama_sky_mat.panorama = sky_tex
-			pano_sky.sky_material = _panorama_sky_mat
-			env.sky = pano_sky
-			_sky_mat = null
-			_active_skybox_key = desired_key
-			return
-		_active_skybox_key = ""
-		_panorama_sky_mat = null
+		if not desired_key.is_empty() and desired_key != _last_tried_skybox_key:
+			_last_tried_skybox_key = desired_key
+			var sky_tex: Texture2D = UIArtCatalog.get_skybox(desired_key)
+			if sky_tex != null:
+				var pano_sky := Sky.new()
+				pano_sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
+				_panorama_sky_mat = PanoramaSkyMaterial.new()
+				_panorama_sky_mat.panorama = sky_tex
+				pano_sky.sky_material = _panorama_sky_mat
+				env.sky = pano_sky
+				_sky_mat = null
+				_active_skybox_key = desired_key
+				return
+			_active_skybox_key = ""
+			_panorama_sky_mat = null
+		elif desired_key.is_empty():
+			_active_skybox_key = ""
+			_last_tried_skybox_key = ""
+			_panorama_sky_mat = null
 
 	if _panorama_sky_mat == null:
 		if env.sky != null and env.sky.sky_material is ProceduralSkyMaterial:
+			env.sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
 			_sky_mat = env.sky.sky_material as ProceduralSkyMaterial
 		else:
 			var sky := Sky.new()
+			sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
 			_sky_mat = ProceduralSkyMaterial.new()
 			_sky_mat.sky_curve = 0.16
 			_sky_mat.ground_curve = 0.08
@@ -559,15 +578,11 @@ func _process(delta: float) -> void:
 	# Update distant sky lightning during rain / cyber-storm
 	_update_lightning(delta)
 
-	# Apply interpolated sun, sky, fog, ambient, and glow
-	_apply_lighting_and_weather()
-
-	# Periodic neon facade cache refresh for newly streamed buildings
-	_neon_scan_accum += delta
-	if _neon_scan_accum >= 2.5:
-		_neon_scan_accum = 0.0
-		_refresh_facade_material_cache()
-		_apply_world_neon_boost()
+	# Apply interpolated sun, sky, fog, ambient, and glow (~2 Hz)
+	_lighting_update_accum += delta
+	if _lighting_update_accum >= 0.5:
+		_lighting_update_accum = 0.0
+		_apply_lighting_and_weather()
 
 	# Update HUD readout cleanly (~4 Hz)
 	_hud_update_accum += delta
@@ -690,7 +705,7 @@ func _apply_lighting_and_weather() -> void:
 	var sun_energy := 1.65
 	var amb_energy := 0.48
 	var sky_energy := 1.0
-	var exposure := 0.94
+	var exposure := 1.08
 	var glow_boost := 0.0
 	var night_factor := 0.0
 
@@ -706,7 +721,7 @@ func _apply_lighting_and_weather() -> void:
 		sun_energy = lerpf(0.92, 1.72, w)
 		amb_energy = lerpf(0.36, 0.52, w)
 		sky_energy = lerpf(0.76, 1.04, w)
-		exposure = lerpf(0.93, 0.95, w)
+		exposure = lerpf(1.06, 1.08, w)
 		glow_boost = lerpf(0.08, 0.0, w)
 		night_factor = lerpf(0.30, 0.0, w)
 	elif h >= KEYFRAME_DAY_HOUR and h < KEYFRAME_SUNSET_HOUR:
@@ -721,7 +736,7 @@ func _apply_lighting_and_weather() -> void:
 		sun_energy = lerpf(1.72, 1.18, w)
 		amb_energy = lerpf(0.52, 0.38, w)
 		sky_energy = lerpf(1.04, 0.80, w)
-		exposure = lerpf(0.95, 0.92, w)
+		exposure = lerpf(1.08, 1.05, w)
 		glow_boost = lerpf(0.0, 0.10, w)
 		night_factor = lerpf(0.0, 0.25, w)
 	elif h >= KEYFRAME_SUNSET_HOUR and h < KEYFRAME_NIGHT_HOUR:
@@ -736,7 +751,7 @@ func _apply_lighting_and_weather() -> void:
 		sun_energy = lerpf(1.18, 0.44, w)
 		amb_energy = lerpf(0.38, 0.34, w)
 		sky_energy = lerpf(0.80, 0.56, w)
-		exposure = lerpf(0.92, 0.96, w)
+		exposure = lerpf(1.05, 1.10, w)
 		glow_boost = lerpf(0.10, 0.22, w)
 		night_factor = lerpf(0.25, 1.0, w)
 	else:
@@ -753,7 +768,7 @@ func _apply_lighting_and_weather() -> void:
 		sun_energy = lerpf(0.44, 0.92, w)
 		amb_energy = lerpf(0.34, 0.36, w)
 		sky_energy = lerpf(0.56, 0.76, w)
-		exposure = lerpf(0.96, 0.93, w)
+		exposure = lerpf(1.10, 1.06, w)
 		glow_boost = lerpf(0.22, 0.08, w)
 		night_factor = lerpf(1.0, 0.30, w)
 
@@ -833,16 +848,12 @@ func _apply_lighting_and_weather() -> void:
 			cur_amb = cur_amb.lerp(Color(0.26, 0.16, 0.42), 0.52)
 			cur_fog = cur_fog.lerp(Color(0.14, 0.12, 0.28), 0.50)
 
-	# Drive DirectionalLight3D (Sun / Moon)
+	# Drive DirectionalLight3D (Sun / Moon) — respect SettingsMenu shadow settings
 	if _sun != null and is_instance_valid(_sun):
 		var yaw_deg := _base_azimuth_deg + ((h / 24.0) - 0.5) * 140.0
 		_sun.rotation_degrees = Vector3(sun_pitch_deg, yaw_deg, 0.0)
 		_sun.light_color = cur_sun
 		_sun.light_energy = sun_energy
-		_sun.shadow_enabled = true
-		_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-		_sun.directional_shadow_blend_splits = true
-		_sun.directional_shadow_max_distance = 220.0 if _is_high_quality else 95.0
 
 	# Drive ProceduralSkyMaterial
 	if _sky_mat != null:
@@ -852,24 +863,23 @@ func _apply_lighting_and_weather() -> void:
 		_sky_mat.ground_bottom_color = cur_gnd
 		_sky_mat.sky_energy_multiplier = sky_energy
 
-	# Drive WorldEnvironment fog, ambient, glow, and tonemap
+	# Drive WorldEnvironment fog, ambient, glow intensity, and tonemap
+	# (never override SettingsMenu toggles for ssao_enabled / volumetric_fog_enabled / shadows)
 	if _world_env != null and is_instance_valid(_world_env) and _world_env.environment != null:
 		var env := _world_env.environment
 		env.tonemap_exposure = exposure
 		env.fog_enabled = true
 		env.fog_light_color = cur_fog
 		env.fog_density = fog_density
-		env.fog_aerial_perspective = lerpf(0.60, 0.44, wb)
+		env.fog_aerial_perspective = lerpf(0.45, 0.32, wb)
 		env.fog_sun_scatter = lerpf(0.32, 0.14, night_factor)
 		env.ambient_light_color = cur_amb
 		env.ambient_light_energy = amb_energy
-		env.glow_enabled = _is_high_quality
-		env.glow_intensity = 0.58 + glow_boost
-		env.glow_bloom = 0.11 + glow_boost * 0.35
-		env.glow_hdr_threshold = 1.08 - glow_boost * 0.35
-		env.ssao_enabled = _is_high_quality
-		env.volumetric_fog_enabled = _is_high_quality
-		if _is_high_quality:
+		if env.glow_enabled:
+			env.glow_intensity = 0.58 + glow_boost
+			env.glow_bloom = 0.11 + glow_boost * 0.35
+			env.glow_hdr_threshold = 1.08 - glow_boost * 0.35
+		if env.volumetric_fog_enabled:
 			env.volumetric_fog_density = vol_density
 			env.volumetric_fog_albedo = cur_fog.lerp(cur_sun, 0.18)
 
@@ -1090,6 +1100,20 @@ func _apply_vehicle_night_lights() -> void:
 			seen[node] = true
 			if node.has_method("set_night_lights"):
 				node.call("set_night_lights", _is_night and not _suspended, _is_high_quality)
+
+
+func register_facade_material(smat: ShaderMaterial) -> void:
+	if smat == null or not is_instance_valid(smat):
+		return
+	if _cached_facade_mats.has(smat):
+		return
+	if not smat.has_meta("base_emissive_strength"):
+		var raw_val: Variant = smat.get_shader_parameter("emissive_strength")
+		smat.set_meta("base_emissive_strength", float(raw_val) if raw_val != null else 2.2)
+	_cached_facade_mats.append(smat)
+	var mult := NIGHT_NEON_BOOST_MULT if (_is_night and not _suspended) else 1.0
+	var base_val := float(smat.get_meta("base_emissive_strength", 2.2))
+	smat.set_shader_parameter("emissive_strength", base_val * mult)
 
 
 func _refresh_facade_material_cache() -> void:

@@ -12,7 +12,7 @@ uniform vec4 outline_color : source_color = vec4(0.04, 0.03, 0.06, 0.90);
 uniform float depth_threshold : hint_range(0.05, 3.0) = 0.58;
 uniform float normal_threshold : hint_range(0.1, 4.0) = 1.45;
 uniform float outline_thickness : hint_range(0.5, 3.0) = 1.05;
-uniform float max_distance : hint_range(8.0, 60.0) = 18.0;
+uniform float max_distance : hint_range(8.0, 60.0) = 36.0;
 uniform bool enabled = true;
 
 void vertex() {
@@ -51,18 +51,14 @@ void fragment() {
 			} else {
 				vec2 texel = (1.0 / VIEWPORT_SIZE) * outline_thickness;
 
-				// 3x3 Sobel depth gradient
-				float d_tl = get_linear_depth(SCREEN_UV + vec2(-texel.x, -texel.y), INV_PROJECTION_MATRIX);
-				float d_t  = get_linear_depth(SCREEN_UV + vec2(0.0, -texel.y), INV_PROJECTION_MATRIX);
-				float d_tr = get_linear_depth(SCREEN_UV + vec2(texel.x, -texel.y), INV_PROJECTION_MATRIX);
-				float d_l  = get_linear_depth(SCREEN_UV + vec2(-texel.x, 0.0), INV_PROJECTION_MATRIX);
-				float d_r  = get_linear_depth(SCREEN_UV + vec2(texel.x, 0.0), INV_PROJECTION_MATRIX);
-				float d_bl = get_linear_depth(SCREEN_UV + vec2(-texel.x, texel.y), INV_PROJECTION_MATRIX);
-				float d_b  = get_linear_depth(SCREEN_UV + vec2(0.0, texel.y), INV_PROJECTION_MATRIX);
-				float d_br = get_linear_depth(SCREEN_UV + vec2(texel.x, texel.y), INV_PROJECTION_MATRIX);
+				// Fast 4-tap cross depth check (Reverse-Z safe: raw_depth == 0.0 is far plane)
+				float d_t = get_linear_depth(SCREEN_UV + vec2(0.0, -texel.y), INV_PROJECTION_MATRIX);
+				float d_b = get_linear_depth(SCREEN_UV + vec2(0.0, texel.y), INV_PROJECTION_MATRIX);
+				float d_l = get_linear_depth(SCREEN_UV + vec2(-texel.x, 0.0), INV_PROJECTION_MATRIX);
+				float d_r = get_linear_depth(SCREEN_UV + vec2(texel.x, 0.0), INV_PROJECTION_MATRIX);
 
-				float gx_d = -d_tl - 2.0 * d_l - d_bl + d_tr + 2.0 * d_r + d_br;
-				float gy_d = -d_tl - 2.0 * d_t - d_tr + d_bl + 2.0 * d_b + d_br;
+				float gx_d = d_r - d_l;
+				float gy_d = d_b - d_t;
 				float depth_grad = sqrt(gx_d * gx_d + gy_d * gy_d);
 
 				// Second-order depth discontinuity so smooth slopes don't trigger depth outlines
@@ -100,10 +96,10 @@ void fragment() {
 				// Require at least slight depth separation or sharp crease so flat PBR rock bumps stay clean
 				normal_edge *= (1.0 - terrain_mask * (1.0 - smoothstep(0.04, 0.22, depth_metric)));
 
-				float dist_fade = 1.0 - smoothstep(max_distance * 0.50, max_distance, center_depth);
+				float dist_fade = 1.0 - smoothstep(max_distance * 0.55, max_distance, center_depth);
 				float edge = clamp(max(depth_edge, normal_edge), 0.0, 1.0) * dist_fade;
 
-				ALBEDO = mix(base_color, outline_color.rgb, edge * outline_color.a);
+				ALBEDO = (edge > 0.001) ? mix(base_color, outline_color.rgb, edge * outline_color.a) : base_color;
 			}
 		}
 	}

@@ -34,12 +34,20 @@ var _lag_wait: float = 0.0
 var _current_shield: float = 0.0
 var _max_shield: float = 0.0
 var _built: bool = false
+var _last_rendered_name: String = ""
+var _last_rendered_hp: float = -1.0
+var _last_rendered_max_hp: float = -1.0
+var _last_rendered_lag_hp: float = -1.0
+var _last_rendered_shield: float = -1.0
+var _last_rendered_max_shield: float = -1.0
+var _last_rendered_accent: Color = Color(0.0, 0.0, 0.0, 0.0)
 
 
 func _ready() -> void:
 	if not _built:
 		_build_ui()
 	_refresh_visuals()
+	set_process(_lag_hp != _current_hp or _lag_wait > 0.0)
 
 
 func _build_ui() -> void:
@@ -50,7 +58,7 @@ func _build_ui() -> void:
 	_viewport.transparent_bg = true
 	_viewport.disable_3d = true
 	_viewport.gui_disable_input = true
-	_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 	add_child(_viewport)
 
 	var root := PanelContainer.new()
@@ -153,10 +161,13 @@ func update_vitals(hp: float, max_hp: float, shield: float = 0.0, max_shield: fl
 		_lag_hp = _current_hp
 
 	_refresh_visuals()
+	if _lag_hp != _current_hp or _lag_wait > 0.0:
+		set_process(true)
 
 
 func _process(delta: float) -> void:
 	if not _built or _hp_lag == null:
+		set_process(false)
 		return
 	if _lag_wait > 0.0:
 		_lag_wait = maxf(0.0, _lag_wait - delta)
@@ -164,14 +175,42 @@ func _process(delta: float) -> void:
 	if absf(_lag_hp - _current_hp) > 0.25:
 		_lag_hp = move_toward(_lag_hp, _current_hp, maxf(_max_hp * 0.65, 25.0) * delta * LAG_LERP_SPEED * 0.4)
 		_hp_lag.anchor_right = clampf(_lag_hp / maxf(1.0, _max_hp), 0.0, 1.0)
+		_last_rendered_lag_hp = _lag_hp
+		if _viewport != null:
+			_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 	elif _lag_hp != _current_hp:
 		_lag_hp = _current_hp
 		_hp_lag.anchor_right = clampf(_current_hp / maxf(1.0, _max_hp), 0.0, 1.0)
+		_last_rendered_lag_hp = _lag_hp
+		if _viewport != null:
+			_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+		set_process(false)
+	else:
+		set_process(false)
 
 
 func _refresh_visuals() -> void:
 	if not _built:
 		return
+	var changed := (
+		_enemy_name != _last_rendered_name
+		or not is_equal_approx(_current_hp, _last_rendered_hp)
+		or not is_equal_approx(_max_hp, _last_rendered_max_hp)
+		or not is_equal_approx(_lag_hp, _last_rendered_lag_hp)
+		or not is_equal_approx(_current_shield, _last_rendered_shield)
+		or not is_equal_approx(_max_shield, _last_rendered_max_shield)
+		or _accent_color != _last_rendered_accent
+	)
+	if not changed:
+		return
+	_last_rendered_name = _enemy_name
+	_last_rendered_hp = _current_hp
+	_last_rendered_max_hp = _max_hp
+	_last_rendered_lag_hp = _lag_hp
+	_last_rendered_shield = _current_shield
+	_last_rendered_max_shield = _max_shield
+	_last_rendered_accent = _accent_color
+
 	var hp_ratio := clampf(_current_hp / maxf(1.0, _max_hp), 0.0, 1.0)
 	if _name_label != null:
 		_name_label.text = _enemy_name
@@ -193,3 +232,5 @@ func _refresh_visuals() -> void:
 		_shield_bg.visible = has_shield
 		if has_shield:
 			_shield_fill.anchor_right = clampf(_current_shield / maxf(1.0, _max_shield), 0.0, 1.0)
+	if _viewport != null:
+		_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE

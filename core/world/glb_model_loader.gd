@@ -26,14 +26,15 @@ const FALLBACK_MODEL_DIRS: Array[String] = [
 ]
 
 const HULL_OUTLINE_SHADER_PATH: String = "res://core/visuals/hull_ink_outline.gdshader"
-const STYLIZED_ROUGHNESS_FLOOR: float = 0.58
-const STYLIZED_METALLIC_CAP: float = 0.45
+const STYLIZED_ROUGHNESS_FLOOR: float = 0.32
+const STYLIZED_METALLIC_CAP: float = 0.78
 
 static var laptop_low_mode: bool = false
 static var hull_outline_enabled: bool = false
 
 static var _packed_cache: Dictionary = {}
 static var _node_cache: Dictionary = {}
+static var _stylized_mat_cache: Dictionary = {}
 static var _outline_material: ShaderMaterial = null
 static var _outline_load_attempted: bool = false
 
@@ -72,6 +73,7 @@ static func clear_caches() -> void:
 				n.free()
 	_packed_cache.clear()
 	_node_cache.clear()
+	_stylized_mat_cache.clear()
 	_outline_material = null
 	_outline_load_attempted = false
 
@@ -93,16 +95,31 @@ static func apply_stylized_pass(root: Node3D, enable_outline: bool = false) -> v
 			stack.append(ch)
 
 
+static func _get_or_create_stylized_mat(src_mat: BaseMaterial3D, outline_mat: ShaderMaterial) -> BaseMaterial3D:
+	if src_mat == null:
+		return null
+	var cache_key := "%d_%d" % [src_mat.get_instance_id(), 1 if outline_mat != null else 0]
+	if _stylized_mat_cache.has(cache_key):
+		var cached := _stylized_mat_cache[cache_key] as BaseMaterial3D
+		if cached != null and is_instance_valid(cached):
+			return cached
+	var dup := src_mat.duplicate() as BaseMaterial3D
+	if dup == null:
+		return null
+	dup.roughness = maxf(dup.roughness, STYLIZED_ROUGHNESS_FLOOR)
+	dup.metallic = minf(dup.metallic, STYLIZED_METALLIC_CAP)
+	if outline_mat != null:
+		dup.next_pass = outline_mat
+	_stylized_mat_cache[cache_key] = dup
+	return dup
+
+
 static func _stylize_mesh_instance(mi: MeshInstance3D, outline_mat: ShaderMaterial) -> void:
 	if mi.material_override != null:
 		if mi.material_override.next_pass == null and mi.material_override is BaseMaterial3D:
-			var dup_ov := (mi.material_override as BaseMaterial3D).duplicate() as BaseMaterial3D
-			if dup_ov != null:
-				dup_ov.roughness = maxf(dup_ov.roughness, STYLIZED_ROUGHNESS_FLOOR)
-				dup_ov.metallic = minf(dup_ov.metallic, STYLIZED_METALLIC_CAP)
-				if outline_mat != null:
-					dup_ov.next_pass = outline_mat
-				mi.material_override = dup_ov
+			var stylized_ov := _get_or_create_stylized_mat(mi.material_override as BaseMaterial3D, outline_mat)
+			if stylized_ov != null:
+				mi.material_override = stylized_ov
 		return
 	if mi.mesh == null:
 		return
@@ -114,13 +131,9 @@ static func _stylize_mesh_instance(mi: MeshInstance3D, outline_mat: ShaderMateri
 		if src_mat.next_pass != null:
 			continue
 		if src_mat is BaseMaterial3D:
-			var dup := (src_mat as BaseMaterial3D).duplicate() as BaseMaterial3D
-			if dup != null:
-				dup.roughness = maxf(dup.roughness, STYLIZED_ROUGHNESS_FLOOR)
-				dup.metallic = minf(dup.metallic, STYLIZED_METALLIC_CAP)
-				if outline_mat != null:
-					dup.next_pass = outline_mat
-				mi.set_surface_override_material(i, dup)
+			var stylized := _get_or_create_stylized_mat(src_mat as BaseMaterial3D, outline_mat)
+			if stylized != null:
+				mi.set_surface_override_material(i, stylized)
 
 
 static func _raw_glb_exists(res_path: String) -> bool:

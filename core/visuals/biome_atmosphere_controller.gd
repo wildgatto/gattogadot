@@ -115,7 +115,7 @@ func _init_profile_from_biome(theme_info: Dictionary) -> void:
 	if theme_info.has("fog") and theme_info["fog"] is Color:
 		_base_fog_color = theme_info["fog"] as Color
 	if theme_info.has("fog_density"):
-		_base_fog_density = clampf(float(theme_info["fog_density"]), 0.0014, 0.0055)
+		_base_fog_density = clampf(float(theme_info["fog_density"]), 0.0012, 0.0028)
 
 	_overcast_factor = 0.0
 	_use_cool_rim = false
@@ -460,22 +460,22 @@ func _apply_environment_settings() -> void:
 		var env := _world_env.environment
 		env.background_mode = Environment.BG_SKY
 		env.tonemap_mode = Environment.TONE_MAPPER_AGX
-		env.tonemap_exposure = 0.94
+		env.tonemap_exposure = 1.08
+		env.adjustment_enabled = true
+		env.adjustment_contrast = 1.08
+		env.adjustment_saturation = 1.15
 		env.sdfgi_enabled = false
-		env.ssao_enabled = _is_high_quality
-		env.ssao_radius = 1.6
-		env.ssao_intensity = 1.85
-		env.ssao_power = 1.35
-		env.glow_enabled = _is_high_quality
+		env.ssao_radius = 0.85
+		env.ssao_intensity = 0.95
+		env.ssao_power = 1.2
 		env.glow_intensity = 0.58
 		env.glow_bloom = 0.12
 		env.glow_hdr_threshold = 1.10
 		env.fog_enabled = true
 		env.fog_density = _base_fog_density
-		env.fog_aerial_perspective = 0.60
+		env.fog_aerial_perspective = 0.45
 		env.fog_sun_scatter = 0.34
 		env.fog_sky_affect = 0.0
-		env.volumetric_fog_enabled = _is_high_quality
 		env.volumetric_fog_density = _base_volumetric_density
 		env.volumetric_fog_anisotropy = _base_volumetric_anisotropy
 		env.volumetric_fog_sky_affect = 0.0
@@ -484,6 +484,7 @@ func _apply_environment_settings() -> void:
 		var sky_tex: Texture2D = UIArtCatalog.get_skybox(skybox_key) if not skybox_key.is_empty() else null
 		if sky_tex != null:
 			var pano_sky := Sky.new()
+			pano_sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
 			_panorama_sky_mat = PanoramaSkyMaterial.new()
 			_panorama_sky_mat.panorama = sky_tex
 			pano_sky.sky_material = _panorama_sky_mat
@@ -496,9 +497,11 @@ func _apply_environment_settings() -> void:
 			_panorama_sky_mat = null
 			_active_skybox_key = ""
 			if env.sky != null and env.sky.sky_material is ProceduralSkyMaterial:
+				env.sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
 				_sky_mat = env.sky.sky_material as ProceduralSkyMaterial
 			else:
 				var sky := Sky.new()
+				sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
 				_sky_mat = ProceduralSkyMaterial.new()
 				_sky_mat.sun_angle_max = 28.0
 				_sky_mat.sun_curve = 0.12
@@ -506,12 +509,15 @@ func _apply_environment_settings() -> void:
 				env.sky = sky
 
 	if _sun != null and is_instance_valid(_sun):
-		_sun.shadow_enabled = true
-		_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 		_sun.directional_shadow_blend_splits = true
 		_sun.shadow_blur = 1.6
 		_sun.shadow_bias = 0.025
-		_sun.directional_shadow_max_distance = 220.0 if _is_high_quality else 95.0
+
+	# Let SettingsMenu's selected/auto-detected preset always win for toggles & shadows
+	if is_inside_tree() and get_tree() != null:
+		var sm := get_tree().get_first_node_in_group("settings_menu")
+		if sm != null and sm.has_method("apply_graphics_preset"):
+			sm.call("apply_graphics_preset")
 
 
 func _process(delta: float) -> void:

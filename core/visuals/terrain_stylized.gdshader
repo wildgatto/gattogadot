@@ -53,11 +53,11 @@ float value_noise(vec2 p) {
 
 float fbm2(vec2 p) {
 	float v = 0.0;
-	float amp = 0.5;
-	for (int i = 0; i < 3; i++) {
+	float amp = 0.55;
+	for (int i = 0; i < 2; i++) {
 		v += amp * value_noise(p);
 		p = rotate_uv(p * 2.03, 0.52) + vec2(17.1, 31.7);
-		amp *= 0.5;
+		amp *= 0.45;
 	}
 	return v;
 }
@@ -77,12 +77,12 @@ void fragment() {
 	vec2 uv_far = rotate_uv(v_world_pos.xz * far_uv_scale, 0.46) + vec2(0.37, 0.71);
 
 	float moisture = fbm2(v_world_pos.xz * 0.018 + vec2(11.3, -7.9));
-	float detail_var = fbm2(v_world_pos.xz * 0.065 + vec2(-4.2, 19.4));
+	float detail_var = fract(moisture * 1.73 + 0.27);
 
 	// Sample ground 2K PBR maps (near + rotated far anti-tile blend)
 	vec3 alb_near = texture(tex_albedo, uv_near).rgb;
 	vec3 alb_far = texture(tex_albedo, uv_far).rgb;
-	vec3 tex_alb = mix(alb_near, alb_far, mix(0.34, 0.54, detail_var));
+	vec3 tex_alb = mix(alb_near, alb_far, mix(0.32, 0.50, detail_var));
 
 	vec3 n_near = texture(tex_normal, uv_near).rgb;
 	vec3 n_far_raw = texture(tex_normal, uv_far).rgb;
@@ -95,17 +95,22 @@ void fragment() {
 	float r_far = texture(tex_rough, uv_far).r;
 	float tex_r = mix(r_near, r_far, 0.38);
 
-	// Triplanar-style cliff projection + geological strata bands
-	vec2 uv_side_x = v_world_pos.zy * near_uv_scale * 0.75;
-	vec2 uv_side_z = v_world_pos.xy * near_uv_scale * 0.75;
-	vec3 tri_weights = abs(wn);
-	float side_blend = tri_weights.x / max(tri_weights.x + tri_weights.z, 0.001);
-	vec3 side_alb = mix(texture(tex_albedo, uv_side_z).rgb, texture(tex_albedo, uv_side_x).rgb, side_blend);
-	vec3 side_nor = mix(texture(tex_normal, uv_side_z).rgb, texture(tex_normal, uv_side_x).rgb, side_blend);
-	float side_r = mix(texture(tex_rough, uv_side_z).r, texture(tex_rough, uv_side_x).r, side_blend);
+	// Triplanar-style cliff projection only when slope > 0.12 (saves 6 anisotropic fetches on flat ground)
+	vec3 side_alb = tex_alb;
+	vec3 side_nor = tex_nor;
+	float side_r = tex_r;
+	if (slope > 0.12) {
+		vec2 uv_side_x = v_world_pos.zy * near_uv_scale * 0.75;
+		vec2 uv_side_z = v_world_pos.xy * near_uv_scale * 0.75;
+		vec3 tri_weights = abs(wn);
+		float side_blend = tri_weights.x / max(tri_weights.x + tri_weights.z, 0.001);
+		side_alb = mix(texture(tex_albedo, uv_side_z).rgb, texture(tex_albedo, uv_side_x).rgb, side_blend);
+		side_nor = mix(texture(tex_normal, uv_side_z).rgb, texture(tex_normal, uv_side_x).rgb, side_blend);
+		side_r = mix(texture(tex_rough, uv_side_z).r, texture(tex_rough, uv_side_x).r, side_blend);
+	}
 	float strata = sin(v_world_pos.y * 2.4 + detail_var * 3.5) * 0.5 + 0.5;
 
-	// Layer 1: Natural biome-tuned flat ground with moisture modulation
+	// Layer 1: Vibrant biome-tuned flat ground with moisture modulation
 	float h_norm = clamp((v_world_pos.y - min(water_level, -1.0)) / max(max_height + 2.0, 4.0), 0.0, 1.0);
 	vec3 ground_tint;
 	if (h_norm < 0.38) {
@@ -113,19 +118,19 @@ void fragment() {
 	} else {
 		ground_tint = mix(mid_color.rgb, high_color.rgb, (h_norm - 0.38) / 0.62);
 	}
-	ground_tint *= mix(0.84, 1.14, moisture);
-	vec3 flat_col = ground_tint * mix(vec3(1.0), tex_alb * 1.42, 0.58);
+	ground_tint *= mix(0.92, 1.16, moisture);
+	vec3 flat_col = ground_tint * mix(vec3(1.0), tex_alb * 1.48, 0.54);
 
 	// Layer 3A: Low basins / damp mud & shoreline pebbles
 	float near_water = 1.0 - smoothstep(water_level - 0.3, water_level + 2.2, v_world_pos.y);
 	float basin_depression = (1.0 - smoothstep(0.0, 0.24, h_norm)) * smoothstep(0.42, 0.75, moisture);
 	float basin_mask = clamp(max(near_water * (0.45 + 0.55 * has_water_plane), basin_depression * 0.85), 0.0, 1.0);
-	vec3 mud_col = basin_color.rgb * mix(vec3(0.82), tex_alb * 1.25, 0.50);
+	vec3 mud_col = basin_color.rgb * mix(vec3(0.88), tex_alb * 1.30, 0.48);
 	vec3 layer_ground = mix(flat_col, mud_col, basin_mask * (1.0 - smoothstep(0.12, 0.32, slope)));
 
 	// Layer 2: Steep slopes (>25 deg: 1 - cos(25) ~= 0.094) -> stratified cliff rock
-	float rock_mask = smoothstep(0.085, 0.24, slope + (detail_var - 0.5) * 0.05);
-	vec3 strata_rock = rock_color.rgb * mix(0.76, 1.18, strata) * mix(vec3(1.0), side_alb * 1.38, 0.68);
+	float rock_mask = smoothstep(0.12, 0.26, slope + (detail_var - 0.5) * 0.04);
+	vec3 strata_rock = rock_color.rgb * mix(0.84, 1.20, strata) * mix(vec3(1.0), side_alb * 1.42, 0.64);
 	vec3 col = mix(layer_ground, strata_rock, rock_mask);
 
 	// Layer 3B: High-peak snow/granite caps (alpine states or high peaks)

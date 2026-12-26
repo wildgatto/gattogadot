@@ -2116,30 +2116,39 @@ func _reposition_megastructure_for_state(hub_id: String, anchor_y: float) -> voi
 			fmat.set_shader_parameter("neon_color", accent)
 
 
+func _apply_user_graphics_preset() -> void:
+	if get_tree() == null:
+		return
+	var sm := get_tree().get_first_node_in_group("settings_menu")
+	if sm != null and sm.has_method("apply_graphics_preset"):
+		sm.call("apply_graphics_preset")
+
+
 func _apply_sunset_atmosphere() -> void:
-	var is_high := CombatJuice.is_high_quality()
 	if world_env != null and world_env.environment != null:
 		var env := world_env.environment
 		env.background_mode = Environment.BG_SKY
-		env.background_energy_multiplier = 0.82
+		env.background_energy_multiplier = 0.90
 		env.tonemap_mode = Environment.TONE_MAPPER_AGX
-		env.tonemap_exposure = 0.90
+		env.tonemap_exposure = 1.08
+		env.adjustment_enabled = true
+		env.adjustment_contrast = 1.08
+		env.adjustment_saturation = 1.15
 		env.sdfgi_enabled = false
-		env.ssao_enabled = is_high
-		env.ssao_radius = 1.6
-		env.ssao_intensity = 1.85
-		env.glow_enabled = is_high
+		env.ssao_radius = 0.85
+		env.ssao_intensity = 0.95
+		env.ssao_power = 1.2
 		env.glow_intensity = 0.62
 		env.glow_bloom = 0.12
 		env.glow_hdr_threshold = 1.1
 		env.fog_enabled = true
 		env.fog_light_color = Color(0.92, 0.56, 0.34)
-		env.fog_density = 0.0026
-		env.fog_aerial_perspective = 0.58
+		env.fog_density = 0.0015
+		env.fog_aerial_perspective = 0.45
 		env.fog_sun_scatter = 0.32
 		env.fog_sky_affect = 0.0
-		env.volumetric_fog_enabled = is_high
-		env.volumetric_fog_density = 0.0032
+		env.volumetric_fog_enabled = false
+		env.volumetric_fog_density = 0.0028
 		env.volumetric_fog_anisotropy = 0.55
 		env.volumetric_fog_albedo = Color(0.95, 0.68, 0.45)
 		env.volumetric_fog_sky_affect = 0.0
@@ -2147,6 +2156,7 @@ func _apply_sunset_atmosphere() -> void:
 			var tex := ResourceLoader.load(SUNSET_HDRI_PATH)
 			if tex is Texture2D:
 				var sky := Sky.new()
+				sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
 				var pmat := PanoramaSkyMaterial.new()
 				pmat.panorama = tex as Texture2D
 				sky.sky_material = pmat
@@ -2155,12 +2165,10 @@ func _apply_sunset_atmosphere() -> void:
 		sun.rotation_degrees = Vector3(-24.0, -34.0, 0.0)
 		sun.light_color = Color(1.0, 0.72, 0.44)
 		sun.light_energy = 1.55
-		sun.shadow_enabled = true
-		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 		sun.directional_shadow_blend_splits = true
 		sun.shadow_blur = 1.5
 		sun.shadow_bias = 0.025
-		sun.directional_shadow_max_distance = 220.0 if is_high else 95.0
+	_apply_user_graphics_preset()
 
 
 func _apply_gauntlet_atmosphere() -> void:
@@ -2168,30 +2176,33 @@ func _apply_gauntlet_atmosphere() -> void:
 	if world_env != null and world_env.environment != null:
 		var env := world_env.environment
 		env.background_mode = Environment.BG_SKY
-		env.background_energy_multiplier = 0.65
+		env.background_energy_multiplier = 0.72
 		env.tonemap_mode = Environment.TONE_MAPPER_AGX
-		env.tonemap_exposure = 0.96
+		env.tonemap_exposure = 1.08
+		env.adjustment_enabled = true
+		env.adjustment_contrast = 1.08
+		env.adjustment_saturation = 1.15
 		env.sdfgi_enabled = false
-		env.ssao_enabled = is_high
-		env.ssao_radius = 1.4
-		env.ssao_intensity = 2.0
-		env.glow_enabled = is_high
+		env.ssao_radius = 0.85
+		env.ssao_intensity = 0.95
+		env.ssao_power = 1.2
 		env.glow_intensity = 0.78
 		env.glow_bloom = 0.16
 		env.glow_hdr_threshold = 1.02
 		env.fog_enabled = true
 		env.fog_light_color = Color(0.11, 0.08, 0.16)
-		env.fog_density = 0.0085
+		env.fog_density = 0.0045
 		env.fog_aerial_perspective = 0.38
 		env.fog_sun_scatter = 0.10
 		env.fog_sky_affect = 0.0
-		env.volumetric_fog_enabled = is_high
-		env.volumetric_fog_density = 0.0065
+		env.volumetric_fog_enabled = false
+		env.volumetric_fog_density = 0.0052
 		env.volumetric_fog_anisotropy = 0.62
 		env.volumetric_fog_albedo = Color(0.24, 0.12, 0.22)
 		env.volumetric_fog_sky_affect = 0.0
 
 		var sky := Sky.new()
+		sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
 		var pmat := ProceduralSkyMaterial.new()
 		pmat.sky_top_color = Color(0.02, 0.03, 0.08)
 		pmat.sky_horizon_color = Color(0.24, 0.06, 0.12)
@@ -2206,15 +2217,15 @@ func _apply_gauntlet_atmosphere() -> void:
 		sun.rotation_degrees = Vector3(-52.0, -32.0, 0.0)
 		sun.light_color = Color(0.42, 0.56, 0.86)
 		sun.light_energy = 0.42 if is_high else 0.62
-		sun.shadow_enabled = true
-		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 		sun.directional_shadow_blend_splits = true
 		sun.shadow_blur = 1.6
 		sun.shadow_bias = 0.025
-		sun.directional_shadow_max_distance = 120.0 if is_high else 75.0
+	_apply_user_graphics_preset()
 
 
 func _apply_shader_recursive(node: Node, shader_mat: ShaderMaterial) -> void:
+	if shader_mat == null:
+		return
 	if node is MeshInstance3D:
 		(node as MeshInstance3D).material_override = shader_mat
 	for child in node.get_children():
@@ -2366,32 +2377,32 @@ func _load_dungeon_sector(seed_value: int) -> void:
 
 
 func _apply_state_atmosphere(hub_id: String, biome: BiomeProfile) -> void:
-	var is_high := CombatJuice.is_high_quality()
 	var theme: Dictionary = StateMapBuilderScript.get_state_theme(hub_id)
 	var fog_col: Color = theme.get("fog", biome.fog_color if biome else Color(0.74, 0.78, 0.76))
 	if world_env != null and world_env.environment != null:
 		var env := world_env.environment
 		env.background_mode = Environment.BG_SKY
-		env.background_energy_multiplier = 0.90
+		env.background_energy_multiplier = 0.94
 		env.tonemap_mode = Environment.TONE_MAPPER_AGX
-		env.tonemap_exposure = 0.94
+		env.tonemap_exposure = 1.08
+		env.adjustment_enabled = true
+		env.adjustment_contrast = 1.08
+		env.adjustment_saturation = 1.15
 		env.sdfgi_enabled = false
-		env.ssao_enabled = is_high
-		env.ssao_radius = 1.6
-		env.ssao_intensity = 1.9
-		env.ssao_power = 1.4
-		env.glow_enabled = is_high
+		env.ssao_radius = 0.85
+		env.ssao_intensity = 0.95
+		env.ssao_power = 1.2
 		env.glow_intensity = 0.58
 		env.glow_bloom = 0.11
 		env.glow_hdr_threshold = 1.12
 		env.fog_enabled = true
 		env.fog_light_color = fog_col
-		env.fog_density = clampf(float(theme.get("fog_density", 0.0024)), 0.0016, 0.0040)
-		env.fog_aerial_perspective = 0.62
+		env.fog_density = clampf(float(theme.get("fog_density", 0.0015)), 0.0012, 0.0018)
+		env.fog_aerial_perspective = 0.45
 		env.fog_sun_scatter = 0.35
 		env.fog_sky_affect = 0.0
-		env.volumetric_fog_enabled = is_high
-		env.volumetric_fog_density = clampf(float(theme.get("fog_density", 0.0024)) * 1.15, 0.0022, 0.0045)
+		env.volumetric_fog_enabled = false
+		env.volumetric_fog_density = clampf(float(theme.get("fog_density", 0.0018)) * 1.15, 0.0016, 0.0032)
 		env.volumetric_fog_anisotropy = 0.58
 		env.volumetric_fog_albedo = fog_col.lerp(Color(1.0, 0.88, 0.72), 0.32)
 		env.volumetric_fog_sky_affect = 0.0
@@ -2403,6 +2414,7 @@ func _apply_state_atmosphere(hub_id: String, biome: BiomeProfile) -> void:
 			var tex := ResourceLoader.load(hdri_choice)
 			if tex is Texture2D:
 				var sky := Sky.new()
+				sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
 				var pmat := PanoramaSkyMaterial.new()
 				pmat.panorama = tex as Texture2D
 				sky.sky_material = pmat
@@ -2410,12 +2422,9 @@ func _apply_state_atmosphere(hub_id: String, biome: BiomeProfile) -> void:
 
 	if sun != null:
 		sun.rotation_degrees = Vector3(-24.0, -35.0, 0.0)
-		sun.shadow_enabled = true
-		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 		sun.directional_shadow_blend_splits = true
 		sun.shadow_blur = 1.65
 		sun.shadow_bias = 0.025
-		sun.directional_shadow_max_distance = 220.0 if is_high else 95.0
 		sun.light_energy = 1.65
 		var family: String = StateMapBuilderScript.get_state_terrain_family(hub_id)
 		match family:
@@ -2427,6 +2436,7 @@ func _apply_state_atmosphere(hub_id: String, biome: BiomeProfile) -> void:
 				sun.light_color = Color(1.0, 0.86, 0.64)
 			_:
 				sun.light_color = Color(1.0, 0.85, 0.66)
+	_apply_user_graphics_preset()
 
 
 func _apply_biome_atmosphere(biome: BiomeProfile) -> void:
@@ -2435,15 +2445,20 @@ func _apply_biome_atmosphere(biome: BiomeProfile) -> void:
 	var env := world_env.environment
 	env.background_mode = Environment.BG_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
-	env.sdfgi_enabled = true
-	env.ssao_enabled = true
-	env.glow_enabled = true
+	env.tonemap_exposure = 1.08
+	env.adjustment_enabled = true
+	env.adjustment_contrast = 1.08
+	env.adjustment_saturation = 1.15
+	env.ssao_radius = 0.85
+	env.ssao_intensity = 0.95
+	env.ssao_power = 1.2
 	env.glow_hdr_threshold = 1.1
 	env.fog_enabled = true
 	env.fog_light_color = biome.fog_color
-	env.fog_density = biome.fog_density
+	env.fog_density = clampf(biome.fog_density, 0.0012, 0.0022)
+	env.fog_aerial_perspective = 0.45
 	env.fog_sky_affect = 0.0
-	env.volumetric_fog_enabled = true
+	env.volumetric_fog_enabled = false
 	env.volumetric_fog_density = biome.volumetric_fog_density
 	env.volumetric_fog_albedo = biome.fog_color
 	env.volumetric_fog_sky_affect = 0.0
@@ -2452,10 +2467,12 @@ func _apply_biome_atmosphere(biome: BiomeProfile) -> void:
 		var tex := ResourceLoader.load(biome.hdri_path)
 		if tex is Texture2D:
 			var sky := Sky.new()
+			sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
 			var pmat := PanoramaSkyMaterial.new()
 			pmat.panorama = tex as Texture2D
 			sky.sky_material = pmat
 			env.sky = sky
+			_apply_user_graphics_preset()
 			return
 
 	if env.sky and env.sky.sky_material is ProceduralSkyMaterial:
@@ -2463,6 +2480,7 @@ func _apply_biome_atmosphere(biome: BiomeProfile) -> void:
 		sky_mat.sky_top_color = biome.sky_top_color
 		sky_mat.sky_horizon_color = biome.sky_horizon_color
 		sky_mat.ground_horizon_color = biome.sky_horizon_color
+	_apply_user_graphics_preset()
 
 
 func _spawn_next_harvester_tier() -> void:

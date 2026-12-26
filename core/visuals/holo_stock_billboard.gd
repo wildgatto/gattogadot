@@ -16,6 +16,11 @@ var _canvas: Control = null
 var _market: Node = null
 var _cycle_index: int = 0
 var _cycle_timer: float = 0.0
+var _price_update_accum: float = 0.5
+var _last_drawn_ticker: String = ""
+var _last_drawn_price: float = -1.0
+var _last_drawn_alert: String = ""
+var _price_dirty: bool = false
 
 
 func _ready() -> void:
@@ -23,6 +28,14 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if _price_dirty:
+		_price_update_accum += delta
+		if _price_update_accum >= 0.5:
+			_price_update_accum = 0.0
+			_price_dirty = false
+			_request_redraw()
+	else:
+		_price_update_accum = minf(_price_update_accum + delta, 0.5)
 	if _market == null:
 		return
 	_cycle_timer += delta
@@ -31,6 +44,22 @@ func _process(delta: float) -> void:
 		_cycle_index = (_cycle_index + 1) % MegacorpMarketScript.CORPS.size()
 		var t: String = MegacorpMarketScript.CORPS[_cycle_index]
 		update_from_market(_market, t)
+
+
+func _request_redraw() -> void:
+	if (
+		ticker_symbol == _last_drawn_ticker
+		and is_equal_approx(stock_price, _last_drawn_price)
+		and crash_alert_text == _last_drawn_alert
+	):
+		return
+	_last_drawn_ticker = ticker_symbol
+	_last_drawn_price = stock_price
+	_last_drawn_alert = crash_alert_text
+	if _canvas != null:
+		_canvas.queue_redraw()
+	if _viewport != null:
+		_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
 func bind_market(market: Node) -> void:
@@ -48,8 +77,7 @@ func update_from_market(market: Node, ticker: String) -> void:
 	stock_price = float(market.call("get_price", ticker))
 	var snap: Dictionary = market.call("get_ticker_snapshot", ticker)
 	crash_alert_text = str(snap.get("alert", ""))
-	if _canvas != null:
-		_canvas.queue_redraw()
+	_request_redraw()
 
 
 func _on_market_stock_updated(ticker: String, price: float, _delta_pct: float) -> void:
@@ -61,14 +89,19 @@ func _on_market_crash_alert(ticker: String, price: float, message: String) -> vo
 	ticker_symbol = ticker
 	stock_price = price
 	crash_alert_text = message
-	if _canvas != null:
-		_canvas.queue_redraw()
+	_request_redraw()
 
 
 func update_price(price: float) -> void:
+	if is_equal_approx(stock_price, price):
+		return
 	stock_price = price
-	if _canvas != null:
-		_canvas.queue_redraw()
+	if _price_update_accum >= 0.5:
+		_price_update_accum = 0.0
+		_price_dirty = false
+		_request_redraw()
+	else:
+		_price_dirty = true
 
 
 func _build_billboard() -> void:
@@ -76,7 +109,7 @@ func _build_billboard() -> void:
 	_viewport.name = "HoloStockViewport"
 	_viewport.size = Vector2i(512, 308)
 	_viewport.transparent_bg = true
-	_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 	add_child(_viewport)
 
 	_canvas = _HoloChartControl.new()
