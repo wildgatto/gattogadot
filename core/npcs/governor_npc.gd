@@ -70,6 +70,7 @@ func _process(delta: float) -> void:
 		_loco.step(delta, _visual_root, Vector3.ZERO, rotation.y, {
 			"on_floor": true,
 			"max_speed": 3.0,
+			"anim_state": "idle",
 		})
 
 
@@ -154,6 +155,9 @@ func _rebuild_visuals() -> void:
 	_base_visual_y = _visual_root.position.y
 	_base_visual_scale_y = _visual_root.scale.y
 	_loco.reset(_visual_root.position, _visual_root.rotation, _visual_root.scale)
+	_loco.clear_animation_player()
+	if not loaded_glb_path.is_empty():
+		_loco.bind_animation_player(_visual_root)
 	_loco.configure_for_ground(6.0, 0.03, 0.12)
 	_loco.breath_amp = 0.022
 	_loco.idle_sway_amp = 0.022

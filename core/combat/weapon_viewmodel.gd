@@ -65,6 +65,22 @@ var _recoil_pitch_vel: float = 0.0
 var _recoil_roll: float = 0.0
 var _recoil_roll_vel: float = 0.0
 var _strafe_tilt: float = 0.0
+var _wall_tilt: float = 0.0
+var _slide_tilt: float = 0.0
+var _slide_drop: float = 0.0
+var _land_dip: float = 0.0
+var _land_dip_vel: float = 0.0
+var _ext_motion_active: bool = false
+var _ext_horiz_speed: float = 0.0
+var _ext_max_speed: float = 10.2
+var _ext_on_floor: bool = true
+var _ext_is_sprinting: bool = false
+var _ext_is_sliding: bool = false
+var _ext_slide_roll_dir: float = -1.0
+var _ext_is_wall_running: bool = false
+var _ext_wall_side: float = 0.0
+var _ext_strafe_input: float = 0.0
+var _ext_is_ads: bool = false
 var _muzzle_light: OmniLight3D = null
 var _muzzle_flash_mesh: Node3D = null
 var _muzzle_flash_mat: StandardMaterial3D = null
@@ -555,6 +571,28 @@ func set_reloading(active: bool) -> void:
 	_reload_held = active
 
 
+## Feeds player parkour state into the first-person viewmodel so it banks during wall-runs,
+## tilts during slides, scales bob with horizontal speed, and attenuates cleanly during ADS.
+func set_motion_state(state: Dictionary) -> void:
+	_ext_motion_active = true
+	_ext_horiz_speed = maxf(0.0, float(state.get("horiz_speed", 0.0)))
+	_ext_max_speed = maxf(1.0, float(state.get("max_speed", 10.2)))
+	_ext_on_floor = bool(state.get("on_floor", true))
+	_ext_is_sprinting = bool(state.get("is_sprinting", false))
+	_ext_is_sliding = bool(state.get("is_sliding", false))
+	_ext_slide_roll_dir = float(state.get("slide_roll_dir", -1.0))
+	_ext_is_wall_running = bool(state.get("is_wall_running", false))
+	_ext_wall_side = float(state.get("wall_side", 0.0))
+	_ext_strafe_input = clampf(float(state.get("strafe_input", 0.0)), -1.0, 1.0)
+	_ext_is_ads = bool(state.get("is_ads", false))
+
+
+## Adds a spring-damped vertical landing dip impulse proportional to fall impact.
+func trigger_landing_impact(impact: float) -> void:
+	var s := clampf(impact, 0.08, 1.45)
+	_land_dip_vel -= 0.72 * s
+
+
 func add_sway(rel_motion: Vector2) -> void:
 	_sway_offset.x = clampf(_sway_offset.x - rel_motion.x * 0.0012, -sway_amount, sway_amount)
 	_sway_offset.y = clampf(_sway_offset.y + rel_motion.y * 0.0012, -sway_amount, sway_amount)
@@ -612,25 +650,55 @@ func _process(delta: float) -> void:
 	_recoil_roll_vel += roll_accel * dt
 	_recoil_roll = clampf(_recoil_roll + _recoil_roll_vel * dt, -0.18, 0.18)
 
-	var move_vec := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
-	var moving := move_vec.length() > 0.1
-	if moving:
-		_bob_time += dt * bob_speed
+	var move_vec := Vector2.ZERO
+	var strafe_x := 0.0
+	var moving := false
+	var speed_ratio := 1.0
+	var bob_mult := 1.0
+	if _ext_motion_active:
+		strafe_x = _ext_strafe_input
+		speed_ratio = clampf(_ext_horiz_speed / _ext_max_speed, 0.0, 1.55)
+		moving = (_ext_on_floor or _ext_is_wall_running) and not _ext_is_sliding and _ext_horiz_speed > 0.35
+		bob_mult = clampf(speed_ratio, 0.35, 1.35) * (1.28 if (_ext_is_sprinting or _ext_is_wall_running) else 1.0) * (0.30 if _ext_is_ads else 1.0)
 	else:
-		_bob_time = move_toward(_bob_time, 0.0, dt * 2.0)
+		move_vec = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+		strafe_x = move_vec.x
+		moving = move_vec.length() > 0.1
+		speed_ratio = 1.0
+		bob_mult = 1.0 if moving else 0.0
 
-	var bob_x := cos(_bob_time) * bob_amount * (1.0 if moving else 0.0)
-	var bob_y := absf(sin(_bob_time)) * bob_amount * (1.0 if moving else 0.0)
-	_strafe_tilt = lerpf(_strafe_tilt, -move_vec.x * 0.065, clampf(dt * 10.0, 0.0, 1.0))
+	if moving:
+		_bob_time += dt * bob_speed * clampf(speed_ratio * (1.25 if _ext_is_wall_running else 1.0), 0.55, 1.65)
+	else:
+		_bob_time = move_toward(_bob_time, 0.0, dt * 3.0)
+
+	var bob_x := cos(_bob_time) * bob_amount * bob_mult * (1.0 if moving else 0.0)
+	var bob_y := absf(sin(_bob_time)) * bob_amount * bob_mult * (1.0 if moving else 0.0)
+
+	# Spring-damped landing dip on touchdown
+	var land_acc := -145.0 * _land_dip - 17.0 * _land_dip_vel
+	_land_dip_vel += land_acc * dt
+	_land_dip = clampf(_land_dip + _land_dip_vel * dt, -0.095, 0.03)
+
+	var motion_att := 0.32 if _ext_is_ads else 1.0
+	var strafe_target := -strafe_x * 0.068 * motion_att
+	var wall_target := _ext_wall_side * 0.165 * motion_att if _ext_is_wall_running else 0.0
+	var slide_target := _ext_slide_roll_dir * 0.24 * motion_att if _ext_is_sliding else 0.0
+	var slide_drop_target := 0.038 * motion_att if _ext_is_sliding else (0.018 * motion_att if _ext_is_wall_running else 0.0)
+	var tilt_w := clampf(dt * 11.0, 0.0, 1.0)
+	_strafe_tilt = lerpf(_strafe_tilt, strafe_target, tilt_w)
+	_wall_tilt = lerpf(_wall_tilt, wall_target, tilt_w)
+	_slide_tilt = lerpf(_slide_tilt, slide_target, tilt_w)
+	_slide_drop = lerpf(_slide_drop, slide_drop_target, tilt_w)
 
 	var dip_target := 0.12 if _reload_held else 0.0
 	var tilt_target := 1.0 if _reload_held else 0.0
 	_reload_dip = move_toward(_reload_dip, dip_target, 0.75 * dt)
 	_reload_tilt = lerpf(_reload_tilt, tilt_target, clampf(dt * 10.0, 0.0, 1.0))
 
-	position = _base_pos + Vector3(_sway_offset.x + bob_x, _sway_offset.y - bob_y - _reload_dip, _recoil)
-	rotation.x = _recoil_pitch - _reload_tilt * 0.34
-	rotation.z = _strafe_tilt + _recoil_roll - _reload_tilt * 0.48
+	position = _base_pos + Vector3(_sway_offset.x + bob_x + _wall_tilt * 0.06, _sway_offset.y - bob_y - _reload_dip - _slide_drop + _land_dip, _recoil)
+	rotation.x = _recoil_pitch - _reload_tilt * 0.34 + _land_dip * 0.85
+	rotation.z = _strafe_tilt + _wall_tilt + _slide_tilt + _recoil_roll - _reload_tilt * 0.48
 
 	if _flash_timer > 0.0:
 		_flash_timer -= dt

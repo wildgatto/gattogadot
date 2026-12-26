@@ -336,6 +336,7 @@ func _rebuild_visuals(spec: Dictionary) -> void:
 	_visual_root.name = "VisualRoot"
 	add_child(_visual_root)
 	_loco.reset(Vector3.ZERO, Vector3.ZERO, Vector3.ONE)
+	_loco.clear_animation_player()
 	if float(spec.get("hover_offset", 0.0)) > 0.01 or sidekick_id == "patch9":
 		_loco.configure_for_hover(2.8, 0.14, 0.08)
 		_loco.forward_lean_max = 0.28
@@ -348,6 +349,7 @@ func _rebuild_visuals(spec: Dictionary) -> void:
 	if custom != null:
 		custom.name = "SidekickGLB"
 		_visual_root.add_child(custom)
+		_loco.bind_animation_player(custom)
 		_build_nameplate(spec)
 		return
 
@@ -945,12 +947,20 @@ func _tick_bastionx(delta: float) -> void:
 		return
 	var to_enemy := _target_enemy.global_position - global_position
 	var horiz := Vector3(to_enemy.x, 0.0, to_enemy.z)
-	_face_direction(horiz.normalized(), delta)
+	var dir := horiz.normalized() if horiz.length() > 0.01 else Vector3.FORWARD
+	_face_direction(dir, delta)
 	if horiz.length() > 16.0:
 		_follow_player(delta)
 	else:
-		velocity.x = move_toward(velocity.x, 0.0, 20.0 * delta)
-		velocity.z = move_toward(velocity.z, 0.0, 20.0 * delta)
+		# Tactical combat strafe while suppressing so Bastion-X doesn't stand rigidly
+		_flank_timer -= delta
+		if _flank_timer <= 0.0:
+			_flank_timer = randf_range(2.4, 4.0)
+			_flank_sign = -_flank_sign
+		var side := Vector3(-dir.z, 0.0, dir.x) * _flank_sign
+		var strafe_spd := float(_spec.get("speed", 8.0)) * 0.42
+		velocity.x = move_toward(velocity.x, side.x * strafe_spd, 18.0 * delta)
+		velocity.z = move_toward(velocity.z, side.z * strafe_spd, 18.0 * delta)
 		_apply_vertical_grounding(delta, 0.0)
 		move_and_slide()
 

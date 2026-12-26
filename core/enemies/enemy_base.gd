@@ -181,6 +181,7 @@ func _build_body() -> void:
 	add_child(_visual_root)
 	var is_hover_enemy := enemy_id.contains("drone") or enemy_id.contains("skimmer")
 	_loco.reset(_visual_root.position, _visual_root.rotation, _visual_root.scale)
+	_loco.bind_animation_player(_visual_root)
 	if is_hover_enemy:
 		_loco.configure_for_hover(3.0, 0.16, 0.10)
 		_loco.forward_lean_max = 0.28
@@ -981,6 +982,7 @@ func _on_died(_owner: Node, _killer: Node) -> void:
 	if _dead:
 		return
 	_dead = true
+	_loco.trigger_death()
 	var boss_flag := bool(get("is_boss")) if get("is_boss") != null else false
 	var burst_pos := global_position + Vector3(0.0, body_height * 0.5, 0.0)
 	ShatterExplosionFX.spawn(self, burst_pos, body_color, boss_flag, body_radius)

@@ -114,11 +114,13 @@ func _rebuild_visuals() -> void:
 			_base_visual_y = _visual_root.position.y
 			_loco.reset(Vector3(0.0, _base_visual_y, 0.0), Vector3.ZERO, Vector3.ONE)
 			_loco.configure_for_ground(8.4, 0.048, 0.24)
+			_loco.bind_animation_player(glb)
 			_build_labels()
 			return
 
 	_build_fallback_humanoid()
 	_loco.reset(Vector3(0.0, _base_visual_y, 0.0), Vector3.ZERO, Vector3.ONE)
+	_loco.clear_animation_player()
 	_loco.configure_for_ground(8.4, 0.048, 0.24)
 	_build_labels()
 
@@ -727,7 +729,7 @@ func _physics_process(delta: float) -> void:
 			rotation.y = lerp_angle(rotation.y, atan2(-to_p.x, -to_p.z), minf(delta * 7.0, 1.0))
 		_ground_snap(delta)
 		if _visual_root != null:
-			_loco.step(delta, _visual_root, Vector3.ZERO, rotation.y, {"on_floor": true, "max_speed": 5.4})
+			_loco.step(delta, _visual_root, Vector3.ZERO, rotation.y, {"on_floor": true, "max_speed": 5.4, "anim_state": "idle"})
 		return
 
 	var move_dir := Vector3.ZERO
@@ -798,10 +800,12 @@ func _physics_process(delta: float) -> void:
 	_ground_snap(delta)
 	if _visual_root != null:
 		var is_fleeing := (_state == ChaosState.PANIC_ZIGZAG or _state == ChaosState.SEEK_COVER) and move_speed > 2.5
+		var npc_state := "panic" if is_fleeing else ("walk" if move_speed > 0.2 else "idle")
 		_loco.step(delta, _visual_root, velocity, rotation.y, {
 			"on_floor": true,
 			"max_speed": 5.4 if is_fleeing else 2.2,
 			"is_sprinting": is_fleeing,
+			"anim_state": npc_state,
 		})
 
 

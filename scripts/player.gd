@@ -26,9 +26,9 @@ signal camera_view_changed(mode_index: int, shoulder_sign: float)
 @export var slide_head_drop: float = 0.55
 @export var slide_camera_roll_deg: float = 6.5
 @export var slide_jump_forward_boost: float = 1.15
-@export var wall_run_speed: float = 13.8
+@export var wall_run_speed: float = 14.0
 @export var wall_run_camera_roll_deg: float = 12.0
-@export var wall_kick_out_speed: float = 7.5
+@export var wall_kick_out_speed: float = 7.8
 @export var wall_kick_up_mult: float = 1.15
 @export var wall_kick_forward_boost: float = 3.2
 @export var wall_reattach_cooldown: float = 0.35
@@ -1179,6 +1179,8 @@ func _physics_process(delta: float) -> void:
 		if not _prev_on_floor and _prev_vertical_vel < -2.2:
 			_last_landing_impact = clampf(-_prev_vertical_vel / 16.0, 0.12, 1.35)
 			_landing_dip_vel -= _last_landing_impact * 2.6
+			if _weapon_vm != null and is_instance_valid(_weapon_vm) and _weapon_vm.has_method("trigger_landing_impact"):
+				_weapon_vm.call("trigger_landing_impact", _last_landing_impact)
 		if _player_airtime_sec >= 0.45 and get_tree() != null:
 			var codex_air := get_tree().get_first_node_in_group("codex_achievements")
 			if codex_air != null and codex_air.has_method("record_vehicle_airtime"):
@@ -1358,6 +1360,7 @@ func _physics_process(delta: float) -> void:
 	if _is_sliding:
 		_process_slide(delta)
 		move_and_slide()
+		_update_viewmodel_motion(input_dir.x, is_ads)
 		_update_body_visual_motion(delta, is_ads, crouch_pressed, false)
 		_check_interactable()
 		return
@@ -1433,6 +1436,7 @@ func _physics_process(delta: float) -> void:
 
 	_update_camera_posture(delta, target_head_y, target_cam_roll)
 	move_and_slide()
+	_update_viewmodel_motion(input_dir.x, is_ads)
 	_update_body_visual_motion(delta, is_ads, crouch_pressed, is_gliding)
 	_check_interactable()
 
@@ -1519,6 +1523,25 @@ func _get_wall_tangent(wall_normal: Vector3) -> Vector3:
 	if fwd.length_squared() > 0.001 and tangent.dot(fwd) < 0.0:
 		tangent = -tangent
 	return tangent
+
+
+func _update_viewmodel_motion(strafe_input: float, is_ads: bool) -> void:
+	if _weapon_vm == null or not is_instance_valid(_weapon_vm) or not _weapon_vm.has_method("set_motion_state"):
+		return
+	var move_mult := _get_skill_bonus("move_speed_mult", 1.0) * (1.0 + _get_sidekick_perk_bonus("move_speed_mult", 0.0))
+	var horiz_speed := Vector2(velocity.x, velocity.z).length()
+	_weapon_vm.call("set_motion_state", {
+		"horiz_speed": horiz_speed,
+		"max_speed": maxf(sprint_speed * move_mult, 1.0),
+		"on_floor": is_on_floor(),
+		"is_sprinting": Input.is_action_pressed("sprint") and horiz_speed > walk_speed * 0.85,
+		"is_sliding": _is_sliding,
+		"slide_roll_dir": _slide_roll_dir,
+		"is_wall_running": _is_wall_running,
+		"wall_side": _wall_side,
+		"strafe_input": strafe_input,
+		"is_ads": is_ads,
+	})
 
 
 func _update_body_visual_motion(delta: float, is_ads: bool, is_crouching: bool, is_gliding: bool) -> void:
@@ -2023,6 +2046,18 @@ func reset_after_fast_travel(spawn_pos: Vector3) -> void:
 	if camera != null:
 		camera.fov = CAM_FP_FOV
 		camera.rotation = Vector3.ZERO
+	if _weapon_vm != null and is_instance_valid(_weapon_vm) and _weapon_vm.has_method("set_motion_state"):
+		_weapon_vm.call("set_motion_state", {
+			"horiz_speed": 0.0,
+			"max_speed": maxf(sprint_speed, 1.0),
+			"on_floor": true,
+			"is_sprinting": false,
+			"is_sliding": false,
+			"is_wall_running": false,
+			"wall_side": 0.0,
+			"strafe_input": 0.0,
+			"is_ads": false,
+		})
 	_update_camera_rig(0.0, false, true)
 
 

@@ -616,6 +616,7 @@ func apply_player_skin(skin_id: String) -> void:
 func _clear_skin_overrides() -> void:
 	_using_glb = false
 	_glb_anim_player = null
+	_loco.clear_animation_player()
 	if _glb_root != null and is_instance_valid(_glb_root):
 		if _glb_root.get_parent() == self:
 			remove_child(_glb_root)
@@ -665,6 +666,8 @@ func _try_load_starter_glb(spec: Dictionary) -> bool:
 			_normalize_node_height(model, target_h)
 			model.rotation.y = PI
 			_glb_anim_player = _find_animation_player(model)
+			_loco.reset(Vector3.ZERO, Vector3.ZERO, Vector3.ONE)
+			_loco.bind_animation_player(model)
 			_using_glb = true
 			return true
 	if sid == DEFAULT_SKIN_ID:
@@ -764,6 +767,8 @@ func _try_load_president_glb(spec: Dictionary) -> bool:
 	# Orient forward toward -Z (standard GLB exports face +Z, matching sidekick_ai.gd)
 	model.rotation.y = PI
 	_glb_anim_player = _find_animation_player(model)
+	_loco.reset(Vector3.ZERO, Vector3.ZERO, Vector3.ONE)
+	_loco.bind_animation_player(model)
 	_using_glb = true
 	return true
 
@@ -907,6 +912,8 @@ func _try_load_glb_override() -> void:
 	_glb_root.add_child(model_node)
 	_normalize_node_height(model_node, TARGET_HEIGHT)
 	_glb_anim_player = _find_animation_player(model_node)
+	_loco.reset(Vector3.ZERO, Vector3.ZERO, Vector3.ONE)
+	_loco.bind_animation_player(model_node)
 	_using_glb = true
 
 	# Hide procedural armor/limb meshes while keeping live jetpack FX, weapon mount, and visor anchor attached
@@ -1212,13 +1219,8 @@ func update_motion(delta: float, state: Dictionary) -> void:
 	_recoil_kick = maxf(0.0, _recoil_kick - delta * 8.5)
 	var blend := clampf(delta * 13.5, 0.0, 1.0)
 
-	# Drive GLB AnimationPlayer if present
-	if _glb_anim_player != null:
-		var anim_name := _pick_glb_animation(horiz_speed, on_floor)
-		if not anim_name.is_empty() and _glb_anim_player.current_animation != anim_name:
-			_glb_anim_player.play(anim_name)
-
-	# Step shared ProceduralLocomotion once per frame for GLB & squash/stretch feedback
+	# Step shared ProceduralLocomotion once per frame (handles skeletal AnimationPlayer crossfades
+	# for rigged GLBs, rigid-GLB stride/lean/bank fallback, and squash-stretch for the procedural rig)
 	var owner_yaw := parent_3d.rotation.y if parent_3d != null else 0.0
 	var loco_res: Dictionary = _loco.step(
 		delta,
