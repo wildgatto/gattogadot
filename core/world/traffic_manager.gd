@@ -2,14 +2,14 @@ class_name TrafficManager
 extends Node3D
 
 ## Spawns and recycles ambient autonomous TrafficVehicles along each US state's
-## road loops. Caps active vehicles for performance (9 on High, 4 on laptop_low)
+## road loops. Caps active vehicles for performance (6 on High, 3 on laptop_low)
 ## and recycles unmounted vehicles beyond 180m from the player.
 
 const TrafficVehicleScript = preload("res://core/vehicles/traffic_vehicle.gd")
 const StateMapBuilderScript = preload("res://core/world/state_map_builder.gd")
 
-const MAX_VEHICLES_HIGH: int = 9
-const MAX_VEHICLES_LOW: int = 4
+const MAX_VEHICLES_HIGH: int = 6
+const MAX_VEHICLES_LOW: int = 3
 const RECYCLE_DISTANCE: float = 180.0
 const MIN_SPAWN_DIST_FROM_PLAYER: float = 24.0
 const MAX_SPAWN_DIST_FROM_PLAYER: float = 128.0

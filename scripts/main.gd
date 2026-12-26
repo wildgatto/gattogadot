@@ -737,6 +737,28 @@ func _on_pause_resumed() -> void:
 	call_deferred("_recapture_mouse_if_gameplay")
 
 
+func is_in_starting_plaza() -> bool:
+	return _active_mode == "world" and _active_hub_id == "nyc_spire"
+
+
+func is_tutorial_active() -> bool:
+	if tutorial_hud != null and is_instance_valid(tutorial_hud) and bool(tutorial_hud.get("is_active")):
+		return true
+	return _tutorial_aggro_pause_node != null and is_instance_valid(_tutorial_aggro_pause_node)
+
+
+func is_governor_mission_active() -> bool:
+	if mission_manager == null or not is_instance_valid(mission_manager):
+		return false
+	return not mission_manager.active_hub_id.is_empty() and not mission_manager.active_mission.is_empty()
+
+
+func is_heist_active() -> bool:
+	if heist_manager == null or not is_instance_valid(heist_manager):
+		return false
+	return bool(heist_manager.get("is_active"))
+
+
 func is_overlay_open() -> bool:
 	return (
 		(video_cutscene_player != null and bool(video_cutscene_player.get("is_playing")))
@@ -1706,7 +1728,7 @@ func _load_neon_megacity_plaza() -> void:
 	floor_body.add_child(floor_mesh)
 	plaza.add_child(floor_body)
 
-	# Elevated concrete overpass bridge (sleek narrow bridge at z = -24m)
+	# Elevated concrete overpass bridge (perimeter at z = -36m, 38m from player spawn)
 	var overpass := MeshInstance3D.new()
 	overpass.name = "OverpassBridge"
 	var obox := BoxMesh.new()
@@ -1717,7 +1739,7 @@ func _load_neon_megacity_plaza() -> void:
 	facade_mat.set_shader_parameter("window_density", 12.0)
 	obox.material = facade_mat
 	overpass.mesh = obox
-	overpass.position = Vector3(0.0, 6.5, -24.0)
+	overpass.position = Vector3(0.0, 6.5, -36.0)
 	plaza.add_child(overpass)
 
 	for px in [-20.0, -7.0, 7.0, 20.0]:
@@ -1726,7 +1748,7 @@ func _load_neon_megacity_plaza() -> void:
 		pbox.size = Vector3(2.0, 6.5, 2.2)
 		pbox.material = facade_mat
 		pillar.mesh = pbox
-		pillar.position = Vector3(px, 3.25, -24.0)
+		pillar.position = Vector3(px, 3.25, -36.0)
 		plaza.add_child(pillar)
 
 	# Ruined multi-story skyline buildings (clear 28m open-sky radius around spawn)
@@ -1787,11 +1809,11 @@ func _load_neon_megacity_plaza() -> void:
 		_ground_on_y0(barrier)
 		plaza.add_child(barrier)
 
-	# Towering UplinkZone relay tower + live crashing OMNI stock billboard (above overpass at z = -28m)
+	# Towering UplinkZone relay tower + live crashing OMNI stock billboard (behind overpass at z = -40m)
 	var uplink := UplinkZoneScript.new()
 	uplink.name = "UplinkZone"
 	uplink.add_to_group("uplink_zones")
-	uplink.position = Vector3(0.0, 0.0, -28.0)
+	uplink.position = Vector3(0.0, 0.0, -40.0)
 	plaza.add_child(uplink)
 
 	var tower_mesh := AssetResolver.build_stylized_box(Vector3(2.2, 18.0, 2.2), Color(0.14, 0.16, 0.20), StylizedMeshFactory.HOSTILE_RED)
@@ -1882,11 +1904,11 @@ func _load_neon_megacity_plaza() -> void:
 	ally_drone.position = Vector3(4.5, 3.6, -8.5)
 	plaza.add_child(ally_drone)
 
-	# 3 hostile CorpEnforcers patrolling the plaza
+	# 3 hostile CorpEnforcers patrolling the outer perimeter (>= 31m from player spawn at (0, 2))
 	var enforcer_positions := [
-		Vector3(-8.5, 0.1, -14.0),
-		Vector3(0.5, 0.1, -17.5),
-		Vector3(8.5, 0.1, -14.5),
+		Vector3(-18.0, 0.1, -24.0),
+		Vector3(0.0, 0.1, -36.0),
+		Vector3(18.0, 0.1, -24.0),
 	]
 	for e_idx in range(enforcer_positions.size()):
 		var enforcer := EnemyBaseScript.new()
@@ -1902,11 +1924,11 @@ func _load_neon_megacity_plaza() -> void:
 	_showcase_tier = 0
 	_spawn_next_harvester_tier()
 
-	# ConvoyHauler crossing the overpass
+	# ConvoyHauler crossing the perimeter overpass (38m–45m from player spawn)
 	var convoy := ConvoyHaulerScript.new()
 	convoy.name = "ConvoyHauler"
 	convoy.add_to_group("convoy_haulers")
-	convoy.waypoints = [Vector3(-25.0, 7.6, -24.0), Vector3(25.0, 7.6, -24.0)]
+	convoy.waypoints = [Vector3(-24.0, 7.6, -36.0), Vector3(24.0, 7.6, -36.0)]
 	convoy.move_speed = 4.5
 	plaza.add_child(convoy)
 	_convoy_ref = convoy
@@ -1942,11 +1964,11 @@ func _load_neon_megacity_plaza() -> void:
 	player.global_position = Vector3(0.0, 1.2, 2.0)
 	player.velocity = Vector3.ZERO
 	_active_zones = {
-		"outpost": Vector3(0.0, 0.0, -20.0),
-		"relays": [Vector3(-18.0, 0.0, -18.0), Vector3(0.0, 0.0, -28.0), Vector3(18.0, 0.0, -18.0)],
-		"convoy_start": Vector3(-25.0, 7.6, -24.0),
-		"convoy_end": Vector3(25.0, 7.6, -24.0),
-		"boss_arena": Vector3(0.0, 0.0, -24.0),
+		"outpost": Vector3(0.0, 0.0, -32.0),
+		"relays": [Vector3(-22.0, 0.0, -28.0), Vector3(0.0, 0.0, -40.0), Vector3(22.0, 0.0, -28.0)],
+		"convoy_start": Vector3(-24.0, 7.6, -36.0),
+		"convoy_end": Vector3(24.0, 7.6, -36.0),
+		"boss_arena": Vector3(0.0, 0.0, -36.0),
 	}
 	_spawn_governor_for_hub(plaza, "nyc_spire", Vector3(2.8, 0.0, -3.6))
 	_reposition_megastructure_for_state("nyc_spire", 0.0)
@@ -2490,7 +2512,7 @@ func _spawn_next_harvester_tier() -> void:
 		_active_showcase_node = null
 	_showcase_tier = (_showcase_tier % 8) + 1
 	var harvester := TutorialHarvesterShowcaseScript.new()
-	harvester.setup(_showcase_tier, Vector3(0.0, 0.0, -18.0))
+	harvester.setup(_showcase_tier, Vector3(0.0, 0.0, -28.5))
 	harvester.defeated.connect(_on_showcase_harvester_defeated)
 	_active_showcase_parent.add_child(harvester)
 	_active_showcase_node = harvester

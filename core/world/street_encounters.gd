@@ -2,7 +2,7 @@ class_name StreetEncounters
 extends Node3D
 
 ## Emergent, replayable roadside sandbox events across all 50 US states.
-## Max 2 active at a time on a 45-90s cooldown, announced via HUD comms toast
+## Max 1 active at a time on a 45-90s cooldown, announced via HUD comms toast
 ## and minimap marker:
 ##   1) Megacorp Supply Convoy (moving armored hauler + 2 escort drones)
 ##   2) Roadside Shakedown (2-3 enforcers cornering a civilian by a stalled car)
@@ -19,9 +19,9 @@ const GLBModelLoaderScript = preload("res://core/world/glb_model_loader.gd")
 
 const JERSEY_BARRIER_GLB_PATH: String = "res://packs/base_campaign/assets/models/props_and_units/prop_concrete_jersey_barrier.glb"
 
-const MAX_ACTIVE_ENCOUNTERS: int = 2
-const INITIAL_WARMUP_MIN: float = 16.0
-const INITIAL_WARMUP_MAX: float = 24.0
+const MAX_ACTIVE_ENCOUNTERS: int = 1
+const INITIAL_WARMUP_MIN: float = 60.0
+const INITIAL_WARMUP_MAX: float = 95.0
 const COOLDOWN_MIN: float = 45.0
 const COOLDOWN_MAX: float = 90.0
 
@@ -31,7 +31,7 @@ var anchor_y: float = 0.0
 
 var _active: bool = false
 var _road_loops: Array = []
-var _cooldown_timer: float = 20.0
+var _cooldown_timer: float = 60.0
 var _active_encounters: Array[Dictionary] = []
 var _serial: int = 0
 var _last_type_idx: int = -1
@@ -72,8 +72,54 @@ func get_active_encounter_count() -> int:
 	return _active_encounters.size()
 
 
+func _is_mission_or_heist_active() -> bool:
+	var tree := get_tree()
+	if tree == null:
+		return false
+	var scene := tree.current_scene
+	if scene != null:
+		if scene.has_method("is_governor_mission_active") and bool(scene.call("is_governor_mission_active")):
+			return true
+		if scene.has_method("is_heist_active") and bool(scene.call("is_heist_active")):
+			return true
+		var mm := scene.get_node_or_null("MissionManager")
+		if mm != null and is_instance_valid(mm):
+			var mm_hub: Variant = mm.get("active_hub_id")
+			if mm_hub is String and not (mm_hub as String).is_empty():
+				return true
+		var hm_child := scene.get_node_or_null("HeistManager")
+		if hm_child != null and is_instance_valid(hm_child) and bool(hm_child.get("is_active")):
+			return true
+	var hm := tree.get_first_node_in_group("heist_manager")
+	if hm != null and is_instance_valid(hm) and bool(hm.get("is_active")):
+		return true
+	return false
+
+
+func _is_auto_spawn_blocked() -> bool:
+	var tree := get_tree()
+	if tree == null:
+		return true
+	var scene := tree.current_scene
+	if scene != null:
+		if scene.has_method("is_overlay_open") and bool(scene.call("is_overlay_open")):
+			return true
+		if scene.has_method("is_in_starting_plaza") and bool(scene.call("is_in_starting_plaza")):
+			return true
+		if scene.has_method("is_tutorial_active") and bool(scene.call("is_tutorial_active")):
+			return true
+		var th := scene.get_node_or_null("TutorialHUD")
+		if th != null and is_instance_valid(th) and bool(th.get("is_active")):
+			return true
+	if tree.get_first_node_in_group("tutorial_aggro_paused") != null:
+		return true
+	return _is_mission_or_heist_active()
+
+
 func trigger_random_encounter() -> bool:
 	if not _active or _active_encounters.size() >= MAX_ACTIVE_ENCOUNTERS or _road_loops.is_empty():
+		return false
+	if _is_mission_or_heist_active():
 		return false
 	var type_idx := randi() % 4
 	if type_idx == _last_type_idx:
@@ -116,8 +162,7 @@ func _process(delta: float) -> void:
 
 	if _active_encounters.size() >= MAX_ACTIVE_ENCOUNTERS:
 		return
-	var scene := get_tree().current_scene if get_tree() != null else null
-	if scene != null and scene.has_method("is_overlay_open") and bool(scene.call("is_overlay_open")):
+	if _is_auto_spawn_blocked():
 		return
 
 	_cooldown_timer -= delta

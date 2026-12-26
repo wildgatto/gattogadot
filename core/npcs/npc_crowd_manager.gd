@@ -2,7 +2,7 @@ class_name NpcCrowdManager
 extends Node3D
 
 ## Spawns and manages ambient/regional NPC crowds in each US state hub.
-## Caps at 10 NPCs on High quality (range 8-12) and 5 on laptop_low.
+## Caps at 6 NPCs on High quality and 3 on laptop_low.
 ## Prioritizes state-specific local(s), then biome local, then a varied
 ## spread of IQ 1-12 profession archetypes. Broadcasts chaos events (gunfire,
 ## explosions, nearby enemies, vehicle hijacks) to nearby NPCs.
@@ -11,8 +11,12 @@ const NpcCatalogScript = preload("res://core/npcs/npc_catalog.gd")
 const AmbientNPCScript = preload("res://core/npcs/ambient_npc.gd")
 const StateMapBuilderScript = preload("res://core/world/state_map_builder.gd")
 
-const CROWD_CAP_HIGH: int = 10
-const CROWD_CAP_LOW: int = 5
+const CROWD_CAP_HIGH: int = 6
+const CROWD_CAP_LOW: int = 3
+const MIN_DROP_PAD_RADIUS: float = 14.0
+const MAX_SPAWN_RADIUS: float = 42.0
+const MIN_NPC_SPACING: float = 9.0
+const GOVERNOR_CLEAR_RADIUS: float = 10.0
 const CHAOS_ALERT_RADIUS: float = 38.0
 const SCAN_INTERVAL: float = 1.4
 
@@ -156,21 +160,26 @@ func _build_roster(state_code: String, biome_id: String, cap: int) -> Array[Dict
 
 func _pick_spawn_positions(count: int, anchor_y: float) -> Array[Vector3]:
 	var pts: Array[Vector3] = []
+	var ring_offsets: Array[float] = [2.5, 11.5, 20.5]
 	for i in range(count):
+		var base_angle := TAU * (float(i) + 0.5) / maxf(float(count), 1.0)
+		var ring_base := MIN_DROP_PAD_RADIUS + ring_offsets[i % ring_offsets.size()]
 		var placed := false
-		for _attempt in range(18):
-			var angle := (TAU * float(i) / maxf(float(count), 1.0)) + randf_range(-0.35, 0.35)
-			var dist := randf_range(10.5, 36.0)
+		for _attempt in range(24):
+			var angle := base_angle + randf_range(-0.22, 0.22)
+			var dist := clampf(ring_base + randf_range(-2.5, 5.5), MIN_DROP_PAD_RADIUS, MAX_SPAWN_RADIUS)
 			var x := cos(angle) * dist
-			var z := sin(angle) * dist - 6.0
-			# Keep clear of governor spot (~0, -4.2) and drop pad center
-			if Vector2(x, z + 4.2).length() < 6.0:
+			var z := sin(angle) * dist
+			# Enforce >= 14.0m from hub drop pad (0, 0) and generous clearance from Governor (~0, -4.2)
+			if Vector2(x, z).length() < MIN_DROP_PAD_RADIUS:
+				continue
+			if Vector2(x, z + 4.2).length() < GOVERNOR_CLEAR_RADIUS:
 				continue
 			var y := StateMapBuilderScript.sample_terrain_height(x, z, active_hub_id) if not active_hub_id.is_empty() else anchor_y
 			var cand := Vector3(x, y, z)
 			var clear := true
 			for existing in pts:
-				if existing.distance_to(cand) < 5.0:
+				if existing.distance_to(cand) < MIN_NPC_SPACING:
 					clear = false
 					break
 			if clear:
@@ -178,9 +187,9 @@ func _pick_spawn_positions(count: int, anchor_y: float) -> Array[Vector3]:
 				placed = true
 				break
 		if not placed:
-			var a2 := TAU * float(i) / maxf(float(count), 1.0)
-			var fx := cos(a2) * 18.0
-			var fz := sin(a2) * 18.0 - 6.0
+			var fdist := maxf(MIN_DROP_PAD_RADIUS + 4.0, ring_base)
+			var fx := cos(base_angle) * fdist
+			var fz := sin(base_angle) * fdist
 			var fy := StateMapBuilderScript.sample_terrain_height(fx, fz, active_hub_id) if not active_hub_id.is_empty() else anchor_y
 			pts.append(Vector3(fx, fy, fz))
 	return pts

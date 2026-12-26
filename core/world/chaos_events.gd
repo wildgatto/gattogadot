@@ -47,6 +47,44 @@ func is_chaos_enabled() -> bool:
 	return chaos_events_enabled
 
 
+func _is_chaos_trigger_paused() -> bool:
+	var tree := get_tree()
+	if tree == null:
+		return true
+	var scene := tree.current_scene
+	if scene != null:
+		if scene.has_method("is_overlay_open") and bool(scene.call("is_overlay_open")):
+			return true
+		if scene.has_method("is_in_starting_plaza") and bool(scene.call("is_in_starting_plaza")):
+			return true
+		if scene.has_method("is_tutorial_active") and bool(scene.call("is_tutorial_active")):
+			return true
+		if scene.has_method("is_governor_mission_active") and bool(scene.call("is_governor_mission_active")):
+			return true
+		if scene.has_method("is_heist_active") and bool(scene.call("is_heist_active")):
+			return true
+		var mm := scene.get_node_or_null("MissionManager")
+		if mm != null and is_instance_valid(mm):
+			var mm_hub: Variant = mm.get("active_hub_id")
+			if mm_hub is String and not (mm_hub as String).is_empty():
+				return true
+		var th := scene.get_node_or_null("TutorialHUD")
+		if th != null and is_instance_valid(th) and bool(th.get("is_active")):
+			return true
+		var hm_child := scene.get_node_or_null("HeistManager")
+		if hm_child != null and is_instance_valid(hm_child) and bool(hm_child.get("is_active")):
+			return true
+	var director := tree.get_first_node_in_group("cutscene_director")
+	if director != null and bool(director.get("is_playing")):
+		return true
+	var hm := tree.get_first_node_in_group("heist_manager")
+	if hm != null and is_instance_valid(hm) and bool(hm.get("is_active")):
+		return true
+	if tree.get_first_node_in_group("tutorial_aggro_paused") != null:
+		return true
+	return false
+
+
 func _process(delta: float) -> void:
 	if _active_ad != null and is_instance_valid(_active_ad):
 		_ad_lifetime -= delta
@@ -57,11 +95,7 @@ func _process(delta: float) -> void:
 
 	if not chaos_events_enabled:
 		return
-	var scene := get_tree().current_scene
-	if scene != null and scene.has_method("is_overlay_open") and bool(scene.call("is_overlay_open")):
-		return
-	var director := get_tree().get_first_node_in_group("cutscene_director")
-	if director != null and bool(director.get("is_playing")):
+	if _is_chaos_trigger_paused():
 		return
 
 	_ad_timer -= delta
