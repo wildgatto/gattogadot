@@ -220,6 +220,7 @@ var _visual_root: Node3D = null
 var _chassis_pivot: Node3D = null
 var _camera_pivot: Node3D = null
 var _camera: Camera3D = null
+var _collision_shape: CollisionShape3D = null
 var _obstacle_ray: RayCast3D = null
 var _ground_ray: RayCast3D = null
 var _smoke_particles: GPUParticles3D = null
@@ -361,20 +362,20 @@ func _ready() -> void:
 
 
 func _ensure_nodes() -> void:
-	var col := CollisionShape3D.new()
-	col.name = "CollisionShape3D"
+	_collision_shape = CollisionShape3D.new()
+	_collision_shape.name = "CollisionShape3D"
 	var box := BoxShape3D.new()
 	box.size = _collider_size
-	col.shape = box
-	col.position = Vector3(0.0, _collider_size.y * 0.5, 0.0)
-	add_child(col)
+	_collision_shape.shape = box
+	_collision_shape.position = Vector3(0.0, _collider_size.y * 0.5, 0.0)
+	add_child(_collision_shape)
 
 	_ground_ray = RayCast3D.new()
 	_ground_ray.name = "GroundRay"
 	_ground_ray.position = Vector3(0.0, 1.2, 0.0)
 	_ground_ray.target_position = Vector3(0.0, -5.5, 0.0)
 	_ground_ray.collision_mask = 1
-	_ground_ray.enabled = true
+	_ground_ray.enabled = false
 	add_child(_ground_ray)
 
 	_obstacle_ray = RayCast3D.new()
@@ -918,7 +919,10 @@ func _hijack_and_mount(actor: CharacterBody3D) -> void:
 	_rider.collision_layer = 0
 	_rider.collision_mask = 0
 	add_collision_exception_with(_rider)
+	if _collision_shape != null:
+		_collision_shape.position.y = _collider_size.y * 0.5 + 0.18
 	if _ground_ray != null:
+		_ground_ray.enabled = true
 		_ground_ray.add_exception(_rider)
 	if _obstacle_ray != null:
 		_obstacle_ray.add_exception(_rider)
@@ -1076,8 +1080,11 @@ func _dismount(is_bailout: bool) -> void:
 	rider_ref.collision_layer = _rider_collision_layer
 	rider_ref.collision_mask = _rider_collision_mask
 	remove_collision_exception_with(rider_ref)
+	if _collision_shape != null:
+		_collision_shape.position.y = _collider_size.y * 0.5
 	if _ground_ray != null:
 		_ground_ray.remove_exception(rider_ref)
+		_ground_ray.enabled = false
 	if _obstacle_ray != null:
 		_obstacle_ray.remove_exception(rider_ref)
 	rider_ref.visible = true
@@ -1383,34 +1390,47 @@ func _physics_process(delta: float) -> void:
 	rotation.x = 0.0
 	rotation.z = 0.0
 
-	# Ground alignment / gravity
-	if _ground_ray != null and _ground_ray.is_colliding():
-		var gy := _ground_ray.get_collision_point().y
-		var err := (gy + ride_height) - global_position.y
-		velocity.y = clampf(err * 18.0, -14.0, 14.0)
-	elif not hub_id.is_empty():
-		var ty := StateMapBuilderScript.sample_terrain_height(global_position.x, global_position.z, hub_id) + ride_height
-		var err := ty - global_position.y
-		velocity.y = clampf(err * 14.0, -18.0, 14.0)
-	else:
-		velocity.y -= 24.0 * delta
-
 	if _rider != null:
-		_step_player_driving(delta)
-	elif ai_enabled and not loop_waypoints.is_empty():
-		_step_ai_traffic(delta)
-	else:
-		velocity.x = move_toward(velocity.x, 0.0, 14.0 * delta)
-		velocity.z = move_toward(velocity.z, 0.0, 14.0 * delta)
-		if _chassis_pivot != null:
-			_visual_roll = lerpf(_visual_roll, 0.0, clampf(delta * 6.0, 0.0, 1.0))
-			_visual_pitch = lerpf(_visual_pitch, 0.0, clampf(delta * 6.0, 0.0, 1.0))
-			_chassis_pivot.rotation.z = _visual_roll
-			_chassis_pivot.rotation.x = _visual_pitch
+		if _ground_ray != null and not _ground_ray.enabled:
+			_ground_ray.enabled = true
+		# Ground alignment / gravity for player-driven vehicle
+		if _ground_ray != null and _ground_ray.is_colliding():
+			var gy := _ground_ray.get_collision_point().y
+			var err := (gy + ride_height) - global_position.y
+			velocity.y = clampf(err * 18.0, -14.0, 14.0)
+		elif not hub_id.is_empty():
+			var ty := StateMapBuilderScript.sample_terrain_height(global_position.x, global_position.z, hub_id) + ride_height
+			var err := ty - global_position.y
+			velocity.y = clampf(err * 14.0, -18.0, 14.0)
+		else:
+			velocity.y -= 24.0 * delta
 
-	move_and_slide()
-	global_position.x = clampf(global_position.x, -MAP_BOUND, MAP_BOUND)
-	global_position.z = clampf(global_position.z, -MAP_BOUND, MAP_BOUND)
+		_step_player_driving(delta)
+		move_and_slide()
+		global_position.x = clampf(global_position.x, -MAP_BOUND, MAP_BOUND)
+		global_position.z = clampf(global_position.z, -MAP_BOUND, MAP_BOUND)
+	else:
+		if _ground_ray != null and _ground_ray.enabled:
+			_ground_ray.enabled = false
+		if ai_enabled and not loop_waypoints.is_empty():
+			_step_ai_traffic(delta)
+		else:
+			velocity.x = move_toward(velocity.x, 0.0, 14.0 * delta)
+			velocity.z = move_toward(velocity.z, 0.0, 14.0 * delta)
+			if _chassis_pivot != null:
+				_visual_roll = lerpf(_visual_roll, 0.0, clampf(delta * 6.0, 0.0, 1.0))
+				_visual_pitch = lerpf(_visual_pitch, 0.0, clampf(delta * 6.0, 0.0, 1.0))
+				_chassis_pivot.rotation.z = _visual_roll
+				_chassis_pivot.rotation.x = _visual_pitch
+
+		global_position.x = clampf(global_position.x + velocity.x * delta, -MAP_BOUND, MAP_BOUND)
+		global_position.z = clampf(global_position.z + velocity.z * delta, -MAP_BOUND, MAP_BOUND)
+		if not hub_id.is_empty():
+			var target_y := StateMapBuilderScript.sample_terrain_height(global_position.x, global_position.z, hub_id) + ride_height
+			global_position.y = lerpf(global_position.y, target_y, clampf(delta * 12.0, 0.0, 1.0))
+		else:
+			global_position.y = lerpf(global_position.y, ride_height, clampf(delta * 12.0, 0.0, 1.0))
+		velocity.y = 0.0
 
 	# Spin wheels with forward speed
 	var fwd_spd := velocity.dot(-transform.basis.z)

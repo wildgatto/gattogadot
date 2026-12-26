@@ -383,6 +383,8 @@ static func build_heightmap_terrain(root: Node3D, hub_id: String, geo: Dictionar
 	var palette := get_biome_terrain_palette(hub_id, geo)
 
 	var stride := grid + 1
+	var map_data := PackedFloat32Array()
+	map_data.resize(stride * stride)
 	for gz in range(stride):
 		var wz := -half + float(gz) * step
 		var vz := float(gz) / float(grid)
@@ -391,6 +393,7 @@ static func build_heightmap_terrain(root: Node3D, hub_id: String, geo: Dictionar
 			var vx := float(gx) / float(grid)
 			var hy := sample_terrain_height(wx, wz, hub_id) - active_anchor_y
 			var nrm := sample_terrain_normal(wx, wz, hub_id, step * 0.5)
+			map_data[gz * stride + gx] = hy
 			st.set_normal(nrm)
 			st.set_uv(Vector2(vx, vz))
 			st.add_vertex(Vector3(wx, hy, wz))
@@ -455,7 +458,18 @@ static func build_heightmap_terrain(root: Node3D, hub_id: String, geo: Dictionar
 	mi.mesh = mesh
 	mi.material_override = mat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	mi.create_trimesh_collision()
+
+	var body := StaticBody3D.new()
+	body.name = "StateHeightmapTerrainBody_%s" % hub_id
+	var col := CollisionShape3D.new()
+	var hshape := HeightMapShape3D.new()
+	hshape.map_width = stride
+	hshape.map_depth = stride
+	hshape.map_data = map_data
+	col.shape = hshape
+	col.scale = Vector3(step, 1.0, step)
+	body.add_child(col)
+	mi.add_child(body)
 	root.add_child(mi)
 
 	return {

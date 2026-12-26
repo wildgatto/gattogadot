@@ -90,14 +90,37 @@ static func resolve_landmark_model(landmark_id: String, hub_id: String, world_xz
 	return node
 
 
-static func enable_shadows_and_collision(node: Node) -> void:
+static func _attach_box_collider(root: Node3D) -> void:
+	var bounds := compute_combined_aabb(root)
+	if bounds.size.length_squared() <= 0.0001:
+		return
+	var body := StaticBody3D.new()
+	body.name = "GLBBoxCollider"
+	var cs := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(
+		maxf(bounds.size.x, 0.2),
+		maxf(bounds.size.y, 0.2),
+		maxf(bounds.size.z, 0.2)
+	)
+	cs.shape = box
+	cs.position = bounds.get_center()
+	body.add_child(cs)
+	root.add_child(body)
+
+
+static func _enable_shadows_recursive(node: Node) -> void:
 	if node is MeshInstance3D:
 		var mi := node as MeshInstance3D
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		if mi.mesh != null:
-			mi.create_trimesh_collision()
 	for child in node.get_children():
-		enable_shadows_and_collision(child)
+		_enable_shadows_recursive(child)
+
+
+static func enable_shadows_and_collision(node: Node) -> void:
+	_enable_shadows_recursive(node)
+	if node is Node3D:
+		_attach_box_collider(node as Node3D)
 
 
 static func find_existing_world_glb(rel_candidates: Array[String]) -> String:
@@ -149,17 +172,16 @@ static func compute_combined_aabb(root: Node3D) -> AABB:
 	return combined
 
 
-static func configure_world_glb_meshes(
+static func _configure_world_glb_meshes_recursive(
 	node: Node,
 	cast_shadows: bool,
-	add_trimesh: bool,
-	cull_distance: float = 0.0,
-	fade_margin: float = 15.0,
-	is_small_prop: bool = false
+	cull_distance: float,
+	fade_margin: float,
+	is_small_prop: bool
 ) -> void:
 	var children := node.get_children()
 	for child in children:
-		configure_world_glb_meshes(child, cast_shadows, add_trimesh, cull_distance, fade_margin, is_small_prop)
+		_configure_world_glb_meshes_recursive(child, cast_shadows, cull_distance, fade_margin, is_small_prop)
 	if node is MeshInstance3D:
 		var mi := node as MeshInstance3D
 		var allow_shadow := cast_shadows and not (laptop_low_mode and is_small_prop)
@@ -170,18 +192,19 @@ static func configure_world_glb_meshes(
 			mi.visibility_range_end_margin = fade_margin * cull_scale
 			mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 			mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED if is_small_prop else GeometryInstance3D.GI_MODE_STATIC
-		if add_trimesh and mi.mesh != null:
-			var shape: Shape3D = TerrainBuilder.trimesh_shape_cache.get(mi.mesh, null) as Shape3D
-			if shape == null:
-				shape = mi.mesh.create_trimesh_shape()
-				if shape != null:
-					TerrainBuilder.trimesh_shape_cache[mi.mesh] = shape
-			if shape != null:
-				var body := StaticBody3D.new()
-				var cs := CollisionShape3D.new()
-				cs.shape = shape
-				body.add_child(cs)
-				mi.add_child(body)
+
+
+static func configure_world_glb_meshes(
+	node: Node,
+	cast_shadows: bool,
+	add_trimesh: bool,
+	cull_distance: float = 0.0,
+	fade_margin: float = 15.0,
+	is_small_prop: bool = false
+) -> void:
+	_configure_world_glb_meshes_recursive(node, cast_shadows, cull_distance, fade_margin, is_small_prop)
+	if add_trimesh and node is Node3D:
+		_attach_box_collider(node as Node3D)
 
 
 static func try_spawn_world_glb(
