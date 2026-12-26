@@ -13,6 +13,7 @@ signal status_updated(snapshot: Dictionary)
 const GLBModelLoaderScript = preload("res://core/world/glb_model_loader.gd")
 const SidekickCatalogScript = preload("res://core/companions/sidekick_catalog.gd")
 const PresidentPersonaScript = preload("res://core/companions/president_persona_behaviors.gd")
+const ProceduralLocomotionScript = preload("res://core/visuals/procedural_locomotion.gd")
 
 const VALID_IDS: Array[String] = ["scrapjaw", "patch9", "bastionx"]
 const TELEPORT_DISTANCE: float = 40.0
@@ -54,6 +55,11 @@ var _aura_bonus_timer: float = 0.0
 var _last_mounted_state: bool = false
 var _callout_label: Label3D = null
 var _callout_timer: float = 0.0
+var _loco: ProceduralLocomotionScript = ProceduralLocomotionScript.new()
+var _hop_cd: float = 0.0
+var _prev_sk_y: float = 0.0
+var _has_prev_sk_y: bool = false
+var _sk_sprinting: bool = false
 
 # Active perk state (zero-leak: cleared & reapplied cleanly on every swap/exit)
 var _active_perk_buffs: Dictionary = {}
@@ -256,6 +262,7 @@ func receive_damage(amount: float, _element: int = 0) -> void:
 	if is_downed or amount <= 0.0:
 		return
 	current_hp = maxf(0.0, current_hp - amount)
+	_loco.trigger_flinch(0.9)
 	if current_hp <= 0.0:
 		is_downed = true
 		_reboot_timer = 10.0
@@ -328,6 +335,14 @@ func _rebuild_visuals(spec: Dictionary) -> void:
 	_visual_root = Node3D.new()
 	_visual_root.name = "VisualRoot"
 	add_child(_visual_root)
+	_loco.reset(Vector3.ZERO, Vector3.ZERO, Vector3.ONE)
+	if float(spec.get("hover_offset", 0.0)) > 0.01 or sidekick_id == "patch9":
+		_loco.configure_for_hover(2.8, 0.14, 0.08)
+		_loco.forward_lean_max = 0.28
+		_loco.bank_strength = 0.22
+	else:
+		_loco.configure_for_ground(10.6 if sidekick_id == "scrapjaw" else 9.0, 0.06, 0.26)
+		_loco.bank_strength = 0.16
 
 	var custom := _try_load_custom_glb(spec)
 	if custom != null:
@@ -673,6 +688,8 @@ func _physics_process(delta: float) -> void:
 		return
 
 	_bob_time += delta
+	_hop_cd = maxf(0.0, _hop_cd - delta)
+	_sk_sprinting = false
 	_attack_cd = maxf(0.0, _attack_cd - delta)
 	_special_cd = maxf(0.0, _special_cd - delta)
 	_ability_cd = maxf(0.0, _ability_cd - delta)
@@ -719,6 +736,22 @@ func _physics_process(delta: float) -> void:
 			_tick_bastionx(delta)
 		_:
 			_tick_president_ai(delta)
+
+	var is_hover_sk := float(_spec.get("hover_offset", 0.0)) > 0.01 or sidekick_id == "patch9"
+	if not is_hover_sk and _has_prev_sk_y and _hop_cd <= 0.0:
+		var climb := global_position.y - _prev_sk_y
+		if climb > 0.08 * maxf(delta * 10.0, 0.2):
+			_loco.trigger_hop(2.8)
+			_hop_cd = 0.85
+	_prev_sk_y = global_position.y
+	_has_prev_sk_y = true
+	if _visual_root != null and is_instance_valid(_visual_root):
+		_loco.step(delta, _visual_root, velocity, rotation.y, {
+			"on_floor": true,
+			"max_speed": maxf(float(_spec.get("speed", 9.4)), 1.0),
+			"is_sprinting": _sk_sprinting,
+			"is_hover": is_hover_sk,
+		})
 
 	if _hud_timer >= 0.2:
 		_hud_timer = 0.0
@@ -801,10 +834,16 @@ func _follow_player(delta: float, hover_offset: float = 0.0) -> void:
 	var horiz := Vector3(diff.x, 0.0, diff.z)
 	if horiz.length() > 1.2:
 		var dir := horiz.normalized()
-		var spd := move_speed if horiz.length() > 8.0 else move_speed * 0.72
-		velocity.x = move_toward(velocity.x, dir.x * spd, 28.0 * delta)
-		velocity.z = move_toward(velocity.z, dir.z * spd, 28.0 * delta)
+		var dist_h := horiz.length()
+		var is_catchup := dist_h > 6.5
+		_sk_sprinting = is_catchup
+		var spd := move_speed * (1.28 if is_catchup else (1.0 if dist_h > 4.2 else 0.72))
+		velocity.x = move_toward(velocity.x, dir.x * spd, 32.0 * delta)
+		velocity.z = move_toward(velocity.z, dir.z * spd, 32.0 * delta)
 		_face_direction(dir, delta)
+		if hover_offset <= 0.01 and dist_h > 10.5 and _hop_cd <= 0.0:
+			_loco.trigger_hop(3.1)
+			_hop_cd = 1.15
 	else:
 		velocity.x = move_toward(velocity.x, 0.0, 24.0 * delta)
 		velocity.z = move_toward(velocity.z, 0.0, 24.0 * delta)
@@ -866,7 +905,7 @@ func _tick_scrapjaw(delta: float) -> void:
 func _tick_patch9(delta: float) -> void:
 	_follow_player(delta, 1.85)
 	if _visual_root != null:
-		_visual_root.rotate_y(delta * 1.4)
+		_loco.base_rotation.y = wrapf(_loco.base_rotation.y + delta * 0.65, -PI, PI)
 
 	var hc := _player.get_node_or_null("HealthComponent")
 	if hc != null and hc.get("current_health") != null and hc.get("max_health") != null:
@@ -1104,6 +1143,7 @@ func _apply_knockback(enemy: Node3D, base_force: float) -> void:
 func _damage_enemy(enemy: Node3D, amount: float, element: DamageTypes.Element) -> void:
 	if enemy == null or not is_instance_valid(enemy) or enemy == _player or enemy.is_in_group("player"):
 		return
+	_loco.trigger_recoil(0.75)
 	if enemy.has_method("receive_hit"):
 		enemy.call("receive_hit", amount, element, false, enemy.global_position + Vector3(0.0, 0.8, 0.0))
 	else:
@@ -1117,6 +1157,7 @@ func _fire_plasma_bolt(target_node: Node3D, dmg: float, bolt_color: Color, eleme
 		return
 	if target_node == _player or target_node.is_in_group("player"):
 		return
+	_loco.trigger_recoil(1.0)
 	var origin := global_position + Vector3(0.0, 1.38, 0.0)
 	var dest := target_node.global_position + Vector3(0.0, 0.9, 0.0)
 	_spawn_beam_vfx(origin, dest, bolt_color, 0.045, 0.14)
@@ -1394,6 +1435,7 @@ func _trigger_signature_ability(target: Node3D, accent: Color, dmg_mult: float) 
 	_ability_cd = maxf(8.0, ab_cd)
 	status_text = ab_name.to_upper()
 	_show_callout(ab_name.to_upper() + "!")
+	_loco.trigger_recoil(1.25)
 
 	match ab_type:
 		"rally_aura":

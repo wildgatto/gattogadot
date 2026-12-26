@@ -26,6 +26,23 @@ signal camera_view_changed(mode_index: int, shoulder_sign: float)
 @export var slide_head_drop: float = 0.55
 @export var slide_camera_roll_deg: float = 6.5
 @export var slide_jump_forward_boost: float = 1.15
+@export var wall_run_speed: float = 13.8
+@export var wall_run_camera_roll_deg: float = 12.0
+@export var wall_kick_out_speed: float = 7.5
+@export var wall_kick_up_mult: float = 1.15
+@export var wall_kick_forward_boost: float = 3.2
+@export var wall_reattach_cooldown: float = 0.35
+@export var wall_min_height: float = 0.45
+@export var wall_min_speed: float = 3.5
+@export var wall_probe_distance: float = 0.90
+@export var max_speed_fov_kick: float = 11.0
+@export var strafe_camera_roll_deg: float = 2.0
+@export var head_bob_walk_amp: float = 0.040
+@export var head_bob_sprint_amp: float = 0.068
+@export var wall_bob_amp: float = 0.052
+@export var air_strafe_steer_rate: float = 4.6
+@export var air_momentum_land_decay: float = 22.0
+@export var double_jump_forward_surge: float = 2.4
 @export var weapon_controller: WeaponController
 @export var health_component: HealthComponent
 
@@ -148,6 +165,26 @@ var _base_capsule_height: float = 1.8
 var _base_col_y: float = 0.0
 var _player_airtime_sec: float = 0.0
 
+# High-momentum parkour state
+var _is_wall_running: bool = false
+var _wall_normal: Vector3 = Vector3.ZERO
+var _wall_side: float = 0.0  # -1 = left wall, +1 = right wall
+var _wall_reattach_timer: float = 0.0
+var _last_wall_normal: Vector3 = Vector3.ZERO
+var _wall_run_timer: float = 0.0
+var _wall_bob_phase: float = 0.0
+var _air_momentum_speed: float = 0.0
+var _double_jump_burst_timer: float = 0.0
+var _just_jumped_frame: bool = false
+var _just_double_jumped_frame: bool = false
+var _prev_on_floor: bool = true
+var _prev_vertical_vel: float = 0.0
+var _last_landing_impact: float = 0.0
+var _landing_dip: float = 0.0
+var _landing_dip_vel: float = 0.0
+var _head_bob_phase: float = 0.0
+var _head_bob_offset: float = 0.0
+
 # Gunplay juice: spring-damped camera recoil + FOV kick
 var _cam_recoil_pitch: float = 0.0
 var _cam_recoil_pitch_vel: float = 0.0
@@ -243,12 +280,20 @@ func _tick_camera_recoil_and_fov(delta: float, is_ads: bool) -> void:
 	var target_motion_fov := 0.0
 	if not is_ads:
 		var horiz_speed := Vector2(velocity.x, velocity.z).length()
-		if _dash_timer > 0.0:
-			target_motion_fov = 7.5
+		var speed_span := maxf(grapple_speed - walk_speed, 1.0)
+		var speed_norm := clampf((horiz_speed - walk_speed) / speed_span, 0.0, 1.0)
+		target_motion_fov = speed_norm * max_speed_fov_kick
+		if _is_grappling:
+			target_motion_fov = maxf(target_motion_fov, max_speed_fov_kick)
+		elif _dash_timer > 0.0:
+			target_motion_fov = maxf(target_motion_fov, max_speed_fov_kick * 0.92)
+		elif _is_wall_running:
+			target_motion_fov = maxf(target_motion_fov, 8.8)
 		elif _is_sliding:
-			target_motion_fov = 8.5
+			target_motion_fov = maxf(target_motion_fov, 8.5)
 		elif Input.is_action_pressed("sprint") and horiz_speed > walk_speed * 0.9:
-			target_motion_fov = 5.2
+			target_motion_fov = maxf(target_motion_fov, 5.2)
+		target_motion_fov = clampf(target_motion_fov, 0.0, max_speed_fov_kick)
 	_fov_motion_offset = lerpf(_fov_motion_offset, target_motion_fov, clampf(dt * 9.5, 0.0, 1.0))
 
 	if camera != null:
@@ -1096,6 +1141,12 @@ func _physics_process(delta: float) -> void:
 	_repkit_cd_timer = maxf(0.0, _repkit_cd_timer - delta * cd_mult)
 	_slide_cd_timer = maxf(0.0, _slide_cd_timer - delta * cd_mult)
 	_ladder_regrab_timer = maxf(0.0, _ladder_regrab_timer - delta)
+	_wall_reattach_timer = maxf(0.0, _wall_reattach_timer - delta)
+	_double_jump_burst_timer = maxf(0.0, _double_jump_burst_timer - delta)
+	_just_jumped_frame = false
+	_just_double_jumped_frame = false
+	_last_landing_impact = 0.0
+	_tick_landing_dip_spring(delta)
 	var crouch_pressed := _is_crouch_input_pressed()
 	var crouch_just_pressed := crouch_pressed and not _was_crouch_pressed
 	_was_crouch_pressed = crouch_pressed
@@ -1125,31 +1176,40 @@ func _physics_process(delta: float) -> void:
 	if is_firing:
 		_try_fire()
 	if is_on_floor():
+		if not _prev_on_floor and _prev_vertical_vel < -2.2:
+			_last_landing_impact = clampf(-_prev_vertical_vel / 16.0, 0.12, 1.35)
+			_landing_dip_vel -= _last_landing_impact * 2.6
 		if _player_airtime_sec >= 0.45 and get_tree() != null:
 			var codex_air := get_tree().get_first_node_in_group("codex_achievements")
 			if codex_air != null and codex_air.has_method("record_vehicle_airtime"):
 				codex_air.call("record_vehicle_airtime", _player_airtime_sec)
 		_player_airtime_sec = 0.0
+		_is_wall_running = false
 	else:
 		_player_airtime_sec += delta
+	_prev_on_floor = is_on_floor()
+	_prev_vertical_vel = velocity.y
 	_emit_cooldowns()
 
 	if _is_grappling:
 		if _is_sliding:
 			_end_slide(true)
+		_is_wall_running = false
 		var to_target := _grapple_target - global_position
 		if to_target.length() < 2.5 or Input.is_action_just_pressed("ui_accept"):
 			_is_grappling = false
 			velocity.y = maxf(velocity.y, jump_velocity * 0.85)
+			_air_momentum_speed = maxf(_air_momentum_speed, Vector2(velocity.x, velocity.z).length())
 		else:
 			velocity = to_target.normalized() * grapple_speed
-		_update_camera_posture(delta, _base_head_y, 0.0)
+		_update_camera_posture(delta, _base_head_y + _landing_dip, 0.0)
 		move_and_slide()
 		_update_body_visual_motion(delta, is_ads, crouch_pressed, false)
 		_check_interactable()
 		return
 
 	if _is_mantling:
+		_is_wall_running = false
 		_process_mantle(delta)
 		_update_body_visual_motion(delta, is_ads, crouch_pressed, false)
 		_check_interactable()
@@ -1162,7 +1222,9 @@ func _physics_process(delta: float) -> void:
 		if wants_climb_up or wants_climb_down:
 			if _is_sliding:
 				_end_slide(true)
+			_is_wall_running = false
 			_slide_carry_vel = Vector3.ZERO
+			_air_momentum_speed = 0.0
 			_is_climbing_ladder = true
 
 	if _is_climbing_ladder:
@@ -1182,27 +1244,17 @@ func _physics_process(delta: float) -> void:
 
 	var input_dir := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var direction := (transform.basis * Vector3(input_dir.x, 0.0, input_dir.y)).normalized()
+	var move_mult := _get_skill_bonus("move_speed_mult", 1.0) * (1.0 + _get_sidekick_perk_bonus("move_speed_mult", 0.0))
+	var base_target_speed := (sprint_speed if Input.is_action_pressed("sprint") else walk_speed) * move_mult
 
 	var is_gliding := false
-	if is_on_floor():
-		_jumps_left = max_jumps
-		if _slide_carry_vel.length_squared() > 0.01 and not _is_sliding:
-			_slide_carry_vel = _slide_carry_vel.move_toward(Vector3.ZERO, 24.0 * delta)
-	else:
-		var grav_mult := clampf(float(get_meta("gravity_scale_mult", 1.0)), 0.1, 3.0)
-		velocity += get_gravity() * grav_mult * delta
-		# Glide-pack: hold Jump while falling to slow descent
-		var eff_glide_fall := glide_max_fall_speed * maxf(0.45, 1.0 - _get_sidekick_perk_bonus("jump_boost", 0.0))
-		if Input.is_action_pressed("ui_accept") and velocity.y < -eff_glide_fall:
-			velocity.y = move_toward(velocity.y, -eff_glide_fall, 22.0 * delta)
-			is_gliding = true
-
+	var on_floor_now := is_on_floor()
 	var launched_slide := false
 	if (
 		crouch_just_pressed
 		and not _is_sliding
 		and _slide_cd_timer <= 0.0
-		and is_on_floor()
+		and on_floor_now
 		and Input.is_action_pressed("sprint")
 		and not _is_any_overlay_open()
 		and _dash_timer <= 0.0
@@ -1212,18 +1264,93 @@ func _physics_process(delta: float) -> void:
 			_start_slide(direction, input_dir)
 			launched_slide = true
 
+	if on_floor_now:
+		_jumps_left = max_jumps
+		_is_wall_running = false
+		_wall_run_timer = 0.0
+		if _slide_carry_vel.length_squared() > 0.01 and not _is_sliding:
+			_slide_carry_vel = _slide_carry_vel.move_toward(Vector3.ZERO, air_momentum_land_decay * delta)
+		if _air_momentum_speed > base_target_speed and not _is_sliding:
+			_air_momentum_speed = move_toward(_air_momentum_speed, base_target_speed, air_momentum_land_decay * delta)
+		elif not _is_sliding:
+			_air_momentum_speed = 0.0
+	else:
+		# Probe runnable left/right vertical walls when airborne & moving forward
+		var wants_wall_run := input_dir.y < -0.1 or Vector2(velocity.x, velocity.z).length() >= wall_min_speed
+		var wall_info := _detect_runnable_wall() if (wants_wall_run and not _is_sliding and _dash_timer <= 0.0) else {}
+		if not wall_info.is_empty():
+			_is_wall_running = true
+			_wall_normal = wall_info["normal"] as Vector3
+			_wall_side = float(wall_info["side"])
+			_wall_run_timer += delta
+			_jumps_left = maxi(_jumps_left, 1)
+			# Cap downward velocity near 0 for a crisp gentle arc along the wall
+			if velocity.y < -0.35:
+				velocity.y = move_toward(velocity.y, -0.25, 28.0 * delta)
+			else:
+				velocity.y = maxf(velocity.y - 3.6 * delta, -0.35)
+		else:
+			if _is_wall_running:
+				_is_wall_running = false
+				_wall_run_timer = 0.0
+			var grav_mult := clampf(float(get_meta("gravity_scale_mult", 1.0)), 0.1, 3.0)
+			velocity += get_gravity() * grav_mult * delta
+			# Glide-pack: hold Jump while falling to slow descent
+			var eff_glide_fall := glide_max_fall_speed * maxf(0.45, 1.0 - _get_sidekick_perk_bonus("jump_boost", 0.0))
+			if Input.is_action_pressed("ui_accept") and velocity.y < -eff_glide_fall:
+				velocity.y = move_toward(velocity.y, -eff_glide_fall, 22.0 * delta)
+				is_gliding = true
+
 	var jumped_out_of_slide := false
-	if Input.is_action_just_pressed("ui_accept") and _jumps_left > 0:
-		if _is_sliding:
-			var carry_speed := maxf(Vector2(velocity.x, velocity.z).length(), sprint_speed) * slide_jump_forward_boost
-			_slide_carry_vel = _slide_dir * carry_speed
-			_end_slide(true)
-			jumped_out_of_slide = true
-		velocity.y = jump_velocity * (1.0 + _get_sidekick_perk_bonus("jump_boost", 0.0))
-		_jumps_left -= 1
+	var jump_boost_mult := 1.0 + _get_sidekick_perk_bonus("jump_boost", 0.0)
+	if Input.is_action_just_pressed("ui_accept"):
+		if _is_wall_running:
+			# Crisp Wall-Kick: upward pop + outward impulse + forward boost + air-jump refresh
+			var wall_fwd := _get_wall_tangent(_wall_normal)
+			var cur_h := Vector2(velocity.x, velocity.z).length()
+			var kick_fwd_speed := maxf(cur_h, wall_run_speed) + wall_kick_forward_boost
+			var kick_vel := wall_fwd * kick_fwd_speed + _wall_normal * wall_kick_out_speed
+			velocity.x = kick_vel.x
+			velocity.z = kick_vel.z
+			velocity.y = jump_velocity * wall_kick_up_mult * jump_boost_mult
+			_air_momentum_speed = maxf(_air_momentum_speed, Vector2(kick_vel.x, kick_vel.z).length())
+			_slide_carry_vel = Vector3(kick_vel.x, 0.0, kick_vel.z)
+			_last_wall_normal = _wall_normal
+			_wall_reattach_timer = wall_reattach_cooldown
+			_is_wall_running = false
+			_wall_run_timer = 0.0
+			_jumps_left = maxi(1, max_jumps - 1)
+			_just_jumped_frame = true
+			_double_jump_burst_timer = 0.22
+		elif _jumps_left > 0:
+			var is_air_jump := (not on_floor_now) and (not _is_sliding)
+			if _is_sliding:
+				var carry_speed := maxf(Vector2(velocity.x, velocity.z).length(), sprint_speed) * slide_jump_forward_boost
+				_slide_carry_vel = _slide_dir * carry_speed
+				_air_momentum_speed = maxf(_air_momentum_speed, carry_speed)
+				_end_slide(true)
+				jumped_out_of_slide = true
+			if is_air_jump:
+				# Snappy double-jump jet-boost impulse + slight forward surge
+				velocity.y = maxf(velocity.y * 0.15, 0.0) + jump_velocity * 1.12 * jump_boost_mult
+				var surge_dir := direction if direction.length_squared() > 0.001 else (-transform.basis.z)
+				surge_dir.y = 0.0
+				surge_dir = surge_dir.normalized() if surge_dir.length_squared() > 0.001 else Vector3.FORWARD
+				var boosted_h := Vector3(velocity.x, 0.0, velocity.z) + surge_dir * double_jump_forward_surge
+				velocity.x = boosted_h.x
+				velocity.z = boosted_h.z
+				_air_momentum_speed = maxf(_air_momentum_speed, boosted_h.length())
+				_slide_carry_vel = Vector3(boosted_h.x, 0.0, boosted_h.z)
+				_double_jump_burst_timer = 0.30
+				_just_double_jumped_frame = true
+			else:
+				velocity.y = jump_velocity * jump_boost_mult
+				_air_momentum_speed = maxf(_air_momentum_speed, Vector2(velocity.x, velocity.z).length())
+			_just_jumped_frame = true
+			_jumps_left -= 1
 
 	# Ledge-Mantle: airborne or pressing Jump facing a climbable obstacle/roof/rock up to ~2.0m above feet
-	if not _is_sliding and (not is_on_floor() or Input.is_action_pressed("ui_accept")) and (input_dir.y < -0.1 or Input.is_action_pressed("ui_accept")):
+	if not _is_sliding and not _is_wall_running and (not on_floor_now or Input.is_action_pressed("ui_accept")) and (input_dir.y < -0.1 or Input.is_action_pressed("ui_accept")):
 		if _try_start_ledge_mantle():
 			_check_interactable()
 			return
@@ -1239,38 +1366,159 @@ func _physics_process(delta: float) -> void:
 		_dash_dir = direction if direction != Vector3.ZERO else -transform.basis.z
 		_dash_timer = dash_duration
 		_dash_cd_timer = dash_cooldown * maxf(0.4, 1.0 - _get_sidekick_perk_bonus("dash_cdr", 0.0))
+		_is_wall_running = false
 		_slide_carry_vel = Vector3.ZERO
+		_air_momentum_speed = dash_speed * 0.78
 		SignalBus.ai_log_message.emit("[OVERRIDE] Vector dash engaged. Warranty voided.")
+
+	var target_head_y := _base_head_y + _landing_dip
+	var target_cam_roll := deg_to_rad(-input_dir.x * strafe_camera_roll_deg)
 
 	if _dash_timer > 0.0:
 		_dash_timer -= delta
 		velocity.x = _dash_dir.x * dash_speed
 		velocity.z = _dash_dir.z * dash_speed
-	elif jumped_out_of_slide or (not is_on_floor() and _slide_carry_vel.length_squared() > 0.01):
-		var target_vx := _slide_carry_vel.x
-		var target_vz := _slide_carry_vel.z
+		target_cam_roll = deg_to_rad(-input_dir.x * strafe_camera_roll_deg * 1.4)
+	elif _is_wall_running:
+		var wall_tangent := _get_wall_tangent(_wall_normal)
+		var target_wall_spd := maxf(wall_run_speed * move_mult, Vector2(velocity.x, velocity.z).length())
+		var hug_vec := -_wall_normal * 1.35
+		velocity.x = wall_tangent.x * target_wall_spd + hug_vec.x
+		velocity.z = wall_tangent.z * target_wall_spd + hug_vec.z
+		_air_momentum_speed = maxf(_air_momentum_speed, target_wall_spd)
+		_wall_bob_phase += delta * 14.0
+		target_head_y += sin(_wall_bob_phase) * wall_bob_amp
+		target_cam_roll = deg_to_rad(_wall_side * wall_run_camera_roll_deg)
+	elif jumped_out_of_slide or not on_floor_now:
+		# Momentum-preserving airborne steering: A/D strafing arcs velocity smoothly without killing forward speed
+		var cur_h_vec := Vector3(velocity.x, 0.0, velocity.z)
+		var cur_h_spd := cur_h_vec.length()
+		var keep_spd := maxf(cur_h_spd, maxf(_air_momentum_speed, _slide_carry_vel.length()))
 		if direction.length_squared() > 0.001:
-			var desired_speed := maxf(_slide_carry_vel.length(), sprint_speed if Input.is_action_pressed("sprint") else walk_speed)
-			var steered := _slide_carry_vel.lerp(direction * desired_speed, clampf(delta * 3.0, 0.0, 1.0))
-			_slide_carry_vel = steered
-			target_vx = steered.x
-			target_vz = steered.z
-		velocity.x = target_vx
-		velocity.z = target_vz
+			var steer_target_spd := maxf(keep_spd, base_target_speed)
+			if cur_h_spd > 0.35:
+				var cur_dir := cur_h_vec / cur_h_spd
+				var arced_dir := cur_dir.lerp(direction, clampf(delta * air_strafe_steer_rate, 0.0, 1.0)).normalized()
+				var new_h := arced_dir * steer_target_spd
+				velocity.x = new_h.x
+				velocity.z = new_h.z
+				_slide_carry_vel = new_h
+				_air_momentum_speed = steer_target_spd
+			else:
+				var start_h := direction * base_target_speed
+				velocity.x = start_h.x
+				velocity.z = start_h.z
+				_slide_carry_vel = start_h
+				_air_momentum_speed = base_target_speed
+		elif cur_h_spd > 0.01:
+			_slide_carry_vel = cur_h_vec
+			_air_momentum_speed = cur_h_spd
 	else:
-		var move_mult := _get_skill_bonus("move_speed_mult", 1.0) * (1.0 + _get_sidekick_perk_bonus("move_speed_mult", 0.0))
-		var current_speed := (sprint_speed if Input.is_action_pressed("sprint") else walk_speed) * move_mult
+		var eff_speed := base_target_speed
+		if _air_momentum_speed > eff_speed:
+			eff_speed = _air_momentum_speed
 		if direction:
-			velocity.x = direction.x * current_speed
-			velocity.z = direction.z * current_speed
+			velocity.x = direction.x * eff_speed
+			velocity.z = direction.z * eff_speed
+			var is_sprinting_now := Input.is_action_pressed("sprint")
+			var bob_freq := 13.8 if is_sprinting_now else 9.2
+			var bob_amp := (head_bob_sprint_amp if is_sprinting_now else head_bob_walk_amp) * (0.28 if is_ads else 1.0)
+			_head_bob_phase += delta * bob_freq * clampf(eff_speed / maxf(sprint_speed if is_sprinting_now else walk_speed, 1.0), 0.65, 1.35)
+			_head_bob_offset = sin(_head_bob_phase) * bob_amp
 		else:
-			velocity.x = move_toward(velocity.x, 0.0, current_speed)
-			velocity.z = move_toward(velocity.z, 0.0, current_speed)
+			velocity.x = move_toward(velocity.x, 0.0, eff_speed)
+			velocity.z = move_toward(velocity.z, 0.0, eff_speed)
+			_head_bob_offset = lerpf(_head_bob_offset, 0.0, clampf(delta * 10.0, 0.0, 1.0))
+		target_head_y += _head_bob_offset
 
-	_update_camera_posture(delta, _base_head_y, 0.0)
+	_update_camera_posture(delta, target_head_y, target_cam_roll)
 	move_and_slide()
 	_update_body_visual_motion(delta, is_ads, crouch_pressed, is_gliding)
 	_check_interactable()
+
+
+func _tick_landing_dip_spring(delta: float) -> void:
+	var dt := minf(delta, 0.05)
+	var acc := -135.0 * _landing_dip - 16.5 * _landing_dip_vel
+	_landing_dip_vel += acc * dt
+	_landing_dip = clampf(_landing_dip + _landing_dip_vel * dt, -0.32, 0.08)
+
+
+func _detect_runnable_wall() -> Dictionary:
+	if get_world_3d() == null or get_world_3d().direct_space_state == null:
+		return {}
+	var space := get_world_3d().direct_space_state
+	var feet_y := global_position.y - (_base_capsule_height * 0.5)
+	# Require minimum height clearance above ground
+	var ground_q := PhysicsRayQueryParameters3D.create(
+		Vector3(global_position.x, feet_y + 0.15, global_position.z),
+		Vector3(global_position.x, feet_y - wall_min_height, global_position.z)
+	)
+	ground_q.exclude = [get_rid()]
+	if not space.intersect_ray(ground_q).is_empty():
+		return {}
+
+	var right_vec := transform.basis.x
+	right_vec.y = 0.0
+	right_vec = right_vec.normalized() if right_vec.length_squared() > 0.001 else Vector3.RIGHT
+	var probe_origin := Vector3(global_position.x, feet_y + 1.0, global_position.z)
+
+	var best_hit := {}
+	var best_dist := INF
+	for side_v in [-1.0, 1.0]:
+		var side: float = float(side_v)
+		var probe_dir: Vector3 = right_vec * side
+		var q := PhysicsRayQueryParameters3D.create(probe_origin, probe_origin + probe_dir * wall_probe_distance)
+		q.exclude = [get_rid()]
+		var hit := space.intersect_ray(q)
+		if hit.is_empty():
+			continue
+		var col := hit.get("collider") as Node
+		if col != null and (col.is_in_group("enemies") or col.is_in_group("ambient_npcs") or col.is_in_group("allies")):
+			continue
+		var n := (hit.get("normal") as Vector3).normalized()
+		if absf(n.y) >= 0.25:
+			continue
+		if _wall_reattach_timer > 0.0 and n.dot(_last_wall_normal) > 0.85:
+			continue
+		var d := probe_origin.distance_to(hit.get("position") as Vector3)
+		if d < best_dist:
+			best_dist = d
+			best_hit = {"normal": n, "side": side}
+
+	if not best_hit.is_empty():
+		return best_hit
+
+	# Fallback: inspect slide collisions from previous physics tick
+	for i in range(get_slide_collision_count()):
+		var sc := get_slide_collision(i)
+		if sc == null:
+			continue
+		var col := sc.get_collider() as Node
+		if col != null and (col.is_in_group("enemies") or col.is_in_group("ambient_npcs") or col.is_in_group("allies")):
+			continue
+		var n := sc.get_normal().normalized()
+		if absf(n.y) >= 0.25:
+			continue
+		if _wall_reattach_timer > 0.0 and n.dot(_last_wall_normal) > 0.85:
+			continue
+		var side := 1.0 if right_vec.dot(n) < 0.0 else -1.0
+		return {"normal": n, "side": side}
+
+	return {}
+
+
+func _get_wall_tangent(wall_normal: Vector3) -> Vector3:
+	var n := Vector3(wall_normal.x, 0.0, wall_normal.z)
+	if n.length_squared() < 0.001:
+		return (-transform.basis.z).normalized()
+	n = n.normalized()
+	var tangent := n.cross(Vector3.UP).normalized()
+	var fwd := -transform.basis.z
+	fwd.y = 0.0
+	if fwd.length_squared() > 0.001 and tangent.dot(fwd) < 0.0:
+		tangent = -tangent
+	return tangent
 
 
 func _update_body_visual_motion(delta: float, is_ads: bool, is_crouching: bool, is_gliding: bool) -> void:
@@ -1285,8 +1533,13 @@ func _update_body_visual_motion(delta: float, is_ads: bool, is_crouching: bool, 
 		"is_dashing": _dash_timer > 0.0,
 		"is_gliding": is_gliding,
 		"is_grappling": _is_grappling,
+		"is_wall_running": _is_wall_running,
+		"wall_side": _wall_side,
 		"is_aiming": is_ads,
 		"aim_pitch": head.rotation.x if head != null else 0.0,
+		"landing_impact": _last_landing_impact,
+		"just_jumped": _just_jumped_frame,
+		"double_jump_boost": _double_jump_burst_timer > 0.0 or _just_double_jumped_frame,
 	})
 
 
@@ -1475,6 +1728,18 @@ func _try_start_ledge_mantle() -> bool:
 
 	if _is_sliding:
 		_end_slide(true)
+	_is_wall_running = false
+	_wall_normal = Vector3.ZERO
+	_wall_side = 0.0
+	_wall_reattach_timer = 0.0
+	_wall_run_timer = 0.0
+	_air_momentum_speed = 0.0
+	_double_jump_burst_timer = 0.0
+	_landing_dip = 0.0
+	_landing_dip_vel = 0.0
+	_head_bob_offset = 0.0
+	_prev_on_floor = true
+	_prev_vertical_vel = 0.0
 	_slide_carry_vel = Vector3.ZERO
 	_is_mantling = true
 	_mantle_timer = 0.0
@@ -1726,6 +1991,18 @@ func reset_after_fast_travel(spawn_pos: Vector3) -> void:
 	_is_climbing_ladder = false
 	if _is_sliding:
 		_end_slide(true)
+	_is_wall_running = false
+	_wall_normal = Vector3.ZERO
+	_wall_side = 0.0
+	_wall_reattach_timer = 0.0
+	_wall_run_timer = 0.0
+	_air_momentum_speed = 0.0
+	_double_jump_burst_timer = 0.0
+	_landing_dip = 0.0
+	_landing_dip_vel = 0.0
+	_head_bob_offset = 0.0
+	_prev_on_floor = true
+	_prev_vertical_vel = 0.0
 	_slide_carry_vel = Vector3.ZERO
 	_player_airtime_sec = 0.0
 	_cam_recoil_pitch = 0.0

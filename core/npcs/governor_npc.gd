@@ -8,6 +8,7 @@ class_name GovernorNPC
 signal interacted(governor_data: Dictionary, npc: GovernorNPC)
 
 const GLBModelLoader = preload("res://core/world/glb_model_loader.gd")
+const ProceduralLocomotionScript = preload("res://core/visuals/procedural_locomotion.gd")
 
 @export var interact_radius: float = 4.5
 
@@ -26,6 +27,7 @@ var _bob_time: float = 0.0
 var _player_in_range: bool = false
 var loaded_glb_path: String = ""
 var _prox_area: Area3D = null
+var _loco: ProceduralLocomotionScript = ProceduralLocomotionScript.new()
 
 
 func setup(data: Dictionary) -> void:
@@ -48,11 +50,6 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_bob_time += delta
-	if _visual_root != null:
-		# Subtle idle breathing / hover animation
-		var breath := 1.0 + sin(_bob_time * 2.2) * 0.015
-		_visual_root.scale.y = _base_visual_scale_y * breath
-		_visual_root.position.y = _base_visual_y + sin(_bob_time * 2.2) * 0.025
 	if _marker_label != null:
 		_marker_label.position.y = 3.05 + sin(_bob_time * 3.2) * 0.14
 	if _player == null or not is_instance_valid(_player):
@@ -69,6 +66,11 @@ func _process(delta: float) -> void:
 				rotation.y = lerp_angle(rotation.y, target_yaw, minf(delta * 5.0, 1.0))
 	else:
 		_player_in_range = false
+	if _visual_root != null:
+		_loco.step(delta, _visual_root, Vector3.ZERO, rotation.y, {
+			"on_floor": true,
+			"max_speed": 3.0,
+		})
 
 
 func is_player_in_range() -> bool:
@@ -151,6 +153,10 @@ func _rebuild_visuals() -> void:
 	_visual_root = built
 	_base_visual_y = _visual_root.position.y
 	_base_visual_scale_y = _visual_root.scale.y
+	_loco.reset(_visual_root.position, _visual_root.rotation, _visual_root.scale)
+	_loco.configure_for_ground(6.0, 0.03, 0.12)
+	_loco.breath_amp = 0.022
+	_loco.idle_sway_amp = 0.022
 	add_child(_visual_root)
 
 	# Proximity Area3D (radius 4.0m) for reliable HUD prompt detection

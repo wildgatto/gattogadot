@@ -11,6 +11,7 @@ const DEFAULT_SKIN_ID: String = "default_chassis"
 const CodexAchievementsScript = preload("res://core/progression/codex_achievements.gd")
 const SidekickCatalogScript = preload("res://core/companions/sidekick_catalog.gd")
 const GLBModelLoaderScript = preload("res://core/world/glb_model_loader.gd")
+const ProceduralLocomotionScript = preload("res://core/visuals/procedural_locomotion.gd")
 const TARGET_HEIGHT: float = 1.8
 const PRESIDENT_GLB_TARGET_HEIGHT: float = 1.85
 
@@ -147,6 +148,8 @@ var _stride_phase: float = 0.0
 var _idle_time: float = 0.0
 var _recoil_kick: float = 0.0
 var _thruster_intensity: float = 0.0
+var _loco: ProceduralLocomotionScript = ProceduralLocomotionScript.new()
+var _was_on_floor: bool = true
 var _base_torso_pos: Vector3 = Vector3(0.0, 0.92, 0.0)
 var _base_head_pos: Vector3 = Vector3(0.0, 0.44, 0.0)
 var _base_left_arm_pos: Vector3 = Vector3(-0.27, 0.30, 0.0)
@@ -1062,6 +1065,7 @@ func get_muzzle_global_position() -> Vector3:
 
 func trigger_weapon_fire() -> void:
 	_recoil_kick = minf(_recoil_kick + 1.0, 1.35)
+	_loco.trigger_recoil(1.0)
 
 
 func set_weapon_data(weapon: ProceduralWeaponData) -> void:
@@ -1188,18 +1192,51 @@ func update_motion(delta: float, state: Dictionary) -> void:
 	var is_dashing := bool(state.get("is_dashing", false))
 	var is_gliding := bool(state.get("is_gliding", false))
 	var is_grappling := bool(state.get("is_grappling", false))
+	var is_wall_running := bool(state.get("is_wall_running", false))
+	var wall_side := float(state.get("wall_side", 0.0))
 	var is_aiming := bool(state.get("is_aiming", false))
 	var aim_pitch := clampf(float(state.get("aim_pitch", 0.0)), deg_to_rad(-65.0), deg_to_rad(65.0))
+	var landing_impact := float(state.get("landing_impact", 0.0))
+	var just_jumped := bool(state.get("just_jumped", false))
+	var double_jump_boost := bool(state.get("double_jump_boost", false))
+
+	if just_jumped or (not on_floor and _was_on_floor and vel.y > 1.5):
+		_loco.trigger_jump(1.15 if double_jump_boost else 0.9)
+	elif on_floor and not _was_on_floor:
+		_loco.trigger_land(maxf(landing_impact * 16.0, 4.0))
+	elif landing_impact > 0.05:
+		_loco.trigger_land(landing_impact * 16.0)
+	_was_on_floor = on_floor
 
 	_idle_time += delta
 	_recoil_kick = maxf(0.0, _recoil_kick - delta * 8.5)
-	var blend := clampf(delta * 13.0, 0.0, 1.0)
+	var blend := clampf(delta * 13.5, 0.0, 1.0)
 
 	# Drive GLB AnimationPlayer if present
 	if _glb_anim_player != null:
 		var anim_name := _pick_glb_animation(horiz_speed, on_floor)
 		if not anim_name.is_empty() and _glb_anim_player.current_animation != anim_name:
 			_glb_anim_player.play(anim_name)
+
+	# Step shared ProceduralLocomotion once per frame for GLB & squash/stretch feedback
+	var owner_yaw := parent_3d.rotation.y if parent_3d != null else 0.0
+	var loco_res: Dictionary = _loco.step(
+		delta,
+		_glb_root if (_using_glb and _glb_root != null and is_instance_valid(_glb_root)) else null,
+		vel,
+		owner_yaw,
+		{
+			"on_floor": on_floor,
+			"max_speed": 10.2 if is_sprinting else 6.2,
+			"is_sprinting": is_sprinting or is_dashing,
+			"is_sliding": is_sliding,
+			"is_crouching": is_crouching,
+			"is_wall_running": is_wall_running,
+			"wall_side": wall_side,
+			"apply_to_node": _using_glb and _glb_root != null and is_instance_valid(_glb_root),
+		}
+	)
+	var sq_scale: Vector3 = loco_res.get("scale_mult", Vector3.ONE) as Vector3
 
 	# Compute locomotion targets
 	var target_torso_pos := _base_torso_pos
@@ -1213,19 +1250,23 @@ func update_motion(delta: float, state: Dictionary) -> void:
 	var target_right_arm_rot := Vector3(1.18 + aim_pitch * 0.72, -0.08, 0.06)
 
 	var moving := horiz_speed > 0.35
-	if moving and on_floor and not is_sliding:
-		var freq := 13.5 if is_sprinting else 9.2
-		_stride_phase += delta * freq * clampf(horiz_speed / (10.0 if is_sprinting else 6.0), 0.55, 1.35)
+	if is_wall_running:
+		_stride_phase += delta * 15.2
+	elif moving and on_floor and not is_sliding:
+		var freq := 14.2 if is_sprinting else 9.5
+		_stride_phase += delta * freq * clampf(horiz_speed / (10.0 if is_sprinting else 6.0), 0.55, 1.45)
 	else:
 		_stride_phase = move_toward(_stride_phase, roundf(_stride_phase / PI) * PI, delta * 6.0)
 
 	var stride_amp := 0.0
-	if on_floor and not is_sliding and moving:
-		stride_amp = (0.68 if is_sprinting else 0.44) * (0.72 if is_crouching else 1.0)
+	if is_wall_running:
+		stride_amp = 0.76
+	elif on_floor and not is_sliding and moving:
+		stride_amp = (0.78 if is_sprinting else 0.50) * (0.72 if is_crouching else 1.0)
 	var stride_sin := sin(_stride_phase)
 	var stride_cos := cos(_stride_phase)
 	var forward_sign := -1.0 if local_vel.z > 0.5 else 1.0
-	var strafe_lean := clampf(-local_vel.x * 0.025, -0.18, 0.18)
+	var strafe_lean := clampf(-local_vel.x * 0.028, -0.20, 0.20)
 
 	if is_sliding:
 		target_torso_pos = Vector3(0.0, 0.56, 0.06)
@@ -1236,33 +1277,44 @@ func update_motion(delta: float, state: Dictionary) -> void:
 		target_right_leg_rot = Vector3(0.62, -0.08, 0.08)
 		target_left_arm_rot = Vector3(-0.55, 0.0, -0.45)
 		target_right_arm_rot = Vector3(0.95 + aim_pitch * 0.45, -0.12, 0.08)
+	elif is_wall_running:
+		# Athletic wall-run lean away from the wall with fast high-knee stride
+		target_torso_pos = Vector3(0.0, _base_torso_pos.y + absf(stride_sin) * 0.055, 0.0)
+		target_torso_rot = Vector3(-0.28, stride_cos * 0.14 - wall_side * 0.18, wall_side * 0.30)
+		target_left_leg_rot = Vector3(0.28 + stride_sin * stride_amp, 0.0, wall_side * 0.14)
+		target_right_leg_rot = Vector3(0.28 - stride_sin * stride_amp, 0.0, wall_side * 0.14)
+		target_left_arm_rot = Vector3(-stride_sin * 0.58 - 0.12, 0.0, -0.34 if wall_side > 0.0 else -0.12)
+		target_head_rot = Vector3(aim_pitch * 0.5, -wall_side * 0.12, -wall_side * 0.16)
 	elif is_crouching:
-		target_torso_pos = Vector3(0.0, 0.72 + absf(stride_sin) * 0.02 * stride_amp, 0.03)
-		target_torso_rot = Vector3(-0.24, 0.0, strafe_lean)
+		target_torso_pos = Vector3(0.0, 0.72 + absf(stride_sin) * 0.024 * stride_amp, 0.03)
+		target_torso_rot = Vector3(-0.24, stride_cos * 0.06, strafe_lean)
 		target_left_leg_pos = Vector3(-0.13, 0.70, 0.02)
 		target_right_leg_pos = Vector3(0.13, 0.70, 0.02)
 		target_left_leg_rot = Vector3(0.38 + stride_sin * stride_amp * forward_sign, 0.0, 0.0)
 		target_right_leg_rot = Vector3(0.38 - stride_sin * stride_amp * forward_sign, 0.0, 0.0)
-		target_left_arm_rot = Vector3(-stride_sin * 0.35 + 0.15, 0.0, -0.14)
+		target_left_arm_rot = Vector3(-stride_sin * 0.38 + 0.15, 0.0, -0.14)
 	elif not on_floor:
-		# Airborne leg tuck & dynamic thruster poise
-		var tuck := 0.52 if (is_gliding or is_grappling) else 0.42
-		target_torso_pos = Vector3(0.0, _base_torso_pos.y + 0.03, 0.0)
-		target_torso_rot = Vector3(-0.22 if is_gliding else (-0.30 if is_dashing else -0.12), 0.0, strafe_lean * 1.2)
-		target_left_leg_rot = Vector3(tuck, 0.0, -0.08)
-		target_right_leg_rot = Vector3(tuck * 0.65 - 0.18, 0.0, 0.08)
-		target_left_arm_rot = Vector3(-0.26, 0.0, -0.34 if is_gliding else -0.22)
+		# Tucked-knee airborne pose & dynamic thruster poise
+		var rise_tuck := clampf(vel.y * 0.055, -0.18, 0.28)
+		var tuck := (0.64 if (is_gliding or is_grappling or double_jump_boost) else 0.50) + rise_tuck
+		target_torso_pos = Vector3(0.0, _base_torso_pos.y + 0.04, 0.0)
+		target_torso_rot = Vector3(-0.24 if is_gliding else (-0.34 if (is_dashing or double_jump_boost) else -0.14), 0.0, strafe_lean * 1.35)
+		target_left_leg_pos = Vector3(-0.13, _base_left_leg_pos.y + 0.06, -0.02)
+		target_right_leg_pos = Vector3(0.13, _base_right_leg_pos.y + 0.04, 0.02)
+		target_left_leg_rot = Vector3(tuck, 0.0, -0.09)
+		target_right_leg_rot = Vector3(tuck * 0.62 - 0.22, 0.0, 0.09)
+		target_left_arm_rot = Vector3(-0.32, 0.0, -0.38 if (is_gliding or double_jump_boost) else -0.24)
 	else:
-		# Standing / Walk / Sprint / Dash
-		var bob := (absf(stride_sin) * (0.045 if is_sprinting else 0.028)) if moving else (sin(_idle_time * 2.4) * 0.014)
-		var lean := -0.34 if is_dashing else ((-0.20 if is_sprinting else -0.07) if moving else 0.0)
+		# Standing / Walk / Sprint / Dash with expressive twist & bob
+		var bob := (absf(stride_sin) * (0.055 if is_sprinting else 0.032)) if moving else (sin(_idle_time * 2.4) * 0.015)
+		var lean := -0.36 if is_dashing else ((-0.24 if is_sprinting else -0.09) if moving else 0.0)
 		if local_vel.z > 0.5:
-			lean = 0.08
-		target_torso_pos = Vector3(0.0, _base_torso_pos.y + bob, 0.0)
-		target_torso_rot = Vector3(lean, stride_cos * (0.08 if moving else 0.0), strafe_lean)
+			lean = 0.09
+		target_torso_pos = Vector3(stride_cos * (0.016 if moving else 0.0), _base_torso_pos.y + bob, 0.0)
+		target_torso_rot = Vector3(lean, stride_cos * (0.12 if is_sprinting else (0.08 if moving else 0.0)), strafe_lean + stride_sin * (0.045 if moving else 0.015))
 		target_left_leg_rot = Vector3(stride_sin * stride_amp * forward_sign, 0.0, 0.0)
 		target_right_leg_rot = Vector3(-stride_sin * stride_amp * forward_sign, 0.0, 0.0)
-		target_left_arm_rot = Vector3(-stride_sin * stride_amp * 0.72 * forward_sign + 0.08, 0.0, -0.10)
+		target_left_arm_rot = Vector3(-stride_sin * stride_amp * 0.85 * forward_sign + 0.08, 0.0, -0.10)
 
 	# Weapon aiming & recoil kick
 	if is_aiming:
@@ -1271,9 +1323,10 @@ func update_motion(delta: float, state: Dictionary) -> void:
 	var recoil_pitch := _recoil_kick * 0.16
 	target_right_arm_rot.x += recoil_pitch
 
-	# Smoothly apply transforms
+	# Smoothly apply transforms (+ subtle squash-stretch on procedural torso)
 	torso_pivot.position = torso_pivot.position.lerp(target_torso_pos, blend)
 	torso_pivot.rotation = torso_pivot.rotation.lerp(target_torso_rot, blend)
+	torso_pivot.scale = torso_pivot.scale.lerp(Vector3(sq_scale.x, sq_scale.y, sq_scale.z), blend)
 	head_pivot.rotation = head_pivot.rotation.lerp(target_head_rot, blend)
 	left_leg_pivot.position = left_leg_pivot.position.lerp(target_left_leg_pos, blend)
 	right_leg_pivot.position = right_leg_pivot.position.lerp(target_right_leg_pos, blend)
@@ -1290,26 +1343,21 @@ func update_motion(delta: float, state: Dictionary) -> void:
 		var target_wpn_pos := _base_weapon_pos + recoil_dir_local
 		world_weapon_mount.position = world_weapon_mount.position.lerp(target_wpn_pos, clampf(delta * 22.0, 0.0, 1.0))
 
-	# Keep GLB skins kinetically alive with subtle stride bob, sprint lean, and crouch/slide squash
-	if _using_glb and _glb_root != null and is_instance_valid(_glb_root):
-		var glb_target_pos := Vector3(0.0, (target_torso_pos.y - _base_torso_pos.y) * 0.65, 0.0)
-		var glb_target_rot := Vector3(target_torso_rot.x * 0.55, target_torso_rot.y * 0.45, target_torso_rot.z * 0.55)
-		var glb_target_scale := Vector3(1.0, 0.72 if is_sliding else (0.82 if is_crouching else 1.0), 1.0)
-		_glb_root.position = _glb_root.position.lerp(glb_target_pos, blend)
-		_glb_root.rotation = _glb_root.rotation.lerp(glb_target_rot, blend)
-		_glb_root.scale = _glb_root.scale.lerp(glb_target_scale, blend)
-
-	# Thruster cones active during jump boost / airborne thrust, glide, dash, or grapple
+	# Thruster cones active during jump boost / double-jump / glide / dash / wall-run / grapple
 	var thruster_target := 0.0
-	if is_dashing:
-		thruster_target = 1.35
+	if double_jump_boost:
+		thruster_target = 1.65
+	elif is_dashing:
+		thruster_target = 1.40
 	elif is_gliding or is_grappling:
 		thruster_target = 1.15
+	elif is_wall_running:
+		thruster_target = 0.72
 	elif not on_floor and vel.y > 0.35:
-		thruster_target = 0.95
+		thruster_target = 0.98
 	elif is_sliding:
-		thruster_target = 0.35
-	_thruster_intensity = move_toward(_thruster_intensity, thruster_target, delta * 9.0)
+		thruster_target = 0.38
+	_thruster_intensity = move_toward(_thruster_intensity, thruster_target, delta * (14.0 if thruster_target > _thruster_intensity else 9.0))
 	_update_thruster_fx(_thruster_intensity)
 
 

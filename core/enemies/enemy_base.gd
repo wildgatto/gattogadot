@@ -59,6 +59,7 @@ var _primer_timer: float = 0.0
 const CombatVFX = preload("res://core/combat/combat_vfx.gd")
 const GLBModelLoaderScript = preload("res://core/world/glb_model_loader.gd")
 const StylizedMaterialLibScript = preload("res://core/visuals/stylized_material_lib.gd")
+const ProceduralLocomotionScript = preload("res://core/visuals/procedural_locomotion.gd")
 const PRIMER_DURATION: float = 5.0
 
 const PACK_I_ENEMY_GLBS: Dictionary = {
@@ -95,6 +96,14 @@ var _visual_root: Node3D = null
 var _flash_mat: StandardMaterial3D = null
 var _ally_mat: StandardMaterial3D = null
 var _last_hit_element: int = 0
+var _loco: ProceduralLocomotionScript = ProceduralLocomotionScript.new()
+var _flank_burst_timer: float = 0.0
+var _flank_burst_cd: float = 3.2
+var _evade_timer: float = 0.0
+var _evade_cd: float = 1.6
+var _evade_dir: float = 1.0
+var _juke_phase: float = 0.0
+var _was_on_floor_enemy: bool = true
 
 
 func _ready() -> void:
@@ -170,6 +179,17 @@ func _build_body() -> void:
 	if enemy_id.contains("enforcer") or enemy_id.contains("heavy") or enemy_id.contains("trooper"):
 		_visual_root.rotation.y += PI
 	add_child(_visual_root)
+	var is_hover_enemy := enemy_id.contains("drone") or enemy_id.contains("skimmer")
+	_loco.reset(_visual_root.position, _visual_root.rotation, _visual_root.scale)
+	if is_hover_enemy:
+		_loco.configure_for_hover(3.0, 0.16, 0.10)
+		_loco.forward_lean_max = 0.28
+		_loco.bank_strength = 0.20
+	else:
+		_loco.configure_for_ground(8.8, 0.055, 0.24)
+		_loco.bank_strength = 0.15
+	_juke_phase = randf() * TAU
+	_flank_burst_cd = randf_range(2.2, 4.5)
 
 	# Collect all MeshInstance3D descendants for full hit-flash & ally-tint support
 	_all_meshes.clear()
@@ -246,18 +266,26 @@ func _physics_process(delta: float) -> void:
 		return
 
 	_patrol_time += delta
+	_juke_phase += delta * 4.8
+	_flank_burst_cd = maxf(0.0, _flank_burst_cd - delta)
+	_flank_burst_timer = maxf(0.0, _flank_burst_timer - delta)
+	_evade_cd = maxf(0.0, _evade_cd - delta)
+	_evade_timer = maxf(0.0, _evade_timer - delta)
 	var is_drone := enemy_id.contains("drone") or enemy_id.contains("skimmer")
-	if _visual_root != null and is_drone:
-		_visual_root.position.y = sin(_patrol_time * 3.2) * 0.16
+	var enemy_sprinting := false
 
 	if not is_on_floor():
 		velocity += get_gravity() * delta
+	elif not _was_on_floor_enemy:
+		_loco.trigger_land(6.0)
+	_was_on_floor_enemy = is_on_floor()
 
 	_tick_elemental_states(delta)
 	if _stun_timer > 0.0:
 		velocity.x = move_toward(velocity.x, 0.0, move_speed * 6.0 * delta)
 		velocity.z = move_toward(velocity.z, 0.0, move_speed * 6.0 * delta)
 		move_and_slide()
+		_step_enemy_locomotion(delta, is_drone, false)
 		if _flash_timer > 0.0:
 			_flash_timer -= delta
 			if _flash_timer <= 0.0:
@@ -268,10 +296,12 @@ func _physics_process(delta: float) -> void:
 		_spawn_aggro_delay = maxf(0.0, _spawn_aggro_delay - delta)
 		_tick_patrol(delta, is_drone)
 		move_and_slide()
+		_step_enemy_locomotion(delta, is_drone, false)
 		return
 	if get_tree().has_group("tutorial_aggro_paused") and not _aggro_forced:
 		_tick_patrol(delta, is_drone)
 		move_and_slide()
+		_step_enemy_locomotion(delta, is_drone, false)
 		return
 
 	if _target == null or not is_instance_valid(_target) or (faction == "ALLY" and _target.get("faction") != "HOSTILE"):
@@ -283,30 +313,37 @@ func _physics_process(delta: float) -> void:
 		if flat_dist <= detection_range or _aggro_forced:
 			var flat_dir := Vector3(to_target.x, 0.0, to_target.z).normalized() if flat_dist > 0.05 else Vector3.ZERO
 			if flat_dist > 0.05:
-				look_at(Vector3(_target.global_position.x, global_position.y, _target.global_position.z), Vector3.UP)
+				_face_target_smooth(_target.global_position, 6.8 if is_drone else 5.8, delta)
 
 			_strafe_switch_timer -= delta
 			if _strafe_switch_timer <= 0.0:
-				_strafe_switch_timer = randf_range(1.6, 3.2)
+				_strafe_switch_timer = randf_range(1.4, 2.8)
 				_strafe_dir = -_strafe_dir
+
+			# Short tactical sprint-flank bursts to close or reposition
+			if _flank_burst_cd <= 0.0 and flat_dist > 6.5 and flat_dist < detection_range * 0.95:
+				_flank_burst_timer = randf_range(0.55, 0.95)
+				_flank_burst_cd = randf_range(3.8, 6.2)
 
 			var tactic := _resolve_tactic()
 			var shields_broken := health != null and max_shield > 0.0 and health.current_shield <= 0.0
 			var desired_vel := Vector3.ZERO
 			var right_dir := Vector3(-flat_dir.z, 0.0, flat_dir.x) * _strafe_dir
+			var juke_offset := sin(_juke_phase) * (0.48 if _telegraph_timer > 0.0 or _burst_shots_left > 0 else 0.18)
+			var juke_vec := right_dir * (move_speed * juke_offset)
 			match tactic:
 				"omnisynergy":
 					# Heavy/shielded: advances steadily behind shields with burst suppression.
-					var omni_speed := move_speed * 0.78
+					var omni_speed := move_speed * 0.82
 					if flat_dist > 14.0:
-						desired_vel = flat_dir * omni_speed + right_dir * (omni_speed * 0.12)
+						desired_vel = flat_dir * omni_speed + right_dir * (omni_speed * 0.20)
 					elif flat_dist < 8.5:
-						desired_vel = -flat_dir * (omni_speed * 0.35) + right_dir * (omni_speed * 0.25)
+						desired_vel = -flat_dir * (omni_speed * 0.35) + right_dir * (omni_speed * 0.38)
 					else:
-						desired_vel = right_dir * (omni_speed * 0.28)
+						desired_vel = right_dir * (omni_speed * 0.42)
 				"vektorcore":
 					# Recon/agile: fast lateral strafe, flanks, and seeks cover when shields break.
-					var vek_speed := move_speed * 1.25
+					var vek_speed := move_speed * 1.28
 					if shields_broken:
 						_cover_seek_timer -= delta
 						if _cover_seek_timer <= 0.0:
@@ -316,31 +353,42 @@ func _physics_process(delta: float) -> void:
 						to_cov.y = 0.0
 						desired_vel = to_cov.normalized() * vek_speed if to_cov.length() > 1.2 else right_dir * vek_speed
 					else:
-						desired_vel = right_dir * (vek_speed * 0.92)
+						desired_vel = right_dir * (vek_speed * 0.96)
 						if flat_dist > 18.0:
-							desired_vel += flat_dir * (vek_speed * 0.65)
+							desired_vel += flat_dir * (vek_speed * 0.68)
 						elif flat_dist < 9.0:
-							desired_vel -= flat_dir * (vek_speed * 0.55)
+							desired_vel -= flat_dir * (vek_speed * 0.58)
 				"nullforge":
 					# Sniper/ordnance: holds mid-to-long range and charges rail/mortar telegraphs.
-					var nf_speed := move_speed * 0.70
+					var nf_speed := move_speed * 0.74
 					if flat_dist > 30.0:
 						desired_vel = flat_dir * nf_speed
 					elif flat_dist < 18.0:
-						desired_vel = -flat_dir * nf_speed + right_dir * (nf_speed * 0.35)
+						desired_vel = -flat_dir * nf_speed + right_dir * (nf_speed * 0.42)
 					else:
-						desired_vel = right_dir * (nf_speed * 0.30)
+						desired_vel = right_dir * (nf_speed * 0.38)
 				_:
 					if flat_dist > 18.0:
-						desired_vel = flat_dir * move_speed + right_dir * (move_speed * 0.25)
+						desired_vel = flat_dir * move_speed + right_dir * (move_speed * 0.32)
 					elif flat_dist < 10.0:
-						desired_vel = -flat_dir * (move_speed * 0.55) + right_dir * (move_speed * 0.65)
+						desired_vel = -flat_dir * (move_speed * 0.55) + right_dir * (move_speed * 0.72)
 					else:
-						desired_vel = right_dir * (move_speed * 0.7)
+						desired_vel = right_dir * (move_speed * 0.76)
+
+			desired_vel += juke_vec
+			if _flank_burst_timer > 0.0:
+				var burst_dir := (flat_dir * 0.62 + right_dir * 0.78).normalized()
+				desired_vel = burst_dir * (move_speed * 1.48)
+				enemy_sprinting = true
+			if _evade_timer > 0.0:
+				var evade_vec := Vector3(-flat_dir.z, 0.0, flat_dir.x) * _evade_dir
+				desired_vel = (evade_vec * 0.92 - flat_dir * 0.25).normalized() * (move_speed * 1.65)
+				enemy_sprinting = true
 
 			var speed_mult := 0.5 if _crippled_timer > 0.0 else 1.0
-			velocity.x = move_toward(velocity.x, desired_vel.x * speed_mult, move_speed * 4.0 * delta)
-			velocity.z = move_toward(velocity.z, desired_vel.z * speed_mult, move_speed * 4.0 * delta)
+			var accel := move_speed * (8.5 if enemy_sprinting else 5.0)
+			velocity.x = move_toward(velocity.x, desired_vel.x * speed_mult, accel * delta)
+			velocity.z = move_toward(velocity.z, desired_vel.z * speed_mult, accel * delta)
 
 			# Burst suppression follow-up shots (OmniSynergy)
 			if _burst_shots_left > 0:
@@ -387,6 +435,7 @@ func _physics_process(delta: float) -> void:
 		_tick_patrol(delta, is_drone)
 
 	move_and_slide()
+	_step_enemy_locomotion(delta, is_drone, enemy_sprinting)
 
 	if _flash_timer > 0.0:
 		_flash_timer -= delta
@@ -394,6 +443,26 @@ func _physics_process(delta: float) -> void:
 			_apply_override_material(_ally_mat if faction == "ALLY" else null)
 
 	_tick_taunts(delta)
+
+
+func _face_target_smooth(target_pos: Vector3, turn_speed: float, delta: float) -> void:
+	var to_t := target_pos - global_position
+	to_t.y = 0.0
+	if to_t.length_squared() < 0.0025:
+		return
+	var target_yaw := atan2(-to_t.x, -to_t.z)
+	rotation.y = lerp_angle(rotation.y, target_yaw, clampf(delta * turn_speed, 0.0, 1.0))
+
+
+func _step_enemy_locomotion(delta: float, is_drone: bool, is_sprinting: bool) -> void:
+	if _visual_root == null or not is_instance_valid(_visual_root):
+		return
+	_loco.step(delta, _visual_root, velocity, rotation.y, {
+		"on_floor": is_on_floor() or is_drone,
+		"max_speed": maxf(move_speed, 1.0),
+		"is_sprinting": is_sprinting,
+		"is_hover": is_drone,
+	})
 
 
 func _tick_taunts(delta: float) -> void:
@@ -424,7 +493,7 @@ func _tick_patrol(delta: float, is_drone: bool) -> void:
 		var dir := Vector3(to_p.x, 0.0, to_p.z).normalized()
 		velocity.x = move_toward(velocity.x, dir.x * (move_speed * 0.45), move_speed * 2.0 * delta)
 		velocity.z = move_toward(velocity.z, dir.z * (move_speed * 0.45), move_speed * 2.0 * delta)
-		look_at(Vector3(patrol_target.x, global_position.y, patrol_target.z), Vector3.UP)
+		_face_target_smooth(patrol_target, 3.8, delta)
 	else:
 		velocity.x = move_toward(velocity.x, 0.0, move_speed * 2.0 * delta)
 		velocity.z = move_toward(velocity.z, 0.0, move_speed * 2.0 * delta)
@@ -512,6 +581,13 @@ func receive_hit(amount: float, element: int, is_crit: bool, hit_pos: Vector3) -
 	_damage_number(hit_pos, final_amount, element, is_crit, false)
 	if not _dead:
 		_process_elemental_primer(element, hit_pos, final_amount)
+		var local_hit := global_transform.basis.inverse() * (hit_pos - global_position)
+		var hit_side := 1.0 if local_hit.x >= 0.0 else -1.0
+		_loco.trigger_flinch(1.15 if is_crit else 0.78, hit_side)
+		if _evade_cd <= 0.0 and _stun_timer <= 0.0:
+			_evade_dir = -hit_side
+			_evade_timer = randf_range(0.26, 0.42)
+			_evade_cd = randf_range(1.6, 2.8)
 	if _flash_mat:
 		var elem_name := CombatVFX.element_name_from_index(element)
 		var elem_col := CombatVFX.get_element_color(elem_name)
@@ -833,6 +909,7 @@ func _fire_nullforge_shot() -> void:
 func _fire_at_target(damage_mult: float = 1.0) -> void:
 	if _target == null or not is_instance_valid(_target) or not is_inside_tree() or not _target.is_inside_tree():
 		return
+	_loco.trigger_recoil(clampf(0.8 + damage_mult * 0.3, 0.7, 1.5))
 	var origin := global_position + Vector3(0.0, body_height * 0.65, 0.0)
 	var dest := _target.global_position + Vector3(0.0, 1.0, 0.0)
 	var dist := origin.distance_to(dest)

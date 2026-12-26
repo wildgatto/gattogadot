@@ -12,6 +12,7 @@ const NpcCatalogScript = preload("res://core/npcs/npc_catalog.gd")
 const StylizedMaterialLibScript = preload("res://core/visuals/stylized_material_lib.gd")
 const StateMapBuilderScript = preload("res://core/world/state_map_builder.gd")
 const FactionReputationScript = preload("res://core/rpg/faction_reputation.gd")
+const ProceduralLocomotionScript = preload("res://core/visuals/procedural_locomotion.gd")
 
 enum ChaosState {
 	IDLE_WANDER,
@@ -54,6 +55,7 @@ var _player_in_range: bool = false
 var _player_ref: Node3D = null
 var _is_talking: bool = false
 var _base_visual_y: float = 0.0
+var _loco: ProceduralLocomotionScript = ProceduralLocomotionScript.new()
 
 
 func _ready() -> void:
@@ -110,10 +112,14 @@ func _rebuild_visuals() -> void:
 			glb.rotation.y = PI
 			_visual_root.add_child(glb)
 			_base_visual_y = _visual_root.position.y
+			_loco.reset(Vector3(0.0, _base_visual_y, 0.0), Vector3.ZERO, Vector3.ONE)
+			_loco.configure_for_ground(8.4, 0.048, 0.24)
 			_build_labels()
 			return
 
 	_build_fallback_humanoid()
+	_loco.reset(Vector3(0.0, _base_visual_y, 0.0), Vector3.ZERO, Vector3.ONE)
+	_loco.configure_for_ground(8.4, 0.048, 0.24)
 	_build_labels()
 
 
@@ -354,6 +360,7 @@ func interact(_interactor: Node = null) -> String:
 
 func react_to_chaos(event_type: String, threat_pos: Vector3) -> void:
 	_threat_pos = threat_pos
+	_loco.trigger_flinch(0.65)
 	var line := NpcCatalogScript.pick_random_line(
 		archetype.get("chaos_lines", []),
 		"Whoa, watch out!"
@@ -593,6 +600,7 @@ func _find_nearby_enemy(radius: float) -> Node3D:
 func _toss_debris_at_enemy(target: Node3D) -> void:
 	if target == null or not is_instance_valid(target) or get_tree() == null or get_tree().current_scene == null:
 		return
+	_loco.trigger_recoil(0.75)
 	var host := get_tree().current_scene
 	var proj := MeshInstance3D.new()
 	var bm := BoxMesh.new()
@@ -718,6 +726,8 @@ func _physics_process(delta: float) -> void:
 		if to_p.length_squared() > 0.01:
 			rotation.y = lerp_angle(rotation.y, atan2(-to_p.x, -to_p.z), minf(delta * 7.0, 1.0))
 		_ground_snap(delta)
+		if _visual_root != null:
+			_loco.step(delta, _visual_root, Vector3.ZERO, rotation.y, {"on_floor": true, "max_speed": 5.4})
 		return
 
 	var move_dir := Vector3.ZERO
@@ -780,11 +790,19 @@ func _physics_process(delta: float) -> void:
 	velocity.z = move_toward(velocity.z, move_dir.z * move_speed, 16.0 * delta)
 	if move_dir.length_squared() > 0.01:
 		rotation.y = lerp_angle(rotation.y, atan2(-move_dir.x, -move_dir.z), minf(delta * 6.5, 1.0))
+	elif _state == ChaosState.IDLE_WANDER and _player_ref != null and is_instance_valid(_player_ref) and _player_ref.is_inside_tree():
+		var to_p_idle := _player_ref.global_position - global_position
+		to_p_idle.y = 0.0
+		if to_p_idle.length_squared() < 49.0 and to_p_idle.length_squared() > 0.04:
+			rotation.y = lerp_angle(rotation.y, atan2(-to_p_idle.x, -to_p_idle.z), minf(delta * 3.8, 1.0))
 	_ground_snap(delta)
 	if _visual_root != null:
-		var bob_amp := 0.045 if move_speed > 0.5 else 0.018
-		var bob_freq := 10.0 if move_speed > 3.0 else (6.0 if move_speed > 0.5 else 2.4)
-		_visual_root.position.y = _base_visual_y + absf(sin(_bob_time * bob_freq)) * bob_amp
+		var is_fleeing := (_state == ChaosState.PANIC_ZIGZAG or _state == ChaosState.SEEK_COVER) and move_speed > 2.5
+		_loco.step(delta, _visual_root, velocity, rotation.y, {
+			"on_floor": true,
+			"max_speed": 5.4 if is_fleeing else 2.2,
+			"is_sprinting": is_fleeing,
+		})
 
 
 func _ground_snap(delta: float) -> void:
