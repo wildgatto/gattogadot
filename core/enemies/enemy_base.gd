@@ -386,50 +386,72 @@ func _physics_process(delta: float) -> void:
 				desired_vel = (evade_vec * 0.92 - flat_dir * 0.25).normalized() * (move_speed * 1.65)
 				enemy_sprinting = true
 
+			var los_origin := global_position + Vector3(0.0, body_height * 0.65, 0.0)
+			var los_dest := _target.global_position + Vector3(0.0, 1.0, 0.0)
+			var has_los := has_line_of_sight_to(_target, los_origin, los_dest)
+			if not has_los:
+				var probe_right := global_position + right_dir * 3.0 + Vector3(0.0, body_height * 0.65, 0.0)
+				var probe_left := global_position - right_dir * 3.0 + Vector3(0.0, body_height * 0.65, 0.0)
+				var right_clear := has_line_of_sight_to(_target, probe_right, los_dest)
+				var left_clear := has_line_of_sight_to(_target, probe_left, los_dest)
+				if left_clear and not right_clear:
+					_strafe_dir = -_strafe_dir
+					right_dir = -right_dir
+				desired_vel = (right_dir * 0.85 + flat_dir * 0.55).normalized() * (move_speed * 1.15)
+				if _flank_burst_cd <= 0.0:
+					_flank_burst_timer = 0.5
+					_flank_burst_cd = 2.4
+
 			var speed_mult := 0.5 if _crippled_timer > 0.0 else 1.0
 			var accel := move_speed * (8.5 if enemy_sprinting else 5.0)
 			velocity.x = move_toward(velocity.x, desired_vel.x * speed_mult, accel * delta)
 			velocity.z = move_toward(velocity.z, desired_vel.z * speed_mult, accel * delta)
 
-			# Burst suppression follow-up shots (OmniSynergy)
-			if _burst_shots_left > 0:
-				_burst_timer -= delta
-				if _burst_timer <= 0.0:
-					_burst_timer = 0.14
-					_burst_shots_left -= 1
-					_fire_at_target(0.65)
-
-			# Telegraph & fire visible plasma/rail/mortar shot
-			if _telegraph_timer > 0.0:
-				_telegraph_timer -= delta
-				if _muzzle_light != null:
-					_muzzle_light.light_energy = 4.5 * (1.0 - maxf(0.0, _telegraph_timer) / maxf(_telegraph_duration, 0.05))
-				if _telegraph_timer <= 0.0:
+			if not has_los:
+				_burst_shots_left = 0
+				if _telegraph_timer > 0.0:
+					_telegraph_timer = 0.0
 					if _muzzle_light != null:
 						_muzzle_light.light_energy = 0.0
-					if tactic == "nullforge":
-						_fire_nullforge_shot()
-					else:
-						_fire_at_target()
-						if tactic == "omnisynergy":
-							_burst_shots_left = 2
-							_burst_timer = 0.14
+				_attack_timer = maxf(_attack_timer, 0.2)
 			else:
-				_attack_timer -= delta
-				if _attack_timer <= 0.0 and flat_dist <= detection_range * 1.1:
-					_attack_timer = attack_interval
-					if tactic == "nullforge":
-						_telegraph_duration = 0.9
-						_telegraph_timer = 0.9
-						var origin := global_position + Vector3(0.0, body_height * 0.65, 0.0)
-						var dest := _target.global_position + Vector3(0.0, 1.0, 0.0)
-						_spawn_laser_telegraph(origin, dest, Color(1.0, 0.24, 0.14), 0.9)
-						if randf() < 0.45:
-							var ground_dest := Vector3(_target.global_position.x, _target.global_position.y - 0.85, _target.global_position.z)
-							_spawn_ground_warning_ring(ground_dest, 3.8, Color(1.0, 0.56, 0.12), 1.1)
-					else:
-						_telegraph_duration = 0.25
-						_telegraph_timer = 0.25
+				# Burst suppression follow-up shots (OmniSynergy)
+				if _burst_shots_left > 0:
+					_burst_timer -= delta
+					if _burst_timer <= 0.0:
+						_burst_timer = 0.14
+						_burst_shots_left -= 1
+						_fire_at_target(0.65)
+
+				# Telegraph & fire visible plasma/rail/mortar shot
+				if _telegraph_timer > 0.0:
+					_telegraph_timer -= delta
+					if _muzzle_light != null:
+						_muzzle_light.light_energy = 4.5 * (1.0 - maxf(0.0, _telegraph_timer) / maxf(_telegraph_duration, 0.05))
+					if _telegraph_timer <= 0.0:
+						if _muzzle_light != null:
+							_muzzle_light.light_energy = 0.0
+						if tactic == "nullforge":
+							_fire_nullforge_shot()
+						else:
+							_fire_at_target()
+							if tactic == "omnisynergy":
+								_burst_shots_left = 2
+								_burst_timer = 0.14
+				else:
+					_attack_timer -= delta
+					if _attack_timer <= 0.0 and flat_dist <= detection_range * 1.1:
+						_attack_timer = attack_interval
+						if tactic == "nullforge":
+							_telegraph_duration = 0.9
+							_telegraph_timer = 0.9
+							_spawn_laser_telegraph(los_origin, los_dest, Color(1.0, 0.24, 0.14), 0.9)
+							if randf() < 0.45:
+								var ground_dest := Vector3(_target.global_position.x, _target.global_position.y - 0.85, _target.global_position.z)
+								_spawn_ground_warning_ring(ground_dest, 3.8, Color(1.0, 0.56, 0.12), 1.1)
+						else:
+							_telegraph_duration = 0.25
+							_telegraph_timer = 0.25
 		else:
 			_tick_patrol(delta, is_drone)
 	else:
@@ -903,6 +925,52 @@ func _spawn_ground_warning_ring(ground_pos: Vector3, radius: float = 3.8, color:
 	tw.chain().tween_callback(ring.queue_free)
 
 
+static func _raycast_world_occlusion_with_space(
+	space_state: PhysicsDirectSpaceState3D,
+	from_pos: Vector3,
+	to_pos: Vector3,
+	target_node: Node3D,
+	exclude_rids: Array[RID]
+) -> Dictionary:
+	if space_state == null or from_pos.distance_squared_to(to_pos) < 0.0001:
+		return {}
+	var query := PhysicsRayQueryParameters3D.create(from_pos, to_pos, 1)
+	query.exclude = exclude_rids
+	var hit: Dictionary = space_state.intersect_ray(query)
+	if hit.is_empty():
+		return {}
+	var collider: Object = hit.get("collider", null)
+	if target_node != null and is_instance_valid(target_node):
+		if collider == target_node:
+			return {}
+		if collider is Node and target_node.is_ancestor_of(collider as Node):
+			return {}
+	return hit
+
+
+func _raycast_world_occlusion(from_pos: Vector3, to_pos: Vector3, target_node: Node3D = null) -> Dictionary:
+	if not is_inside_tree():
+		return {}
+	var w3d := get_world_3d()
+	if w3d == null:
+		return {}
+	var excl: Array[RID] = [get_rid()]
+	return _raycast_world_occlusion_with_space(w3d.direct_space_state, from_pos, to_pos, target_node, excl)
+
+
+func has_line_of_sight_to(target_node: Node3D, from_pos: Vector3, to_pos: Vector3) -> bool:
+	if not is_inside_tree() or get_world_3d() == null:
+		return false
+	var hit := _raycast_world_occlusion(from_pos, to_pos, target_node)
+	return hit.is_empty()
+
+
+func _spawn_wall_impact_spark(parent: Node3D, hit_pos: Vector3, hit_normal: Vector3) -> void:
+	if parent == null or not is_instance_valid(parent) or not parent.is_inside_tree():
+		return
+	CombatVFX.spawn_hit_sparks(parent, hit_pos, hit_normal, "KINETIC", false)
+
+
 func _fire_nullforge_shot() -> void:
 	_fire_at_target(1.65)
 
@@ -912,7 +980,11 @@ func _fire_at_target(damage_mult: float = 1.0) -> void:
 		return
 	_loco.trigger_recoil(clampf(0.8 + damage_mult * 0.3, 0.7, 1.5))
 	var origin := global_position + Vector3(0.0, body_height * 0.65, 0.0)
-	var dest := _target.global_position + Vector3(0.0, 1.0, 0.0)
+	var target_dest := _target.global_position + Vector3(0.0, 1.0, 0.0)
+	var launch_hit := _raycast_world_occlusion(origin, target_dest, _target)
+	var blocked_at_launch := not launch_hit.is_empty()
+	var dest: Vector3 = (launch_hit.get("position", target_dest) as Vector3) if blocked_at_launch else target_dest
+	var launch_normal: Vector3 = (launch_hit.get("normal", Vector3.UP) as Vector3) if blocked_at_launch else Vector3.UP
 	var dist := origin.distance_to(dest)
 
 	# Visible glowing plasma bolt
@@ -937,14 +1009,28 @@ func _fire_at_target(damage_mult: float = 1.0) -> void:
 		tw.tween_property(bolt, "global_position", dest, flight_time)
 		var target_ref := _target
 		var dmg := attack_damage * damage_mult * (0.6 if _disarmed_timer > 0.0 else 1.0)
+		var excl_rids: Array[RID] = [get_rid()]
 		tw.tween_callback(func() -> void:
 			if is_instance_valid(bolt):
 				bolt.queue_free()
-			if is_instance_valid(target_ref) and target_ref.has_method("receive_damage"):
+			if blocked_at_launch:
+				if is_instance_valid(parent) and parent is Node3D and parent.is_inside_tree():
+					CombatVFX.spawn_hit_sparks(parent as Node3D, dest, launch_normal, "KINETIC", false)
+				return
+			if is_instance_valid(target_ref) and target_ref.is_inside_tree() and target_ref.has_method("receive_damage"):
 				if target_ref.global_position.distance_to(dest) < 3.2:
+					var arrival_dest := target_ref.global_position + Vector3(0.0, 1.0, 0.0)
+					var w3d: World3D = parent.get_world_3d() if (is_instance_valid(parent) and parent is Node3D and parent.is_inside_tree()) else null
+					if w3d != null:
+						var arrival_hit := EnemyBase._raycast_world_occlusion_with_space(w3d.direct_space_state, origin, arrival_dest, target_ref, excl_rids)
+						if not arrival_hit.is_empty():
+							var wall_pt: Vector3 = arrival_hit.get("position", dest) as Vector3
+							var wall_n: Vector3 = arrival_hit.get("normal", Vector3.UP) as Vector3
+							CombatVFX.spawn_hit_sparks(parent as Node3D, wall_pt, wall_n, "KINETIC", false)
+							return
 					target_ref.receive_damage(dmg, WeaponData.Element.KINETIC, origin)
 		)
-	elif _target.has_method("receive_damage"):
+	elif not blocked_at_launch and _target.has_method("receive_damage"):
 		_target.receive_damage(attack_damage * damage_mult * (0.6 if _disarmed_timer > 0.0 else 1.0), WeaponData.Element.KINETIC, origin)
 
 

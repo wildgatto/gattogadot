@@ -358,11 +358,24 @@ func _tick_boss_telegraphed_attacks(delta: float) -> void:
 	_boss_attack_timer -= delta
 	if _boss_attack_timer > 0.0:
 		return
-	_boss_attack_timer = maxf(2.6, 5.2 - float(boss_phase - 1) * 0.85)
-	_boss_attack_index += 1
-	if _boss_attack_index % 2 == 1:
+	var origin := global_position + Vector3(0.0, body_height * 0.72, 0.0)
+	var dest := _target.global_position + Vector3(0.0, 1.0, 0.0)
+	var has_los := has_line_of_sight_to(_target, origin, dest)
+	var next_index := _boss_attack_index + 1
+	if next_index % 2 == 1:
+		var flat_dist := Vector2(_target.global_position.x - global_position.x, _target.global_position.z - global_position.z).length()
+		if not has_los and flat_dist > 10.0:
+			_boss_attack_timer = 0.45
+			return
+		_boss_attack_index = next_index
+		_boss_attack_timer = maxf(2.6, 5.2 - float(boss_phase - 1) * 0.85)
 		_perform_telegraphed_aoe_slam()
 	else:
+		if not has_los:
+			_boss_attack_timer = 0.45
+			return
+		_boss_attack_index = next_index
+		_boss_attack_timer = maxf(2.6, 5.2 - float(boss_phase - 1) * 0.85)
 		_perform_telegraphed_beam_attack()
 
 
@@ -382,7 +395,8 @@ func _perform_telegraphed_aoe_slam() -> void:
 		if player != null and is_instance_valid(player) and player.is_inside_tree():
 			var d := Vector2(player.global_position.x - slam_center.x, player.global_position.z - slam_center.z).length()
 			if d <= slam_radius and player.has_method("receive_damage"):
-				player.receive_damage(dmg, WeaponData.Element.INCENDIARY, slam_center)
+				if has_line_of_sight_to(player, slam_center + Vector3(0.0, 0.8, 0.0), player.global_position + Vector3(0.0, 1.0, 0.0)):
+					player.receive_damage(dmg, WeaponData.Element.INCENDIARY, slam_center)
 	)
 
 
@@ -390,7 +404,10 @@ func _perform_telegraphed_beam_attack() -> void:
 	if not is_inside_tree() or get_tree() == null or _target == null or not is_instance_valid(_target) or not _target.is_inside_tree():
 		return
 	var origin := global_position + Vector3(0.0, body_height * 0.72, 0.0)
-	var locked_dest := _target.global_position + Vector3(0.0, 1.0, 0.0)
+	var target_dest := _target.global_position + Vector3(0.0, 1.0, 0.0)
+	if not has_line_of_sight_to(_target, origin, target_dest):
+		return
+	var locked_dest := target_dest
 	var telegraph_time := 1.05
 	_spawn_laser_telegraph(origin, locked_dest, resource_color, telegraph_time)
 	_spawn_ground_warning_ring(Vector3(locked_dest.x, locked_dest.y - 0.9, locked_dest.z), 3.4, resource_color, telegraph_time)
@@ -398,12 +415,21 @@ func _perform_telegraphed_beam_attack() -> void:
 	get_tree().create_timer(telegraph_time).timeout.connect(func() -> void:
 		if _dead or not is_inside_tree() or get_tree() == null:
 			return
-		_spawn_laser_telegraph(origin, locked_dest, Color(1.0, 0.95, 0.85), 0.25)
-		_spawn_combo_burst(locked_dest, resource_color, 3.2)
+		var fire_origin := global_position + Vector3(0.0, body_height * 0.72, 0.0)
 		var player := get_tree().get_first_node_in_group("player") as Node3D
+		var hit := _raycast_world_occlusion(fire_origin, locked_dest, player)
+		var beam_end: Vector3 = (hit.get("position", locked_dest) as Vector3) if not hit.is_empty() else locked_dest
+		_spawn_laser_telegraph(fire_origin, beam_end, Color(1.0, 0.95, 0.85), 0.25)
+		if not hit.is_empty():
+			var scene_host := get_tree().current_scene as Node3D
+			if scene_host != null:
+				CombatVFX.spawn_hit_sparks(scene_host, beam_end, hit.get("normal", Vector3.UP) as Vector3, "SHOCK", false)
+			return
+		_spawn_combo_burst(beam_end, resource_color, 3.2)
 		if player != null and is_instance_valid(player) and player.is_inside_tree():
-			if player.global_position.distance_to(locked_dest) <= 3.6 and player.has_method("receive_damage"):
-				player.receive_damage(dmg, WeaponData.Element.SHOCK, origin)
+			if player.global_position.distance_to(beam_end) <= 3.6 and player.has_method("receive_damage"):
+				if has_line_of_sight_to(player, fire_origin, player.global_position + Vector3(0.0, 1.0, 0.0)):
+					player.receive_damage(dmg, WeaponData.Element.SHOCK, fire_origin)
 	)
 
 

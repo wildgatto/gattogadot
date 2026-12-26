@@ -12,8 +12,23 @@ const CodexAchievementsScript = preload("res://core/progression/codex_achievemen
 const SidekickCatalogScript = preload("res://core/companions/sidekick_catalog.gd")
 const GLBModelLoaderScript = preload("res://core/world/glb_model_loader.gd")
 const ProceduralLocomotionScript = preload("res://core/visuals/procedural_locomotion.gd")
+const WeaponViewmodelScript = preload("res://core/combat/weapon_viewmodel.gd")
+const StylizedMaterialLibScript = preload("res://core/visuals/stylized_material_lib.gd")
 const TARGET_HEIGHT: float = 1.8
 const PRESIDENT_GLB_TARGET_HEIGHT: float = 1.85
+const DEFAULT_WORLD_WEAPON_LENGTH: float = 0.92
+const WORLD_WEAPON_TARGET_LENGTHS: Dictionary = {
+	"scatter_shotgun": 0.95,
+	"rail_sniper": 1.05,
+	"plasma_launcher": 1.02,
+	"volt_smg": 0.85,
+	"assault_rifle": 0.95,
+	"revolver_handcannon": 0.85,
+	"rotary_minigun": 1.05,
+	"cryo_emitter": 0.94,
+	"shock_blade": 0.88,
+	"harvester_gauntlet": 0.85,
+}
 
 const STARTER_SKINS: Array[Dictionary] = [
 	{
@@ -116,8 +131,12 @@ var _weapon_elem_mat: StandardMaterial3D = null
 var _thruster_outer_mat: StandardMaterial3D = null
 var _thruster_inner_mat: StandardMaterial3D = null
 
-# Procedural weapon silhouette pieces
+# World weapon silhouette pieces (GLB preferred, procedural fallback)
 var _weapon_mesh_root: Node3D = null
+var _weapon_glb_node: Node3D = null
+var _weapon_using_glb: bool = false
+var _current_weapon_archetype: String = ""
+var _weapon_glb_rim_mats: Array[ShaderMaterial] = []
 var _weapon_barrel: MeshInstance3D = null
 var _weapon_receiver: MeshInstance3D = null
 var _weapon_stock: MeshInstance3D = null
@@ -463,21 +482,181 @@ func _build_jetpack_thruster_fx() -> void:
 			(n as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
+static func _weapon_glb_exists(path: String) -> bool:
+	if path.is_empty():
+		return false
+	return ResourceLoader.exists(path) or FileAccess.file_exists(ProjectSettings.globalize_path(path)) or FileAccess.file_exists(path)
+
+
+static func _resolve_world_weapon_glb_path(archetype: String) -> String:
+	if WeaponViewmodelScript.ARCHETYPE_GLBS.has(archetype):
+		var arch_path := str(WeaponViewmodelScript.ARCHETYPE_GLBS[archetype])
+		if _weapon_glb_exists(arch_path):
+			return arch_path
+	var preferred := AssetResolver.list_preferred_models(
+		AssetResolver.DIR_WEAPONS,
+		["*hero_shock_rifle*", "*AssaultRifle*", "*Rifle*", "*SciFi*", "*SMG*", "*Shotgun*", "*Pistol*"],
+		WeaponViewmodelScript.EXCLUDED_PART_PATTERNS
+	)
+	for path in preferred:
+		if _weapon_glb_exists(path):
+			return path
+	var all_weapons := AssetResolver.list_models(AssetResolver.DIR_WEAPONS)
+	for path in all_weapons:
+		if _weapon_glb_exists(path):
+			return path
+	return ""
+
+
+static func _get_world_weapon_target_length(archetype: String) -> float:
+	if WORLD_WEAPON_TARGET_LENGTHS.has(archetype):
+		return float(WORLD_WEAPON_TARGET_LENGTHS[archetype])
+	return DEFAULT_WORLD_WEAPON_LENGTH
+
+
 func _build_world_weapon_mesh() -> void:
+	if _weapon_mesh_root != null and is_instance_valid(_weapon_mesh_root):
+		if _weapon_mesh_root.get_parent() != null:
+			_weapon_mesh_root.get_parent().remove_child(_weapon_mesh_root)
+		_weapon_mesh_root.queue_free()
 	_weapon_mesh_root = Node3D.new()
 	_weapon_mesh_root.name = "WorldWeaponSilhouette"
 	world_weapon_mount.add_child(_weapon_mesh_root)
-
-	_weapon_receiver = _add_box(_weapon_mesh_root, "Receiver", Vector3(0.075, 0.115, 0.42), Vector3(0.0, 0.0, -0.16), _weapon_body_mat)
-	_weapon_stock = _add_box(_weapon_mesh_root, "Stock", Vector3(0.06, 0.095, 0.20), Vector3(0.0, -0.015, 0.14), _armor_white_mat)
-	_weapon_barrel = _add_cyl(_weapon_mesh_root, "Barrel", 0.022, 0.026, 0.34, Vector3(0.0, 0.022, -0.50), _joint_dark_mat, Vector3(90.0, 0.0, 0.0), 10)
-	_weapon_mag = _add_box(_weapon_mesh_root, "Magazine", Vector3(0.05, 0.14, 0.08), Vector3(0.0, -0.11, -0.19), _weapon_trim_mat, Vector3(12.0, 0.0, 0.0))
-	_weapon_strip = _add_box(_weapon_mesh_root, "ElementStrip", Vector3(0.082, 0.024, 0.36), Vector3(0.0, 0.036, -0.22), _weapon_elem_mat)
 
 	muzzle_point = Marker3D.new()
 	muzzle_point.name = "MuzzlePoint"
 	muzzle_point.position = Vector3(0.0, 0.022, -0.68)
 	_weapon_mesh_root.add_child(muzzle_point)
+
+	_swap_world_weapon_model("")
+
+
+func _clear_world_weapon_geometry() -> void:
+	_weapon_glb_node = null
+	_weapon_using_glb = false
+	_weapon_glb_rim_mats.clear()
+	_weapon_receiver = null
+	_weapon_stock = null
+	_weapon_barrel = null
+	_weapon_mag = null
+	_weapon_strip = null
+	if _weapon_mesh_root == null:
+		return
+	for child in _weapon_mesh_root.get_children():
+		if child == muzzle_point:
+			continue
+		_weapon_mesh_root.remove_child(child)
+		child.queue_free()
+
+
+func _swap_world_weapon_model(archetype: String) -> void:
+	_current_weapon_archetype = archetype
+	_clear_world_weapon_geometry()
+	var glb_path := _resolve_world_weapon_glb_path(archetype)
+	if not glb_path.is_empty():
+		var glb_node := GLBModelLoaderScript.load_glb(glb_path)
+		if glb_node != null:
+			_weapon_glb_node = glb_node
+			_weapon_glb_node.name = "WorldWeaponGLB"
+			_weapon_using_glb = true
+			_weapon_mesh_root.add_child(_weapon_glb_node)
+			var target_len := _get_world_weapon_target_length(archetype)
+			var bounds := _orient_and_scale_world_weapon(_weapon_glb_node, target_len)
+			AssetResolver.apply_cel_style(_weapon_glb_node, _active_element_color)
+			StylizedMaterialLibScript.apply_ink_outline_recursive(_weapon_glb_node, 0.012)
+			_collect_world_weapon_rim_mats(_weapon_glb_node)
+
+			# Subtle elemental accent rail along the top of the receiver so element swaps read clearly even on textured GLBs
+			var strip_len := clampf(target_len * 0.28, 0.16, 0.30)
+			var strip_y := bounds.position.y + bounds.size.y * 0.72 if bounds.size.y > 0.02 else 0.05
+			var strip_z := bounds.position.z + bounds.size.z * 0.50 if bounds.size.z > 0.05 else -target_len * 0.32
+			_weapon_strip = _add_box(
+				_weapon_mesh_root,
+				"WorldWeaponElementAccent",
+				Vector3(0.026, 0.018, strip_len),
+				Vector3(0.0, strip_y, strip_z),
+				_weapon_elem_mat
+			)
+
+			# Place muzzle_point at embedded marker if present, otherwise at the -Z barrel tip
+			var found_muzzle := false
+			for marker_name in ["MuzzlePoint", "Muzzle", "BarrelTip"]:
+				var found := _weapon_glb_node.find_child(marker_name, true, false)
+				if found is Node3D:
+					var xf := Transform3D.IDENTITY
+					var cur: Node = found
+					while cur != null and cur != _weapon_mesh_root:
+						if cur is Node3D:
+							xf = (cur as Node3D).transform * xf
+						cur = cur.get_parent()
+					muzzle_point.position = xf.origin
+					found_muzzle = true
+					break
+			if not found_muzzle:
+				var tip_z := bounds.position.z if bounds.size.z > 0.01 else -(target_len * 0.74)
+				var tip_y := (bounds.position.y + bounds.size.y * 0.56) if bounds.size.y > 0.01 else 0.03
+				muzzle_point.position = Vector3(0.0, tip_y, tip_z - 0.02)
+			return
+
+	# Fallback primitive box weapon only when zero weapon GLBs exist
+	_weapon_receiver = _add_box(_weapon_mesh_root, "Receiver", Vector3(0.075, 0.115, 0.42), Vector3(0.0, 0.0, -0.16), _weapon_body_mat)
+	_weapon_stock = _add_box(_weapon_mesh_root, "Stock", Vector3(0.06, 0.095, 0.20), Vector3(0.0, -0.015, 0.14), _armor_white_mat)
+	_weapon_barrel = _add_cyl(_weapon_mesh_root, "Barrel", 0.022, 0.026, 0.34, Vector3(0.0, 0.022, -0.50), _joint_dark_mat, Vector3(90.0, 0.0, 0.0), 10)
+	_weapon_mag = _add_box(_weapon_mesh_root, "Magazine", Vector3(0.05, 0.14, 0.08), Vector3(0.0, -0.11, -0.19), _weapon_trim_mat, Vector3(12.0, 0.0, 0.0))
+	_weapon_strip = _add_box(_weapon_mesh_root, "ElementStrip", Vector3(0.082, 0.024, 0.36), Vector3(0.0, 0.036, -0.22), _weapon_elem_mat)
+	if muzzle_point != null:
+		muzzle_point.position = Vector3(0.0, 0.022, -0.68)
+
+
+func _orient_and_scale_world_weapon(root: Node3D, target_length: float) -> AABB:
+	if root == null or target_length <= 0.0:
+		return AABB()
+	var raw_bounds := _compute_combined_aabb(root, Transform3D.IDENTITY)
+	if raw_bounds.size.length_squared() < 0.000001:
+		return AABB()
+	var horizontal_len := maxf(raw_bounds.size.x, raw_bounds.size.z)
+	if horizontal_len <= 0.001:
+		return AABB()
+	root.rotation = Vector3.ZERO
+	if raw_bounds.size.x > raw_bounds.size.z:
+		root.rotation.y += PI * 0.5
+	# Align barrel forward toward -Z to match WeaponViewmodel and right-hand grip orientation
+	root.rotation.y += PI
+	var factor := target_length / horizontal_len
+	root.scale = Vector3.ONE * factor
+	root.position = Vector3.ZERO
+	var scaled_bounds := _compute_combined_aabb(root, Transform3D.IDENTITY)
+	if scaled_bounds.size.length_squared() < 0.000001:
+		return AABB()
+	# Center X/Y near the right hand and shift Z so grip sits around z=0 and barrel extends toward -Z
+	var center := scaled_bounds.position + scaled_bounds.size * 0.5
+	var desired_back_z := target_length * 0.24
+	var offset := Vector3(
+		-center.x,
+		-center.y + 0.02,
+		desired_back_z - (scaled_bounds.position.z + scaled_bounds.size.z)
+	)
+	root.position = offset
+	return AABB(scaled_bounds.position + offset, scaled_bounds.size)
+
+
+func _collect_world_weapon_rim_mats(node: Node) -> void:
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		if mi.mesh != null:
+			for i in range(mi.mesh.get_surface_count()):
+				var mat := mi.get_active_material(i)
+				if mat is ShaderMaterial:
+					var dup := (mat as ShaderMaterial).duplicate() as ShaderMaterial
+					if dup != null:
+						mi.set_surface_override_material(i, dup)
+						_weapon_glb_rim_mats.append(dup)
+	for child in node.get_children():
+		_collect_world_weapon_rim_mats(child)
+
+
+func is_weapon_using_glb() -> bool:
+	return _weapon_using_glb
 
 
 static func get_starter_skins() -> Array[Dictionary]:
@@ -1025,7 +1204,7 @@ func _collect_geometry_nodes() -> void:
 
 
 func _collect_geometry_recursive(node: Node) -> void:
-	if node in _thruster_nodes:
+	if node is Node3D and _thruster_nodes.has(node as Node3D):
 		return
 	if node is GeometryInstance3D:
 		_geometry_nodes.append(node as GeometryInstance3D)
@@ -1084,7 +1263,20 @@ func set_weapon_data(weapon: ProceduralWeaponData) -> void:
 		_weapon_elem_mat.albedo_color = _active_element_color
 		_weapon_elem_mat.emission = _active_element_color
 
-	# Adjust silhouette proportions loosely by weapon archetype / stats
+	var archetype := WeaponViewmodelScript.resolve_weapon_archetype(weapon)
+	if archetype != _current_weapon_archetype or (_weapon_glb_node == null and _weapon_receiver == null):
+		_swap_world_weapon_model(archetype)
+		_collect_geometry_nodes()
+		set_first_person_shadows_only(_shadows_only)
+
+	if _weapon_using_glb:
+		for rim_mat in _weapon_glb_rim_mats:
+			if is_instance_valid(rim_mat):
+				rim_mat.set_shader_parameter("rim_color", _active_element_color)
+				rim_mat.set_shader_parameter("emission_color", _active_element_color)
+		return
+
+	# Adjust procedural fallback silhouette proportions loosely by weapon archetype / stats
 	var dname := weapon.display_name.to_lower()
 	var barrel_scale := 1.0
 	var body_scale := Vector3.ONE

@@ -22,6 +22,7 @@ const LootPickupScene: PackedScene = preload("res://core/combat/loot_pickup.tscn
 const StateMapBuilderScript = preload("res://core/world/state_map_builder.gd")
 const GamepadInputManagerScript = preload("res://core/input/gamepad_input_manager.gd")
 
+const VEHICLES_DIR: String = "res://packs/base_campaign/assets/models/vehicles"
 const CIVILIAN_SEDAN_GLB_PATHS: Array[String] = [
 	"res://packs/base_campaign/assets/models/vehicles/veh_civilian_sedan.glb",
 	"res://models/vehicles/veh_civilian_sedan.glb",
@@ -214,6 +215,9 @@ var _look_pitch: float = 0.0
 var _wheel_spin: float = 0.0
 var _siren_time: float = 0.0
 var _brake_factor: float = 1.0
+static var _discovered_vehicle_glbs: Array[String] = []
+static var _glb_discovery_done: bool = false
+
 var _using_glb: bool = false
 
 var _visual_root: Node3D = null
@@ -431,59 +435,238 @@ func _build_visuals() -> void:
 				_build_procedural_civilian()
 
 
+static func _glb_file_exists(path: String) -> bool:
+	if path.is_empty():
+		return false
+	var gpath := ProjectSettings.globalize_path(path)
+	return ResourceLoader.exists(path) or FileAccess.file_exists(gpath) or FileAccess.file_exists(path)
+
+
+static func _discover_all_vehicle_glbs() -> Array[String]:
+	if _glb_discovery_done:
+		return _discovered_vehicle_glbs
+	_glb_discovery_done = true
+	_discovered_vehicle_glbs.clear()
+	var seen: Dictionary = {}
+	var search_dirs: Array[String] = [
+		VEHICLES_DIR,
+		AssetResolver.DIR_CONVOY_HAULER,
+		AssetResolver.DIR_HOVER_BIKE,
+	]
+	for d in search_dirs:
+		for path in AssetResolver.list_models(d):
+			if not seen.has(path):
+				seen[path] = true
+				_discovered_vehicle_glbs.append(path)
+		var dir := DirAccess.open(d)
+		if dir != null:
+			dir.list_dir_begin()
+			var fname := dir.get_next()
+			while not fname.is_empty():
+				if not dir.current_is_dir():
+					var lower := fname.to_lower()
+					if lower.ends_with(".glb") or lower.ends_with(".gltf"):
+						var full_path := d.path_join(fname)
+						if not seen.has(full_path):
+							seen[full_path] = true
+							_discovered_vehicle_glbs.append(full_path)
+				fname = dir.get_next()
+			dir.list_dir_end()
+	_discovered_vehicle_glbs.sort()
+	return _discovered_vehicle_glbs
+
+
+static func _is_air_vehicle_glb(path: String) -> bool:
+	return path.get_file().to_lower().begins_with("air_")
+
+
+static func _is_bike_glb(path: String) -> bool:
+	var f := path.get_file().to_lower()
+	return "bike" in f or "cycle" in f or "motor" in f
+
+
+static func _is_heavy_glb(path: String) -> bool:
+	var f := path.get_file().to_lower()
+	return "hauler" in f or "convoy" in f or "truck" in f or "bus" in f or "apc" in f or "cargo_lifter" in f
+
+
+static func _pick_fallback_vehicle_glb(size_class: String, variant_hint: String = "") -> String:
+	var all_glbs := _discover_all_vehicle_glbs()
+	if all_glbs.is_empty():
+		return ""
+	var ground_all: Array[String] = []
+	for p in all_glbs:
+		if not _is_air_vehicle_glb(p):
+			ground_all.append(p)
+	var pool_tier_1: Array[String] = []
+	var pool_tier_2: Array[String] = []
+	var pool_tier_3: Array[String] = []
+	var hint_tokens := variant_hint.to_lower().split("_", false)
+
+	match size_class:
+		"heavy":
+			for p in ground_all:
+				if _is_heavy_glb(p):
+					pool_tier_1.append(p)
+				elif not _is_bike_glb(p):
+					pool_tier_2.append(p)
+			for p in all_glbs:
+				if _is_air_vehicle_glb(p) and ("cargo" in p.get_file().to_lower() or "lifter" in p.get_file().to_lower()):
+					pool_tier_3.append(p)
+		"bike":
+			for p in ground_all:
+				var fl := p.get_file().to_lower()
+				if _is_bike_glb(p):
+					pool_tier_1.append(p)
+				elif "skimmer" in fl or "rover" in fl:
+					pool_tier_2.append(p)
+		_:
+			for p in ground_all:
+				var fl := p.get_file().to_lower()
+				var hint_hit := false
+				for tok in hint_tokens:
+					if tok.length() >= 3 and tok in fl:
+						hint_hit = true
+						break
+				if hint_hit:
+					pool_tier_1.append(p)
+				elif not _is_bike_glb(p) and not _is_heavy_glb(p):
+					pool_tier_2.append(p)
+				elif not _is_bike_glb(p):
+					pool_tier_3.append(p)
+
+	var chosen_pool: Array[String] = []
+	if not pool_tier_1.is_empty():
+		chosen_pool = pool_tier_1
+	elif not pool_tier_2.is_empty():
+		chosen_pool = pool_tier_2
+	elif not pool_tier_3.is_empty():
+		chosen_pool = pool_tier_3
+	elif not ground_all.is_empty():
+		chosen_pool = ground_all
+	else:
+		chosen_pool = all_glbs
+
+	if chosen_pool.size() == 1:
+		return chosen_pool[0]
+	var idx := (absi(variant_hint.hash()) % chosen_pool.size()) if not variant_hint.is_empty() else (randi() % chosen_pool.size())
+	return chosen_pool[idx]
+
+
+func _apply_vehicle_style(node: Node3D, paint: Color, accent: Color) -> void:
+	AssetResolver.apply_cel_style(node, accent)
+	var stack: Array[Node] = [node]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		if cur is MeshInstance3D:
+			var mi := cur as MeshInstance3D
+			if mi.mesh != null:
+				for s in range(mi.mesh.get_surface_count()):
+					var mat := mi.get_active_material(s)
+					if mat is BaseMaterial3D:
+						var dup := (mat as BaseMaterial3D).duplicate() as BaseMaterial3D
+						if dup != null:
+							if dup is StandardMaterial3D:
+								var std := dup as StandardMaterial3D
+								if std.albedo_texture != null:
+									std.albedo_color = Color.WHITE.lerp(paint, 0.34)
+								else:
+									std.albedo_color = std.albedo_color.lerp(paint, 0.45)
+								if std.emission_enabled:
+									std.emission = std.emission.lerp(accent, 0.55)
+							StylizedMaterialLibScript.apply_ink_outline(dup, 0.020)
+							mi.set_surface_override_material(s, dup)
+					elif mat is ShaderMaterial:
+						var smat := (mat as ShaderMaterial).duplicate() as ShaderMaterial
+						if smat != null:
+							smat.set_shader_parameter("rim_color", accent)
+							mi.set_surface_override_material(s, smat)
+		for ch in cur.get_children():
+			stack.append(ch)
+
+
+func _instantiate_vehicle_glb(path: String, target_height: float, max_footprint: float, paint: Color, accent: Color) -> Node3D:
+	if not _glb_file_exists(path):
+		return null
+	var node := GLBModelLoader.load_glb(path)
+	if node == null:
+		return null
+	GLBModelLoader.auto_scale_and_ground_footprint(node, target_height, max_footprint, true)
+	_apply_vehicle_style(node, paint, accent)
+	return node
+
+
 func _load_vehicle_glb_from_paths(paths: Array[String], target_height: float, max_footprint: float, accent: Color) -> Node3D:
 	for path in paths:
-		var gpath := ProjectSettings.globalize_path(path)
-		if ResourceLoader.exists(path) or FileAccess.file_exists(gpath) or FileAccess.file_exists(path):
-			var node := GLBModelLoader.load_glb(path)
-			if node != null:
-				GLBModelLoader.auto_scale_and_ground_footprint(node, target_height, max_footprint, true)
-				AssetResolver.apply_cel_style(node, accent)
-				StylizedMaterialLibScript.apply_ink_outline_recursive(node, 0.020)
-				return node
+		var node := _instantiate_vehicle_glb(path, target_height, max_footprint, _paint_color, accent)
+		if node != null:
+			return node
 	return null
 
 
 func _try_load_glb_for_archetype() -> Node3D:
+	var target_h := _collider_size.y
+	var max_fp := _collider_size.z
+
 	if archetype == Archetype.HAULER:
-		var models := AssetResolver.list_models(AssetResolver.DIR_CONVOY_HAULER)
-		if not models.is_empty():
-			var node := GLBModelLoader.load_glb(models[0])
-			if node != null:
-				GLBModelLoader.auto_scale_and_ground(node, 2.75)
-				AssetResolver.apply_cel_style(node, _accent_color)
-				return node
+		var hauler_models := AssetResolver.list_models(AssetResolver.DIR_CONVOY_HAULER)
+		if not hauler_models.is_empty():
+			var hnode := _instantiate_vehicle_glb(hauler_models[0], target_h, max_fp, _paint_color, _accent_color)
+			if hnode != null:
+				return hnode
+		var hfallback := _pick_fallback_vehicle_glb("heavy", "hauler")
+		if not hfallback.is_empty():
+			return _instantiate_vehicle_glb(hfallback, target_h, max_fp, _paint_color, _accent_color)
 		return null
 
 	if archetype == Archetype.PATROL:
 		if is_swat_apc:
-			var apc := _load_vehicle_glb_from_paths(SWAT_APC_GLB_PATHS, _collider_size.y, _collider_size.z, _accent_color)
+			var apc := _load_vehicle_glb_from_paths(SWAT_APC_GLB_PATHS, target_h, max_fp, _accent_color)
 			if apc != null:
 				return apc
-		var cruiser := _load_vehicle_glb_from_paths(CORP_CRUISER_GLB_PATHS, _collider_size.y, _collider_size.z, _accent_color)
+		var cruiser := _load_vehicle_glb_from_paths(CORP_CRUISER_GLB_PATHS, target_h, max_fp, _accent_color)
 		if cruiser != null:
 			return cruiser
-		return _load_vehicle_glb_from_paths(ROVER_GLB_PATHS, 1.95, _collider_size.z, _accent_color)
+		var rover := _load_vehicle_glb_from_paths(ROVER_GLB_PATHS, target_h, max_fp, _accent_color)
+		if rover != null:
+			return rover
+		var pclass := "heavy" if is_swat_apc else "sedan"
+		var phint := "apc" if is_swat_apc else "cruiser_rover"
+		var pfallback := _pick_fallback_vehicle_glb(pclass, phint)
+		if not pfallback.is_empty():
+			return _instantiate_vehicle_glb(pfallback, target_h, max_fp, _paint_color, _accent_color)
+		return null
 
 	if not civilian_variant_id.is_empty() and CIVILIAN_VARIANT_SPECS.has(civilian_variant_id):
 		var vspec: Dictionary = CIVILIAN_VARIANT_SPECS[civilian_variant_id]
 		var vglb: String = str(vspec.get("glb", ""))
 		if not vglb.is_empty():
-			var vnode := _load_vehicle_glb_from_paths([vglb], _collider_size.y, _collider_size.z, _paint_color)
+			var vnode := _instantiate_vehicle_glb(vglb, target_h, max_fp, _paint_color, _accent_color)
 			if vnode != null:
 				return vnode
 
-	if use_hover_bike_variant:
+	if use_hover_bike_variant or civilian_variant_id == "cyber_motorcycle":
 		var bike_models := AssetResolver.list_models(AssetResolver.DIR_HOVER_BIKE)
 		if not bike_models.is_empty():
-			var bnode := GLBModelLoader.load_glb(bike_models[0])
+			var bnode := _instantiate_vehicle_glb(bike_models[0], target_h, max_fp, _paint_color, _accent_color)
 			if bnode != null:
-				GLBModelLoader.auto_scale_and_ground(bnode, 1.25)
-				AssetResolver.apply_cel_style(bnode, _paint_color)
 				return bnode
+		var bfallback := _pick_fallback_vehicle_glb("bike", "bike_cycle")
+		if not bfallback.is_empty():
+			return _instantiate_vehicle_glb(bfallback, target_h, max_fp, _paint_color, _accent_color)
 		return null
 
-	return _load_vehicle_glb_from_paths(CIVILIAN_SEDAN_GLB_PATHS, _collider_size.y, _collider_size.z, _paint_color)
+	var sedan := _load_vehicle_glb_from_paths(CIVILIAN_SEDAN_GLB_PATHS, target_h, max_fp, _accent_color)
+	if sedan != null:
+		return sedan
+
+	var size_class := "sedan"
+	if civilian_variant_id == "cargo_box_truck" or civilian_variant_id == "city_bus":
+		size_class = "heavy"
+	var cfallback := _pick_fallback_vehicle_glb(size_class, civilian_variant_id)
+	if not cfallback.is_empty():
+		return _instantiate_vehicle_glb(cfallback, target_h, max_fp, _paint_color, _accent_color)
+	return null
 
 
 func set_civilian_variant(variant_id: String) -> void:
