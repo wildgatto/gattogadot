@@ -232,14 +232,16 @@ static func spawn_muzzle_flash(
 		light.visible = true
 		light.global_position = world_pos
 		var light_id := light.get_instance_id()
+		var light_ref: WeakRef = weakref(light)
 		var ltw := light.create_tween()
 		ltw.set_ignore_time_scale(true)
 		ltw.tween_property(light, "light_energy", 0.0, eff_dur)
 		ltw.tween_callback(func() -> void:
 			_busy_lights[light_id] = false
-			if is_instance_valid(light):
-				light.visible = false
-				light.light_energy = 0.0
+			var l := light_ref.get_ref() as OmniLight3D
+			if l != null and is_instance_valid(l):
+				l.visible = false
+				l.light_energy = 0.0
 		)
 
 	var flash := _acquire_flash_mesh(parent)
@@ -256,6 +258,7 @@ static func spawn_muzzle_flash(
 		var base_s := clampf(scale_mult, 0.6, 1.9) * _rng.randf_range(0.85, 1.2)
 		flash.scale = Vector3.ONE * base_s
 		var flash_id := flash.get_instance_id()
+		var flash_ref: WeakRef = weakref(flash)
 		var ftw := flash.create_tween()
 		ftw.set_ignore_time_scale(true)
 		ftw.set_parallel(true)
@@ -264,8 +267,9 @@ static func spawn_muzzle_flash(
 			ftw.tween_property(mat, "albedo_color:a", 0.0, eff_dur)
 		ftw.chain().tween_callback(func() -> void:
 			_busy_flashes[flash_id] = false
-			if is_instance_valid(flash):
-				flash.visible = false
+			var f := flash_ref.get_ref() as Node3D
+			if f != null and is_instance_valid(f):
+				f.visible = false
 		)
 
 	if spawn_sparks:

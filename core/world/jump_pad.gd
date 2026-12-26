@@ -111,9 +111,11 @@ func _spawn_launch_burst() -> void:
 	tree.current_scene.add_child(fx)
 	fx.global_position = global_position + Vector3(0.0, 0.25, 0.0)
 	fx.emitting = true
+	var fx_ref: WeakRef = weakref(fx)
 	tree.create_timer(0.9).timeout.connect(func() -> void:
-		if is_instance_valid(fx):
-			fx.queue_free()
+		var p := fx_ref.get_ref() as Node
+		if p != null and is_instance_valid(p):
+			p.queue_free()
 	)
 
 

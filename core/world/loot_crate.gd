@@ -277,9 +277,11 @@ func _play_open_animation() -> void:
 		tw.tween_property(_holo_seal, "position:y", 2.2, 0.55).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
 		tw.tween_property(_holo_seal, "scale", Vector3(1.6, 1.6, 1.6), 0.55).set_ease(Tween.EASE_OUT)
 		tw.tween_property(_holo_seal, "rotation:y", PI * 2.0, 0.55)
-		tw.chain().tween_callback(func():
-			if is_instance_valid(_holo_seal):
-				_holo_seal.visible = false
+		var seal_ref: WeakRef = weakref(_holo_seal)
+		tw.chain().tween_callback(func() -> void:
+			var s := seal_ref.get_ref() as Node3D
+			if s != null and is_instance_valid(s):
+				s.visible = false
 		)
 	elif _lid_pivot != null:
 		tw.tween_property(_lid_pivot, "rotation_degrees:x", -115.0, 0.45).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)

@@ -242,10 +242,12 @@ static func apply_head_scale_mutator(enemy: Node3D, scale_mult: float, temp_over
 	else:
 		target.scale = orig * scale_mult
 	if temp_override and enemy.is_inside_tree():
+		var target_ref: WeakRef = weakref(target)
 		var t := enemy.get_tree().create_timer(5.0)
 		t.timeout.connect(func() -> void:
-			if is_instance_valid(target) and target.has_meta("_orig_scale"):
-				target.scale = target.get_meta("_orig_scale") as Vector3
+			var node := target_ref.get_ref() as Node3D
+			if node != null and is_instance_valid(node) and node.has_meta("_orig_scale"):
+				node.scale = node.get_meta("_orig_scale") as Vector3
 		)
 
 

@@ -301,22 +301,32 @@ func _fade_and_teleport(player: Node3D, dest: Vector3, toast_msg: String) -> voi
 	fade_layer.add_child(rect)
 	tree.root.add_child(fade_layer)
 
+	var player_ref: WeakRef = weakref(player)
+	var fade_ref: WeakRef = weakref(fade_layer)
+	var self_ref: WeakRef = weakref(self)
+	var tree_ref: WeakRef = weakref(tree)
 	var tw := fade_layer.create_tween()
 	tw.tween_property(rect, "color:a", 1.0, 0.25)
 	tw.tween_callback(func() -> void:
-		if is_instance_valid(player) and player.is_inside_tree():
-			player.global_position = dest
-			if player is CharacterBody3D:
-				(player as CharacterBody3D).velocity = Vector3.ZERO
-		var hud := tree.get_first_node_in_group("combat_hud")
-		if hud != null and hud.has_method("show_toast"):
-			hud.call("show_toast", toast_msg)
+		var p := player_ref.get_ref() as Node3D
+		if p != null and is_instance_valid(p) and p.is_inside_tree():
+			p.global_position = dest
+			if p is CharacterBody3D:
+				(p as CharacterBody3D).velocity = Vector3.ZERO
+		var tr := tree_ref.get_ref() as SceneTree
+		if tr != null:
+			var hud := tr.get_first_node_in_group("combat_hud")
+			if hud != null and hud.has_method("show_toast"):
+				hud.call("show_toast", toast_msg)
 	)
 	tw.tween_property(rect, "color:a", 0.0, 0.30)
 	tw.tween_callback(func() -> void:
-		if is_instance_valid(fade_layer):
-			fade_layer.queue_free()
-		_transition_busy = false
+		var fl := fade_ref.get_ref() as Node
+		if fl != null and is_instance_valid(fl):
+			fl.queue_free()
+		var me := self_ref.get_ref() as Node
+		if me != null and is_instance_valid(me):
+			me.set("_transition_busy", false)
 	)
 
 

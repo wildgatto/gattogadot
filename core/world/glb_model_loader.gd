@@ -92,30 +92,30 @@ static func _stylize_mesh_instance(mi: MeshInstance3D, outline_mat: ShaderMateri
 	if mi.material_override != null:
 		if mi.material_override.next_pass == null and mi.material_override is BaseMaterial3D:
 			var dup_ov := (mi.material_override as BaseMaterial3D).duplicate() as BaseMaterial3D
-			dup_ov.roughness = maxf(dup_ov.roughness, STYLIZED_ROUGHNESS_FLOOR)
-			dup_ov.metallic = minf(dup_ov.metallic, STYLIZED_METALLIC_CAP)
-			if outline_mat != null:
-				dup_ov.next_pass = outline_mat
-			mi.material_override = dup_ov
+			if dup_ov != null:
+				dup_ov.roughness = maxf(dup_ov.roughness, STYLIZED_ROUGHNESS_FLOOR)
+				dup_ov.metallic = minf(dup_ov.metallic, STYLIZED_METALLIC_CAP)
+				if outline_mat != null:
+					dup_ov.next_pass = outline_mat
+				mi.material_override = dup_ov
 		return
 	if mi.mesh == null:
 		return
 	var surf_count := mi.mesh.get_surface_count()
 	for i in range(surf_count):
-		var src_mat: Material = mi.get_surface_override_material(i)
-		if src_mat == null:
-			src_mat = mi.mesh.surface_get_material(i)
+		var src_mat: Material = mi.get_active_material(i)
 		if src_mat == null:
 			continue
 		if src_mat.next_pass != null:
 			continue
 		if src_mat is BaseMaterial3D:
 			var dup := (src_mat as BaseMaterial3D).duplicate() as BaseMaterial3D
-			dup.roughness = maxf(dup.roughness, STYLIZED_ROUGHNESS_FLOOR)
-			dup.metallic = minf(dup.metallic, STYLIZED_METALLIC_CAP)
-			if outline_mat != null:
-				dup.next_pass = outline_mat
-			mi.set_surface_override_material(i, dup)
+			if dup != null:
+				dup.roughness = maxf(dup.roughness, STYLIZED_ROUGHNESS_FLOOR)
+				dup.metallic = minf(dup.metallic, STYLIZED_METALLIC_CAP)
+				if outline_mat != null:
+					dup.next_pass = outline_mat
+				mi.set_surface_override_material(i, dup)
 
 
 static func _raw_glb_exists(res_path: String) -> bool:

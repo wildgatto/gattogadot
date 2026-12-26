@@ -58,6 +58,7 @@ var _ollama_endpoint_edit: LineEdit = null
 var _ollama_model_edit: LineEdit = null
 var _gatto_ticker_cb: CheckBox = null
 var _gallery_list: VBoxContainer = null
+var _display_mode_changed: bool = false
 
 
 func _ready() -> void:
@@ -80,7 +81,13 @@ func open_panel() -> void:
 func close_panel() -> void:
 	save_settings()
 	visible = false
+	var toggled_display := _display_mode_changed
+	_display_mode_changed = false
 	closed.emit()
+	if toggled_display and get_tree() != null:
+		var scene := get_tree().current_scene
+		if scene != null and scene.has_method("_recapture_mouse_if_gameplay"):
+			scene.call_deferred("_recapture_mouse_if_gameplay")
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -686,6 +693,7 @@ func apply_graphics_preset() -> void:
 func apply_display_mode() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
+	_display_mode_changed = true
 	match display_mode:
 		1:
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)

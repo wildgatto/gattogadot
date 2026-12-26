@@ -538,9 +538,12 @@ static func apply_ink_outline_recursive(
 		if mi.mesh != null:
 			for s in range(mi.mesh.get_surface_count()):
 				var mat := mi.get_active_material(s)
+				if mat == null:
+					continue
 				if mat is BaseMaterial3D:
 					var dup := (mat as BaseMaterial3D).duplicate() as BaseMaterial3D
-					apply_ink_outline(dup, thickness, outline_color)
-					mi.set_surface_override_material(s, dup)
+					if dup != null:
+						apply_ink_outline(dup, thickness, outline_color)
+						mi.set_surface_override_material(s, dup)
 	for ch in node.get_children():
 		apply_ink_outline_recursive(ch, thickness, outline_color)

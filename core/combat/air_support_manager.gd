@@ -1001,12 +1001,18 @@ func _spawn_signal_flare(pos: Vector3, color: Color) -> void:
 		light.position = Vector3(0.0, 1.4, 0.0)
 		flare.add_child(light)
 
+	var flare_ref: WeakRef = weakref(flare)
+	var self_ref: WeakRef = weakref(self)
 	var tw := flare.create_tween()
 	tw.tween_interval(14.0)
 	tw.tween_callback(func() -> void:
-		if is_instance_valid(flare):
-			_active_flares.erase(flare)
-			flare.queue_free()
+		var fl := flare_ref.get_ref() as Node
+		if fl != null and is_instance_valid(fl):
+			var mgr := self_ref.get_ref() as Node
+			if mgr != null and is_instance_valid(mgr):
+				var flares: Array = mgr.get("_active_flares")
+				flares.erase(fl)
+			fl.queue_free()
 	)
 
 

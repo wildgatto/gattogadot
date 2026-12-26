@@ -37,9 +37,11 @@ func interact(_actor: Node = null) -> String:
 	if _band_mat != null:
 		_band_mat.emission_energy_multiplier = 5.5
 	if get_tree() != null:
+		var self_ref: WeakRef = weakref(self)
 		get_tree().create_timer(0.32).timeout.connect(func() -> void:
-			if is_instance_valid(self):
-				detonate()
+			var b := self_ref.get_ref() as ExplosiveBarrel
+			if b != null and is_instance_valid(b):
+				b.detonate()
 		)
 	else:
 		detonate()
@@ -202,10 +204,12 @@ func _apply_aoe_damage(blast_pos: Vector3) -> void:
 			continue
 		var dist := blast_pos.distance_to(other_barrel.global_position)
 		if dist <= explosion_radius:
+			var barrel_ref: WeakRef = weakref(other_barrel)
 			var t := tree.create_timer(chain_delay)
 			t.timeout.connect(func() -> void:
-				if is_instance_valid(other_barrel):
-					other_barrel.detonate()
+				var ob := barrel_ref.get_ref() as ExplosiveBarrel
+				if ob != null and is_instance_valid(ob):
+					ob.detonate()
 			)
 
 	var player := tree.get_first_node_in_group("player")

@@ -557,15 +557,17 @@ class RebelJukebox extends ActivityProp:
 
 		var tree := get_tree()
 		if tree != null:
+			var player_ref: WeakRef = weakref(player)
 			var t := tree.create_timer(20.0)
 			t.timeout.connect(func() -> void:
-				if player != null and is_instance_valid(player):
-					var hc_end: Variant = player.get("health_component")
+				var p := player_ref.get_ref() as Node
+				if p != null and is_instance_valid(p):
+					var hc_end: Variant = p.get("health_component")
 					if hc_end != null:
 						hc_end.set("max_shield", base_max)
 						hc_end.set("current_shield", minf(float(hc_end.get("current_shield")), base_max))
-						if player.has_method("_on_vitals_changed"):
-							player.call("_on_vitals_changed", 0.0, 0.0)
+						if p.has_method("_on_vitals_changed"):
+							p.call("_on_vitals_changed", 0.0, 0.0)
 			)
 
 

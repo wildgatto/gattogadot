@@ -246,6 +246,8 @@ func _ready() -> void:
 		pause_menu.connect("restart_mission_requested", _on_restart_mission_requested)
 	if pause_menu.has_signal("reset_all_missions_requested"):
 		pause_menu.connect("reset_all_missions_requested", _on_reset_all_missions_requested)
+	if pause_menu.has_signal("resumed"):
+		pause_menu.connect("resumed", _on_pause_resumed)
 	add_child(pause_menu)
 
 	tutorial_hud = TutorialHUDScript.new()
@@ -571,7 +573,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif (market_terminal_ui != null and market_terminal_ui.visible) or (heist_planning_ui != null and heist_planning_ui.visible) or (gatto_feed_ui != null and gatto_feed_ui.visible) or (safehouse_manager != null and safehouse_manager.is_menu_open()) or (_active_hub_node != null and is_instance_valid(_active_hub_node) and _active_hub_node.has_method("is_popup_open") and bool(_active_hub_node.call("is_popup_open"))) or _is_world_map_open() or (workbench_ui != null and workbench_ui.visible) or (skill_tree_ui != null and skill_tree_ui.visible) or (mod_manager_ui != null and mod_manager_ui.visible):
 			_close_overlay_set()
 			_release_tutorial_aggro_pause()
-			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+			call_deferred("_recapture_mouse_if_gameplay")
 			if get_viewport():
 				get_viewport().set_input_as_handled()
 		elif pause_menu != null:
@@ -711,6 +713,28 @@ func _restore_player_state_from_dict(state: Dictionary, toast_text: String = "")
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	if not toast_text.is_empty():
 		_show_hud_toast(toast_text, 3.0)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_IN or what == NOTIFICATION_WM_WINDOW_FOCUS_IN:
+		if is_inside_tree() and not is_overlay_open():
+			call_deferred("_recapture_mouse_if_gameplay")
+
+
+func _recapture_mouse_if_gameplay() -> void:
+	if not is_inside_tree() or is_overlay_open():
+		return
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	call_deferred("_apply_mouse_capture_if_gameplay")
+
+
+func _apply_mouse_capture_if_gameplay() -> void:
+	if is_inside_tree() and not is_overlay_open():
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _on_pause_resumed() -> void:
+	call_deferred("_recapture_mouse_if_gameplay")
 
 
 func is_overlay_open() -> bool:
@@ -853,7 +877,7 @@ func _toggle_world_map() -> void:
 			world_map_ui.visible = true
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	else:
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		call_deferred("_recapture_mouse_if_gameplay")
 
 
 func _on_world_map_toggled(open_state: bool) -> void:
@@ -870,7 +894,7 @@ func _on_world_map_toggled(open_state: bool) -> void:
 	else:
 		_release_tutorial_aggro_pause()
 		if not is_overlay_open():
-			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+			call_deferred("_recapture_mouse_if_gameplay")
 
 
 func _apply_pending_start_mode() -> void:
