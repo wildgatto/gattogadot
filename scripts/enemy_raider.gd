@@ -1,7 +1,7 @@
 class_name EnemyRaider
 extends CharacterBody3D
 
-const LOOT_SCENE = preload("res://scenes/loot_pickup.tscn")
+const LOOT_SCENE = preload("res://core/combat/loot_pickup.tscn")
 const CombatVFX = preload("res://core/combat/combat_vfx.gd")
 
 @export var move_speed: float = 4.2

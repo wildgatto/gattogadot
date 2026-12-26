@@ -4,7 +4,7 @@
 [ext_resource type="Script" path="res://scripts/weapon_controller.gd" id="2_wctrl"]
 [ext_resource type="Script" path="res://scripts/health_component.gd" id="3_health"]
 [ext_resource type="PackedScene" path="res://scenes/enemy_raider.tscn" id="4_enemy"]
-[ext_resource type="PackedScene" path="res://scenes/loot_pickup.tscn" id="5_loot"]
+[ext_resource type="PackedScene" path="res://core/combat/loot_pickup.tscn" id="5_loot"]
 [ext_resource type="Script" path="res://scripts/looter_arena.gd" id="6_arena"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_sky"]
