@@ -516,21 +516,25 @@ func _spawn_security_wave(center: Vector3, count: int, with_harvester: bool) -> 
 	var host := get_tree().current_scene if get_tree() != null else null
 	if host == null:
 		return
+	var guard_roles: Array[String] = ["corp_heavy_riot", "corp_trooper", "corp_sniper_drone", "cyber_hound"]
 	for i in range(count):
+		var role := guard_roles[i % guard_roles.size()]
 		var ang := (TAU * float(i)) / float(maxi(count, 1))
 		var pos := _sample_ground(center + Vector3(cos(ang) * 4.5, 0.0, sin(ang) * 4.5))
 		var unit := EnemyBase.new()
-		var heavy := (i % 2 == 0)
-		unit.enemy_id = "heist_guard_heavy" if heavy else "heist_guard_drone"
+		var heavy := (role == "corp_heavy_riot")
+		var hound := (role == "cyber_hound")
+		var drone := (role == "corp_sniper_drone")
+		unit.enemy_id = "heist_guard_%s" % role
 		unit.faction = "HOSTILE"
-		unit.max_bio = 150.0 if heavy else 100.0
-		unit.max_shield = 80.0 if heavy else 50.0
-		unit.max_armor = 65.0 if heavy else 25.0
-		unit.move_speed = 4.6 if heavy else 5.8
-		unit.attack_damage = 14.0 if heavy else 11.0
-		unit.body_color = Color(1.0, 0.24, 0.16) if heavy else Color(0.95, 0.44, 0.14)
-		unit.body_height = 1.95 if heavy else 1.35
-		unit.body_radius = 0.52 if heavy else 0.42
+		unit.max_bio = 165.0 if heavy else (105.0 if hound else (95.0 if drone else 125.0))
+		unit.max_shield = 85.0 if heavy else (30.0 if hound else (55.0 if drone else 48.0))
+		unit.max_armor = 70.0 if heavy else (20.0 if drone else 35.0)
+		unit.move_speed = 4.4 if heavy else (7.6 if hound else (5.8 if drone else 4.9))
+		unit.attack_damage = 15.0 if heavy else (16.5 if drone else 12.0)
+		unit.body_color = Color(1.0, 0.24, 0.16) if heavy else (Color(0.98, 0.56, 0.14) if hound else Color(0.95, 0.44, 0.14))
+		unit.body_height = 2.02 if heavy else (1.05 if hound else (1.35 if drone else 1.84))
+		unit.body_radius = 0.54 if heavy else (0.38 if hound else (0.42 if drone else 0.48))
 		unit._aggro_forced = true
 		unit._spawn_aggro_delay = 0.0
 		host.add_child(unit)

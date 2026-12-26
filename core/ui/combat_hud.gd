@@ -1442,6 +1442,21 @@ func _refresh_slot_ui() -> void:
 		if mod_tags_v is Array and not (mod_tags_v as Array).is_empty():
 			mod_badge = " ·" + str((mod_tags_v as Array).size()) + "M"
 		lbl.text = "[%d] %s%s" % [i + 1, short_name, mod_badge]
+		var elem_tex := UIArtCatalog.get_element_emblem(elem)
+		var icon_node := lbl.get_node_or_null("ElemEmblemIcon") as TextureRect
+		if icon_node == null and elem_tex != null:
+			icon_node = TextureRect.new()
+			icon_node.name = "ElemEmblemIcon"
+			icon_node.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			icon_node.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			icon_node.custom_minimum_size = Vector2(18.0, 18.0)
+			icon_node.size = Vector2(18.0, 18.0)
+			icon_node.position = Vector2(3.0, 3.0)
+			icon_node.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			lbl.add_child(icon_node)
+		if icon_node != null:
+			icon_node.texture = elem_tex
+			icon_node.visible = (elem_tex != null)
 		var card := StyleBoxFlat.new()
 		card.bg_color = Color(0.08, 0.13, 0.22, 0.92) if i == active_slot else Color(0.04, 0.06, 0.11, 0.65)
 		card.border_color = col if i == active_slot else Color(col.r, col.g, col.b, 0.35)

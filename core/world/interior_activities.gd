@@ -14,6 +14,7 @@ const GLBModelLoaderScript = preload("res://core/world/glb_model_loader.gd")
 const StylizedMaterialLibScript = preload("res://core/visuals/stylized_material_lib.gd")
 
 const JUKEBOX_GLB_PATH: String = "res://packs/base_campaign/assets/models/props_and_units/prop_jukebox.glb"
+const SERVER_RACK_GLB_PATH: String = "res://packs/base_campaign/assets/models/props_and_units/prop_server_rack.glb"
 
 const STYLE_TITLES: Dictionary = {
 	"corp_office": "MEGACORP OFFICE",
@@ -790,11 +791,29 @@ class CorpDataServerRack extends ActivityProp:
 	func _ready() -> void:
 		add_to_group("interactables")
 		add_to_group("destructibles")
-		var rack_mat := _make_mat(Color(0.08, 0.10, 0.15), 0.78, 0.34)
 		_strip_mat = _make_emissive(accent_color, 2.8)
-		_add_box(Vector3(0.0, 1.15, 0.0), Vector3(1.05, 2.3, 0.74), rack_mat, true)
-		_add_box(Vector3(0.0, 1.55, 0.39), Vector3(0.76, 0.14, 0.04), _strip_mat, false)
-		_add_box(Vector3(0.0, 1.10, 0.39), Vector3(0.76, 0.14, 0.04), _strip_mat, false)
+		var used_glb := false
+		if ResourceLoader.exists(SERVER_RACK_GLB_PATH):
+			var rack_glb := GLBModelLoaderScript.load_glb(SERVER_RACK_GLB_PATH)
+			if rack_glb != null:
+				used_glb = true
+				var col := CollisionShape3D.new()
+				var bs := BoxShape3D.new()
+				bs.size = Vector3(1.05, 2.3, 0.74)
+				col.shape = bs
+				col.position = Vector3(0.0, 1.15, 0.0)
+				add_child(col)
+				rack_glb.name = "CorpDataServerRackGLB"
+				add_child(rack_glb)
+				GLBModelLoaderScript.auto_scale_and_ground_footprint(rack_glb, 2.3, 1.15, true)
+				AssetResolver.apply_cel_style(rack_glb, accent_color)
+				StylizedMaterialLibScript.apply_ink_outline_recursive(rack_glb, 0.014)
+				_add_box(Vector3(0.0, 1.55, 0.39), Vector3(0.76, 0.14, 0.04), _strip_mat, false)
+		if not used_glb:
+			var rack_mat := _make_mat(Color(0.08, 0.10, 0.15), 0.78, 0.34)
+			_add_box(Vector3(0.0, 1.15, 0.0), Vector3(1.05, 2.3, 0.74), rack_mat, true)
+			_add_box(Vector3(0.0, 1.55, 0.39), Vector3(0.76, 0.14, 0.04), _strip_mat, false)
+			_add_box(Vector3(0.0, 1.10, 0.39), Vector3(0.76, 0.14, 0.04), _strip_mat, false)
 
 		var lbl := Label3D.new()
 		lbl.text = "CORP DATA RACK\n[E] HACK / SHOOT"

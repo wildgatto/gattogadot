@@ -218,21 +218,37 @@ func _spawn_reinforcements() -> void:
 	if not is_inside_tree() or get_tree().current_scene == null:
 		return
 	var host := get_tree().current_scene
-	for i in range(squad_size):
-		var angle := (TAU * float(i)) / float(maxi(squad_size, 1))
+	var tier_roles: Array[String] = []
+	match clampi(heat_level, 1, 5):
+		1:
+			tier_roles = ["corp_trooper", "corp_sniper_drone"]
+		2:
+			tier_roles = ["corp_trooper", "corp_sniper_drone"]
+		3:
+			tier_roles = ["corp_heavy_riot", "corp_trooper", "corp_sniper_drone"]
+		4:
+			tier_roles = ["corp_heavy_riot", "cyber_hound", "corp_sniper_drone", "corp_trooper"]
+		_:
+			tier_roles = ["corp_heavy_riot", "cyber_hound", "corp_sniper_drone", "corp_trooper"]
+	var spawn_count := mini(squad_size, tier_roles.size())
+	for i in range(spawn_count):
+		var role := tier_roles[i]
+		var angle := (TAU * float(i)) / float(maxi(spawn_count, 1))
 		var offset := Vector3(cos(angle) * 2.8, 0.2, sin(angle) * 2.8)
 		var unit := EnemyBase.new()
-		var is_enforcer := (i % 2 == 0)
-		unit.enemy_id = "corp_enforcer_elite" if is_enforcer else "corp_drone_elite"
+		var is_heavy := (role == "corp_heavy_riot")
+		var is_hound := (role == "cyber_hound")
+		var is_drone := (role == "corp_sniper_drone")
+		unit.enemy_id = "%s_elite" % role
 		unit.faction = "HOSTILE"
-		unit.max_bio = (140.0 if is_enforcer else 95.0) + float(heat_level) * 20.0
-		unit.max_shield = (75.0 if is_enforcer else 45.0) + float(heat_level) * 12.0
-		unit.max_armor = 60.0 if is_enforcer else 20.0
-		unit.move_speed = 4.6 if is_enforcer else 5.8
-		unit.attack_damage = 12.0 + float(heat_level) * 2.2
-		unit.body_color = Color(1.0, 0.22, 0.14) if is_enforcer else Color(0.95, 0.35, 0.12)
-		unit.body_height = 1.9 if is_enforcer else 1.25
-		unit.body_radius = 0.52 if is_enforcer else 0.42
+		unit.max_bio = (165.0 if is_heavy else (110.0 if is_hound else (95.0 if is_drone else 120.0))) + float(heat_level) * 20.0
+		unit.max_shield = (85.0 if is_heavy else (30.0 if is_hound else (50.0 if is_drone else 45.0))) + float(heat_level) * 12.0
+		unit.max_armor = 70.0 if is_heavy else (20.0 if is_drone else 35.0)
+		unit.move_speed = 4.2 if is_heavy else (7.6 if is_hound else (5.8 if is_drone else 4.9))
+		unit.attack_damage = (14.0 if is_heavy else (16.0 if is_drone else 11.5)) + float(heat_level) * 2.2
+		unit.body_color = Color(1.0, 0.18, 0.12) if is_heavy else (Color(0.98, 0.56, 0.14) if is_hound else (Color(0.24, 0.84, 1.0) if is_drone else Color(0.95, 0.35, 0.12)))
+		unit.body_height = 2.05 if is_heavy else (1.05 if is_hound else (1.28 if is_drone else 1.82))
+		unit.body_radius = 0.56 if is_heavy else (0.38 if is_hound else (0.42 if is_drone else 0.48))
 		unit._aggro_forced = true
 		unit._spawn_aggro_delay = 0.0
 		host.add_child(unit)

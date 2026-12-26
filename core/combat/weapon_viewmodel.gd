@@ -13,12 +13,29 @@ const ARCHETYPE_GLBS: Dictionary = {
 	"rail_sniper": "res://packs/base_campaign/assets/models/weapons/weapon_02_rail_sniper.glb",
 	"plasma_launcher": "res://packs/base_campaign/assets/models/weapons/weapon_03_plasma_launcher.glb",
 	"volt_smg": "res://packs/base_campaign/assets/models/weapons/weapon_04_volt_smg.glb",
+	"assault_rifle": "res://packs/base_campaign/assets/models/weapons/weapon_05_assault_rifle.glb",
+	"revolver_handcannon": "res://packs/base_campaign/assets/models/weapons/weapon_06_revolver_handcannon.glb",
+	"rotary_minigun": "res://packs/base_campaign/assets/models/weapons/weapon_07_rotary_minigun.glb",
+	"cryo_emitter": "res://packs/base_campaign/assets/models/weapons/weapon_08_cryo_emitter.glb",
+	"shock_blade": "res://packs/base_campaign/assets/models/weapons/weapon_09_shock_blade.glb",
+	"harvester_gauntlet": "res://packs/base_campaign/assets/models/weapons/weapon_10_harvester_gauntlet.glb",
 }
 const ARCHETYPE_MUZZLE_OFFSETS: Dictionary = {
 	"scatter_shotgun": Vector3(0.0, 0.04, -0.44),
 	"rail_sniper": Vector3(0.0, 0.045, -0.60),
 	"plasma_launcher": Vector3(0.0, 0.05, -0.48),
 	"volt_smg": Vector3(0.0, 0.035, -0.38),
+	"assault_rifle": Vector3(0.0, 0.042, -0.52),
+	"revolver_handcannon": Vector3(0.0, 0.055, -0.34),
+	"rotary_minigun": Vector3(0.0, 0.02, -0.62),
+	"cryo_emitter": Vector3(0.0, 0.045, -0.50),
+	"shock_blade": Vector3(0.0, 0.06, -0.40),
+	"harvester_gauntlet": Vector3(0.0, 0.02, -0.42),
+}
+const ARCHETYPE_TETHER_OFFSETS: Dictionary = {
+	"harvester_gauntlet": Vector3(0.0, 0.02, -0.44),
+	"cryo_emitter": Vector3(0.0, 0.045, -0.52),
+	"shock_blade": Vector3(0.0, 0.06, -0.42),
 }
 const DEFAULT_MUZZLE_OFFSET: Vector3 = Vector3(0.0, 0.04, -0.46)
 
@@ -52,6 +69,7 @@ var _muzzle_light: OmniLight3D = null
 var _muzzle_flash_mesh: Node3D = null
 var _muzzle_flash_mat: StandardMaterial3D = null
 var _muzzle_marker: Node3D = null
+var _tether_marker: Node3D = null
 var _flash_timer: float = 0.0
 var _flash_duration: float = 0.055
 var _tracer_mesh: MeshInstance3D = null
@@ -99,6 +117,12 @@ const EXCLUDED_PART_PATTERNS: Array[String] = [
 	"weapon_02_*",
 	"weapon_03_*",
 	"weapon_04_*",
+	"weapon_05_*",
+	"weapon_06_*",
+	"weapon_07_*",
+	"weapon_08_*",
+	"weapon_09_*",
+	"weapon_10_*",
 ]
 const TARGET_WEAPON_LENGTH: float = 0.75
 
@@ -107,6 +131,16 @@ static func resolve_weapon_archetype(weapon: ProceduralWeaponData) -> String:
 	if weapon == null:
 		return ""
 	var label := ("%s %s" % [weapon.display_name, weapon.weapon_id]).to_lower()
+	if "gauntlet" in label or "harvester" in label or "tether" in label:
+		return "harvester_gauntlet"
+	if "blade" in label or "katana" in label or "sword" in label or "melee" in label:
+		return "shock_blade"
+	if "cryo" in label or "frost" in label or "emitter" in label or "freeze" in label:
+		return "cryo_emitter"
+	if "minigun" in label or "rotary" in label or "gatling" in label or "chaingun" in label:
+		return "rotary_minigun"
+	if "revolver" in label or "handcannon" in label or "hand cannon" in label or "magnum" in label or "pistol" in label:
+		return "revolver_handcannon"
 	if "shotgun" in label or "scatter" in label:
 		return "scatter_shotgun"
 	if "sniper" in label or "rail" in label or str(weapon.installed_mods.get("optic", "")) == "rail_sniper_optic":
@@ -115,15 +149,25 @@ static func resolve_weapon_archetype(weapon: ProceduralWeaponData) -> String:
 		return "plasma_launcher"
 	if "smg" in label or "volt" in label:
 		return "volt_smg"
+	if "assault" in label or "rifle" in label or "carbine" in label:
+		return "assault_rifle"
 	# Infer silhouette from generated stats when no explicit archetype keyword is present.
+	if weapon.element == DamageTypes.Element.CRYO:
+		return "cryo_emitter"
 	if weapon.effective_range >= 42.0:
 		return "rail_sniper"
+	if weapon.fire_rate >= 10.0 and weapon.magazine_size >= 50:
+		return "rotary_minigun"
 	if weapon.damage >= 28.0 and weapon.fire_rate <= 4.5:
 		return "plasma_launcher"
+	if weapon.magazine_size <= 8 and weapon.effective_range <= 28.0:
+		return "revolver_handcannon"
 	if weapon.fire_rate >= 7.8 or (weapon.magazine_size >= 34 and weapon.effective_range <= 32.0):
 		return "volt_smg"
 	if weapon.effective_range <= 22.0 and weapon.damage >= 18.0:
 		return "scatter_shotgun"
+	if weapon.magazine_size >= 24 and weapon.effective_range >= 28.0:
+		return "assault_rifle"
 	return ""
 
 
@@ -133,6 +177,11 @@ func _ready() -> void:
 	_muzzle_marker.name = "MuzzleMarker"
 	_muzzle_marker.position = DEFAULT_MUZZLE_OFFSET
 	add_child(_muzzle_marker)
+
+	_tether_marker = Node3D.new()
+	_tether_marker.name = "TetherAttachMarker"
+	_tether_marker.position = DEFAULT_MUZZLE_OFFSET
+	add_child(_tether_marker)
 
 	_muzzle_light = OmniLight3D.new()
 	_muzzle_light.position = DEFAULT_MUZZLE_OFFSET + Vector3(0.0, 0.0, -0.02)
@@ -211,7 +260,7 @@ func _swap_weapon_model(archetype: String) -> void:
 	_current_uses_glb = false
 	if ARCHETYPE_GLBS.has(archetype):
 		var arch_path := str(ARCHETYPE_GLBS[archetype])
-		if ResourceLoader.exists(arch_path) or FileAccess.file_exists(ProjectSettings.globalize_path(arch_path)):
+		if ResourceLoader.exists(arch_path):
 			loaded_node = GLBModelLoaderScript.load_glb(arch_path)
 			if loaded_node != null:
 				_current_uses_glb = true
@@ -244,6 +293,7 @@ func _swap_weapon_model(archetype: String) -> void:
 
 func _update_muzzle_attachment(archetype: String) -> void:
 	var offset: Vector3 = ARCHETYPE_MUZZLE_OFFSETS.get(archetype, DEFAULT_MUZZLE_OFFSET) as Vector3
+	var tether_offset: Vector3 = ARCHETYPE_TETHER_OFFSETS.get(archetype, offset) as Vector3
 	if _model_root != null and is_instance_valid(_model_root):
 		for marker_name in ["MuzzlePoint", "Muzzle", "BarrelTip"]:
 			var found := _model_root.find_child(marker_name, true, false)
@@ -256,8 +306,21 @@ func _update_muzzle_attachment(archetype: String) -> void:
 					cur = cur.get_parent()
 				offset = xf.origin
 				break
+		for t_name in ["TetherPoint", "BeamAttach", "GauntletTip"]:
+			var t_found := _model_root.find_child(t_name, true, false)
+			if t_found is Node3D:
+				var txf := Transform3D.IDENTITY
+				var tcur: Node = t_found
+				while tcur != null and tcur != self:
+					if tcur is Node3D:
+						txf = (tcur as Node3D).transform * txf
+					tcur = tcur.get_parent()
+				tether_offset = txf.origin
+				break
 	if _muzzle_marker != null:
 		_muzzle_marker.position = offset
+	if _tether_marker != null:
+		_tether_marker.position = tether_offset
 	if _muzzle_flash_mesh != null:
 		_muzzle_flash_mesh.position = offset
 	if _muzzle_light != null:
@@ -501,6 +564,12 @@ func get_muzzle_global_position() -> Vector3:
 	if _muzzle_marker != null and _muzzle_marker.is_inside_tree():
 		return _muzzle_marker.global_position
 	return global_position
+
+
+func get_tether_global_position() -> Vector3:
+	if _tether_marker != null and _tether_marker.is_inside_tree():
+		return _tether_marker.global_position
+	return get_muzzle_global_position()
 
 
 func fire(kick_scale: float = 1.0, is_ads: bool = false) -> void:

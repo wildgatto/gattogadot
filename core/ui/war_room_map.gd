@@ -402,7 +402,17 @@ func _refresh_factions_panel() -> void:
 		card.add_child(cv)
 
 		var hdr := HBoxContainer.new()
+		hdr.add_theme_constant_override("separation", 10)
 		cv.add_child(hdr)
+
+		var emblem_tex := UIArtCatalog.get_faction_emblem(fid)
+		if emblem_tex != null:
+			var emblem := TextureRect.new()
+			emblem.texture = emblem_tex
+			emblem.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			emblem.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			emblem.custom_minimum_size = Vector2(36.0, 36.0)
+			hdr.add_child(emblem)
 
 		var fname := Label.new()
 		fname.text = str(def["name"]).to_upper()

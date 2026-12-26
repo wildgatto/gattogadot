@@ -15,6 +15,7 @@ var current_hub_id: String = ""
 
 var _panel: PanelContainer = null
 var _badge: ColorRect = null
+var _badge_icon: TextureRect = null
 var _badge_lbl: Label = null
 var _name_lbl: Label = null
 var _title_lbl: Label = null
@@ -56,9 +57,14 @@ func open_for_governor(gov_data: Dictionary, mission_state: String, mission_titl
 
 	if _badge != null:
 		_badge.color = primary
+	var gov_emblem := UIArtCatalog.get_faction_emblem(str(gov_data.get("faction", "rebels")))
+	if _badge_icon != null:
+		_badge_icon.texture = gov_emblem
+		_badge_icon.visible = (gov_emblem != null)
 	if _badge_lbl != null:
 		_badge_lbl.text = str(gov_data.get("state", "US")).left(2).to_upper()
 		_badge_lbl.add_theme_color_override("font_color", accent)
+		_badge_lbl.visible = (gov_emblem == null)
 	if _name_lbl != null:
 		_name_lbl.text = "%s  //  %s" % [str(gov_data.get("name", "Governor")).to_upper(), str(gov_data.get("state", "")).to_upper()]
 		_name_lbl.add_theme_color_override("font_color", accent)
@@ -118,9 +124,14 @@ func open_for_side_mission(gov_data: Dictionary, side_mission: Dictionary, side_
 
 	if _badge != null:
 		_badge.color = primary
+	var side_emblem := UIArtCatalog.get_faction_emblem("megacorp")
+	if _badge_icon != null:
+		_badge_icon.texture = side_emblem
+		_badge_icon.visible = (side_emblem != null)
 	if _badge_lbl != null:
 		_badge_lbl.text = str(side_mission.get("state_code", "US")).left(2).to_upper()
 		_badge_lbl.add_theme_color_override("font_color", accent)
+		_badge_lbl.visible = (side_emblem == null)
 	if _name_lbl != null:
 		_name_lbl.text = "%s  //  LANDMARK ALERT" % str(gov_data.get("name", "Governor")).to_upper()
 		_name_lbl.add_theme_color_override("font_color", accent)
@@ -201,6 +212,13 @@ func _build_ui() -> void:
 	_badge.custom_minimum_size = Vector2(58.0, 58.0)
 	_badge.color = Color(0.12, 0.18, 0.30)
 	header_row.add_child(_badge)
+
+	_badge_icon = TextureRect.new()
+	_badge_icon.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_badge_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_badge_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_badge_icon.visible = false
+	_badge.add_child(_badge_icon)
 
 	_badge_lbl = Label.new()
 	_badge_lbl.set_anchors_preset(Control.PRESET_FULL_RECT)

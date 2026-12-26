@@ -28,6 +28,24 @@ const GEAR_ICONS: Dictionary = {
 	"explorer_codex": "res://packs/base_campaign/assets/icons/badge_explorer_codex.jpg",
 }
 
+const FACTION_EMBLEMS: Dictionary = {
+	"rebels": "res://packs/base_campaign/assets/ui_art/icon_faction_rebels.jpg",
+	"megacorp": "res://packs/base_campaign/assets/ui_art/icon_faction_megacorp.jpg",
+	"watchlist": "res://packs/base_campaign/assets/ui_art/icon_faction_megacorp.jpg",
+	"wastelanders": "res://packs/base_campaign/assets/ui_art/icon_faction_wastelanders.jpg",
+	"locals": "res://packs/base_campaign/assets/ui_art/icon_faction_wastelanders.jpg",
+	"syndicate": "res://packs/base_campaign/assets/ui_art/icon_faction_syndicate.jpg",
+}
+
+const ELEMENT_EMBLEMS: Dictionary = {
+	"plasma": "res://packs/base_campaign/assets/ui_art/icon_elem_plasma.jpg",
+	"radiation": "res://packs/base_campaign/assets/ui_art/icon_elem_plasma.jpg",
+	"cryo": "res://packs/base_campaign/assets/ui_art/icon_elem_cryo.jpg",
+	"volt": "res://packs/base_campaign/assets/ui_art/icon_elem_volt.jpg",
+	"shock": "res://packs/base_campaign/assets/ui_art/icon_elem_volt.jpg",
+	"corrosive": "res://packs/base_campaign/assets/ui_art/icon_elem_corrosive.jpg",
+}
+
 const STATE_REGION_MAP: Dictionary = {
 	# East Coast
 	"ME": "east_coast", "NH": "east_coast", "VT": "east_coast", "MA": "east_coast",
@@ -86,3 +104,27 @@ static func get_corp_logo(corp_name: String) -> Texture2D:
 
 static func get_gear_icon(slot_key: String) -> Texture2D:
 	return _safe_load_texture(str(GEAR_ICONS.get(slot_key.to_lower(), "")))
+
+
+static func get_faction_emblem(faction_id: String) -> Texture2D:
+	var key := faction_id.to_lower().strip_edges()
+	if "rebel" in key:
+		key = "rebels"
+	elif "corp" in key or "watch" in key or "omni" in key or "vektor" in key or "null" in key:
+		key = "megacorp"
+	elif "waste" in key or "local" in key:
+		key = "wastelanders"
+	elif "synd" in key or "black" in key:
+		key = "syndicate"
+	return _safe_load_texture(str(FACTION_EMBLEMS.get(key, "")))
+
+
+static func get_element_emblem(element_name: String) -> Texture2D:
+	var key := element_name.to_lower().strip_edges()
+	if key == "rad" or key == "radiation":
+		key = "plasma"
+	elif key == "shock" or key == "electric":
+		key = "volt"
+	elif key == "corr":
+		key = "corrosive"
+	return _safe_load_texture(str(ELEMENT_EMBLEMS.get(key, "")))

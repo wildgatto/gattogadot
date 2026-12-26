@@ -15,6 +15,9 @@ const HackableTerminalScript = preload("res://core/world/hackable_terminal.gd")
 const LootCrateScript = preload("res://core/world/loot_crate.gd")
 const LootPickupScene: PackedScene = preload("res://core/combat/loot_pickup.tscn")
 const StateMapBuilderScript = preload("res://core/world/state_map_builder.gd")
+const GLBModelLoaderScript = preload("res://core/world/glb_model_loader.gd")
+
+const JERSEY_BARRIER_GLB_PATH: String = "res://packs/base_campaign/assets/models/props_and_units/prop_concrete_jersey_barrier.glb"
 
 const MAX_ACTIVE_ENCOUNTERS: int = 2
 const INITIAL_WARMUP_MIN: float = 16.0
@@ -206,19 +209,20 @@ func _create_minimap_marker(parent: Node3D, world_pos: Vector3, label: String, c
 	return marker
 
 
-func _spawn_corp_enemy(parent: Node3D, pos: Vector3, is_enforcer: bool, aggro_now: bool = false) -> Node3D:
+func _spawn_corp_enemy(parent: Node3D, pos: Vector3, is_enforcer: bool, aggro_now: bool = false, role_id: String = "") -> Node3D:
 	var pal := TrafficVehicleScript.get_megacorp_palette(megacorp_name)
 	var unit := EnemyBaseScript.new()
-	unit.name = "EncounterEnforcer" if is_enforcer else "EncounterDrone"
-	unit.enemy_id = "corp_enforcer" if is_enforcer else "corp_drone"
+	var resolved_role := role_id if not role_id.is_empty() else ("corp_heavy_riot" if is_enforcer else "corp_sniper_drone")
+	unit.name = "Encounter_%s" % resolved_role
+	unit.enemy_id = resolved_role
 	unit.faction = "HOSTILE"
 	unit.body_color = pal["accent"] as Color
 	unit.max_bio = 120.0 if is_enforcer else 78.0
 	unit.max_shield = 42.0 if is_enforcer else 26.0
 	unit.max_armor = 30.0 if is_enforcer else 0.0
-	unit.move_speed = 4.6 if is_enforcer else 6.0
-	unit.body_height = 1.88 if is_enforcer else 1.25
-	unit.body_radius = 0.50 if is_enforcer else 0.42
+	unit.move_speed = 7.2 if resolved_role == "cyber_hound" else (4.6 if is_enforcer else 6.0)
+	unit.body_height = 1.05 if resolved_role == "cyber_hound" else (1.88 if is_enforcer else 1.25)
+	unit.body_radius = 0.38 if resolved_role == "cyber_hound" else (0.50 if is_enforcer else 0.42)
 	if aggro_now:
 		unit.set("_aggro_forced", true)
 		unit.set("_spawn_aggro_delay", 0.0)
@@ -465,27 +469,38 @@ func _spawn_roadblock_ambush() -> bool:
 	cruiser.rotation.y = atan2(-right_n.x, -right_n.z)
 	cruiser.set_stalled(true, true)
 
-	# Concrete hazard barriers flanking the roadblock cruiser.
+	# Concrete hazard barriers flanking the roadblock cruiser (Pack H GLB with procedural fallback).
+	var has_jersey_glb := ResourceLoader.exists(JERSEY_BARRIER_GLB_PATH)
 	for side_v in [-3.8, 3.8]:
 		var side := float(side_v)
 		var b_pos: Vector3 = pos + right_n * side
-		b_pos.y = StateMapBuilderScript.sample_terrain_height(b_pos.x, b_pos.z, active_hub_id) + 0.6
+		b_pos.y = StateMapBuilderScript.sample_terrain_height(b_pos.x, b_pos.z, active_hub_id)
 		var bar := StaticBody3D.new()
-		bar.position = b_pos
+		bar.position = b_pos + Vector3(0.0, 0.0 if has_jersey_glb else 0.6, 0.0)
 		bar.rotation.y = atan2(-fwd.x, -fwd.z)
-		var mi := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3(2.8, 1.2, 0.7)
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = Color(0.28, 0.30, 0.34)
-		bm.material = mat
-		mi.mesh = bm
-		bar.add_child(mi)
 		var cs := CollisionShape3D.new()
 		var bs := BoxShape3D.new()
 		bs.size = Vector3(2.8, 1.2, 0.7)
 		cs.shape = bs
+		if has_jersey_glb:
+			cs.position = Vector3(0.0, 0.6, 0.0)
 		bar.add_child(cs)
+		var spawned_glb := false
+		if has_jersey_glb:
+			var barrier_model := GLBModelLoaderScript.load_glb(JERSEY_BARRIER_GLB_PATH)
+			if barrier_model != null:
+				GLBModelLoaderScript.auto_scale_and_ground_footprint(barrier_model, 1.2, 2.9, true)
+				bar.add_child(barrier_model)
+				spawned_glb = true
+		if not spawned_glb:
+			var mi := MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			bm.size = Vector3(2.8, 1.2, 0.7)
+			var mat := StandardMaterial3D.new()
+			mat.albedo_color = Color(0.28, 0.30, 0.34)
+			bm.material = mat
+			mi.mesh = bm
+			bar.add_child(mi)
 		enc_root.add_child(bar)
 
 	var cache_pos := pos - fwd * 3.8

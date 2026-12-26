@@ -529,9 +529,16 @@ static func build_environmental_scatter(root: Node3D, hub_id: String, geo: Dicti
 
 	var boulder_max_h := 4.5 if foliage_mode in ["mountain_pnw", "desert_southwest"] else 4.0
 	var boulder_glb_count := 0
+	var boulder_rel := "props_and_units/prop_rocky_boulder_cluster.glb"
+	if foliage_mode == "desert_southwest":
+		if ResourceLoader.exists("res://packs/base_campaign/assets/models/props_and_units/prop_boulder_cluster_redrock.glb"):
+			boulder_rel = "props_and_units/prop_boulder_cluster_redrock.glb"
+	elif foliage_mode in ["swamp_bayou", "mountain_pnw", "northeast_midwest_appalachian"]:
+		if ResourceLoader.exists("res://packs/base_campaign/assets/models/props_and_units/prop_boulder_cluster_mossy.glb"):
+			boulder_rel = "props_and_units/prop_boulder_cluster_mossy.glb"
 	if foliage_mode in ["swamp_bayou", "mountain_pnw", "northeast_midwest_appalachian", "desert_southwest"]:
 		boulder_glb_count = scatter_glb_batch(
-			root, "props_and_units/prop_rocky_boulder_cluster.glb",
+			root, boulder_rel,
 			14 if is_high else 6, 2.5, boulder_max_h, 20.0, 210.0, pick_spot, rng,
 			foliage_mode == "swamp_bayou", true, false
 		)
@@ -593,7 +600,10 @@ static func build_environmental_scatter(root: Node3D, hub_id: String, geo: Dicti
 	var tree_max_h := 15.0
 	match foliage_mode:
 		"swamp_bayou":
-			tree_glb_rel = "props_and_units/prop_bayou_cypress_tree.glb"
+			if ResourceLoader.exists("res://packs/base_campaign/assets/models/props_and_units/prop_cypress_swamp_tree.glb"):
+				tree_glb_rel = "props_and_units/prop_cypress_swamp_tree.glb"
+			else:
+				tree_glb_rel = "props_and_units/prop_bayou_cypress_tree.glb"
 			tree_min_h = 10.0
 			tree_max_h = 14.0
 		"coastal_tropical":
@@ -604,7 +614,9 @@ static func build_environmental_scatter(root: Node3D, hub_id: String, geo: Dicti
 			tree_min_h = 9.0
 			tree_max_h = 13.0
 		"northeast_midwest_appalachian":
-			if not PlazaBuilder.find_existing_world_glb(["props_and_units/prop_pine_tree_stylized.glb"]).is_empty():
+			if ResourceLoader.exists("res://packs/base_campaign/assets/models/props_and_units/prop_deciduous_oak_tree.glb"):
+				tree_glb_rel = "props_and_units/prop_deciduous_oak_tree.glb"
+			elif not PlazaBuilder.find_existing_world_glb(["props_and_units/prop_pine_tree_stylized.glb"]).is_empty():
 				tree_glb_rel = "props_and_units/prop_pine_tree_stylized.glb"
 			else:
 				tree_glb_rel = "props_and_units/prop_autumn_oak_tree.glb"
@@ -753,6 +765,9 @@ static func build_environmental_scatter(root: Node3D, hub_id: String, geo: Dicti
 		{"rel": "props_and_units/prop_shipping_container.glb", "h": 3.0, "n": (5 if is_industrial else 3) if is_high else 2},
 		{"rel": "props_and_units/prop_rusted_pickup_truck.glb", "h": 2.2, "n": (4 if is_plains_midwest else 3) if is_high else 2},
 		{"rel": "props_and_units/prop_concrete_highway_barrier.glb", "h": 1.2, "n": 6 if is_high else 3},
+		{"rel": "props_and_units/prop_concrete_jersey_barrier.glb", "h": 1.15, "n": 6 if is_high else 3},
+		{"rel": "props_and_units/prop_highway_gantry_sign.glb", "h": 9.5, "n": 2 if is_high else 1},
+		{"rel": "props_and_units/prop_power_pylon_tower.glb", "h": 18.5, "n": (4 if is_industrial or is_plains_midwest else 2) if is_high else 1},
 		{"rel": "props_and_units/prop_solar_generator_trailer.glb", "h": 3.2, "n": 3 if is_high else 1},
 		{"rel": "props_and_units/prop_retro_highway_sign.glb", "h": 6.5, "n": (3 if is_plains_midwest or foliage_mode == "desert_southwest" else 2) if is_high else 1},
 		{"rel": "props_and_units/prop_roadside_diner.glb", "h": 5.5, "n": 2 if is_plains_midwest or foliage_mode == "desert_southwest" else 1},

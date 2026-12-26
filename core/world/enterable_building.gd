@@ -6,6 +6,17 @@ extends Node3D
 ## strip light, cover crates, server racks, and a loot cache inside.
 
 const InteriorActivitiesScript = preload("res://core/world/interior_activities.gd")
+const GLBModelLoaderScript = preload("res://core/world/glb_model_loader.gd")
+const StylizedMaterialLibScript = preload("res://core/visuals/stylized_material_lib.gd")
+
+const PROP_DINER_BOOTH_GLB: String = "res://packs/base_campaign/assets/models/props_and_units/prop_diner_booth.glb"
+const PROP_NEON_BAR_COUNTER_GLB: String = "res://packs/base_campaign/assets/models/props_and_units/prop_neon_bar_counter.glb"
+const PROP_ARCADE_CABINET_GLB: String = "res://packs/base_campaign/assets/models/props_and_units/prop_arcade_cabinet.glb"
+const PROP_POOL_TABLE_GLB: String = "res://packs/base_campaign/assets/models/props_and_units/prop_pool_table.glb"
+const PROP_WEAPON_RACK_WALL_GLB: String = "res://packs/base_campaign/assets/models/props_and_units/prop_weapon_rack_wall.glb"
+const PROP_HOLO_WAR_TABLE_GLB: String = "res://packs/base_campaign/assets/models/props_and_units/prop_holo_war_table.glb"
+const PROP_SERVER_RACK_GLB: String = "res://packs/base_campaign/assets/models/props_and_units/prop_server_rack.glb"
+const PROP_BED_BUNK_POD_GLB: String = "res://packs/base_campaign/assets/models/props_and_units/prop_bed_bunk_pod.glb"
 
 @export var width: float = 11.0
 @export var depth: float = 9.0
@@ -86,10 +97,25 @@ func build_structure() -> void:
 	_add_solid_box(Vector3(-2.4, 0.72, 1.0), Vector3(1.5, 1.15, 1.2), crate_mat, "CoverCrateA")
 	_add_solid_box(Vector3(2.5, 0.72, 0.6), Vector3(1.6, 1.15, 1.1), crate_mat, "CoverCrateB")
 
-	# 8. Server racks lining the back corners (solid)
+	# 8. Server racks lining the back corners (solid) — Pack F GLB with procedural fallback
+	var has_server_rack_glb := ResourceLoader.exists(PROP_SERVER_RACK_GLB)
 	for rx in [-3.4, -2.0, 2.0, 3.4]:
-		_add_solid_box(Vector3(rx, 1.35, -depth * 0.5 + 1.15), Vector3(1.05, 2.4, 0.75), rack_mat, "ServerRack")
-		_add_decor_box(Vector3(rx, 1.55, -depth * 0.5 + 1.56), Vector3(0.72, 0.12, 0.04), glow_mat)
+		if has_server_rack_glb:
+			_try_spawn_interior_prop(
+				PROP_SERVER_RACK_GLB,
+				Vector3(rx, 0.0, -depth * 0.5 + 1.15),
+				2.35,
+				1.15,
+				0.0,
+				Vector3(1.05, 2.4, 0.75),
+				"ServerRack"
+			)
+		else:
+			_add_solid_box(Vector3(rx, 1.35, -depth * 0.5 + 1.15), Vector3(1.05, 2.4, 0.75), rack_mat, "ServerRack")
+			_add_decor_box(Vector3(rx, 1.55, -depth * 0.5 + 1.56), Vector3(0.72, 0.12, 0.04), glow_mat)
+
+	# 8b. Style-matched Pack F interior & safehouse props (guarded by ResourceLoader.exists)
+	_populate_pack_f_props(accent_color)
 
 	# 9. Loot cache inside rear center
 	var cache_script := load("res://core/world/supply_cache.gd") as Script
@@ -160,6 +186,149 @@ func _add_decor_box(pos: Vector3, sz: Vector3, mat: Material) -> MeshInstance3D:
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
 	return mi
+
+
+func _populate_pack_f_props(prop_accent: Color) -> void:
+	match interior_style:
+		"diner_bar":
+			_try_spawn_interior_prop(
+				PROP_DINER_BOOTH_GLB,
+				Vector3(-3.3, 0.0, 2.1),
+				1.35,
+				2.3,
+				90.0,
+				Vector3(1.9, 1.3, 1.4),
+				"DinerBoothLeft",
+				prop_accent
+			)
+			_try_spawn_interior_prop(
+				PROP_NEON_BAR_COUNTER_GLB,
+				Vector3(0.0, 0.0, -depth * 0.5 + 2.65),
+				1.18,
+				3.8,
+				0.0,
+				Vector3(3.4, 1.15, 1.1),
+				"NeonBarCounter",
+				prop_accent
+			)
+			_try_spawn_interior_prop(
+				PROP_ARCADE_CABINET_GLB,
+				Vector3(width * 0.5 - 1.25, 0.0, 2.15),
+				1.92,
+				1.05,
+				-90.0,
+				Vector3(0.85, 1.9, 0.85),
+				"ArcadeCabinet",
+				prop_accent
+			)
+			_try_spawn_interior_prop(
+				PROP_POOL_TABLE_GLB,
+				Vector3(0.0, 0.0, 1.4),
+				0.92,
+				2.6,
+				0.0,
+				Vector3(2.4, 0.9, 1.35),
+				"PoolTable",
+				prop_accent
+			)
+		"bunker":
+			_try_spawn_interior_prop(
+				PROP_WEAPON_RACK_WALL_GLB,
+				Vector3(-width * 0.5 + 0.72, 0.0, 1.8),
+				2.25,
+				2.4,
+				90.0,
+				Vector3(0.45, 2.2, 2.2),
+				"WeaponRackWall",
+				prop_accent
+			)
+			_try_spawn_interior_prop(
+				PROP_HOLO_WAR_TABLE_GLB,
+				Vector3(0.0, 0.0, 0.8),
+				1.08,
+				2.5,
+				0.0,
+				Vector3(2.2, 1.05, 1.5),
+				"HoloWarTable",
+				prop_accent
+			)
+			_try_spawn_interior_prop(
+				PROP_BED_BUNK_POD_GLB,
+				Vector3(width * 0.5 - 1.45, 0.0, 1.9),
+				2.15,
+				2.3,
+				-90.0,
+				Vector3(1.15, 2.1, 2.2),
+				"BedBunkPod",
+				prop_accent
+			)
+		"black_market_shop":
+			_try_spawn_interior_prop(
+				PROP_WEAPON_RACK_WALL_GLB,
+				Vector3(-width * 0.5 + 0.72, 0.0, 1.9),
+				2.25,
+				2.4,
+				90.0,
+				Vector3(0.45, 2.2, 2.2),
+				"WeaponRackWall",
+				prop_accent
+			)
+			_try_spawn_interior_prop(
+				PROP_ARCADE_CABINET_GLB,
+				Vector3(width * 0.5 - 1.25, 0.0, 2.15),
+				1.92,
+				1.05,
+				-90.0,
+				Vector3(0.85, 1.9, 0.85),
+				"ArcadeCabinet",
+				prop_accent
+			)
+		_:
+			# "corp_office" default
+			_try_spawn_interior_prop(
+				PROP_HOLO_WAR_TABLE_GLB,
+				Vector3(0.0, 0.0, 0.55),
+				1.08,
+				2.5,
+				0.0,
+				Vector3(2.2, 1.05, 1.5),
+				"HoloWarTable",
+				prop_accent
+			)
+
+
+func _try_spawn_interior_prop(
+	res_path: String,
+	pos: Vector3,
+	target_h: float,
+	max_footprint: float,
+	yaw_deg: float,
+	col_size: Vector3,
+	node_name: String,
+	cel_accent: Color = Color.TRANSPARENT
+) -> StaticBody3D:
+	if not ResourceLoader.exists(res_path):
+		return null
+	var model := GLBModelLoaderScript.load_glb(res_path)
+	if model == null:
+		return null
+	var body := StaticBody3D.new()
+	body.name = node_name
+	body.position = pos
+	body.rotation_degrees.y = yaw_deg
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = col_size
+	cs.shape = bs
+	cs.position = Vector3(0.0, col_size.y * 0.5, 0.0)
+	body.add_child(cs)
+	body.add_child(model)
+	GLBModelLoaderScript.auto_scale_and_ground_footprint(model, target_h, max_footprint, true)
+	if cel_accent.a > 0.01:
+		AssetResolver.apply_cel_style(model, cel_accent)
+	StylizedMaterialLibScript.apply_ink_outline_recursive(model, 0.014)
+	add_child(body)
+	return body
 
 
 func _make_mat(col: Color, metallic: float, roughness: float) -> StandardMaterial3D:

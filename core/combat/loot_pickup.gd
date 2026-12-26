@@ -6,6 +6,7 @@ extends StaticBody3D
 
 const ShieldSystemScript = preload("res://core/combat/shield_system.gd")
 const GLBModelLoader = preload("res://core/world/glb_model_loader.gd")
+const WeaponViewmodelScript = preload("res://core/combat/weapon_viewmodel.gd")
 
 const AMMO_CRATE_GLB_PATH: String = "res://packs/base_campaign/assets/models/props_and_units/prop_ammo_crate.glb"
 const MED_INJECTOR_GLB_PATH: String = "res://packs/base_campaign/assets/models/props_and_units/prop_med_injector.glb"
@@ -159,13 +160,21 @@ func _apply_rarity_visuals() -> void:
 			glb_path = AMMO_CRATE_GLB_PATH
 		elif pickup_kind == "med":
 			glb_path = MED_INJECTOR_GLB_PATH
-		elif weapon != null and int(weapon.rarity) >= 4:
-			glb_path = LEGENDARY_CHEST_GLB_PATH
+		elif weapon != null:
+			var arch: String = WeaponViewmodelScript.resolve_weapon_archetype(weapon)
+			if not arch.is_empty() and WeaponViewmodelScript.ARCHETYPE_GLBS.has(arch):
+				var candidate := str(WeaponViewmodelScript.ARCHETYPE_GLBS[arch])
+				if ResourceLoader.exists(candidate):
+					glb_path = candidate
+			if glb_path.is_empty() and int(weapon.rarity) >= 4:
+				glb_path = LEGENDARY_CHEST_GLB_PATH
 		if not glb_path.is_empty() and ResourceLoader.exists(glb_path):
 			var glb_node := GLBModelLoader.load_glb(glb_path)
 			if glb_node != null:
 				glb_node.name = "PickupGLB"
 				GLBModelLoader.auto_scale_and_ground(glb_node, 0.72 if pickup_kind != "weapon" else 0.90)
+				if weapon != null:
+					AssetResolver.apply_cel_style(glb_node, _current_rarity_color)
 				add_child(glb_node)
 				_weapon_box.visible = false
 		var mat := StandardMaterial3D.new()

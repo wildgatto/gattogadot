@@ -22,6 +22,9 @@ const StylizedMaterialLibScript = preload("res://core/visuals/stylized_material_
 
 const SAFEHOUSE_KIOSK_GLB_PATH: String = "res://packs/base_campaign/assets/models/props_and_units/prop_safehouse_kiosk.glb"
 const CHOP_SHOP_EXTERIOR_GLB_PATH: String = "res://packs/base_campaign/assets/models/buildings/bldg_chop_shop_garage.glb"
+const PROP_WEAPON_RACK_WALL_GLB: String = "res://packs/base_campaign/assets/models/props_and_units/prop_weapon_rack_wall.glb"
+const PROP_HOLO_WAR_TABLE_GLB: String = "res://packs/base_campaign/assets/models/props_and_units/prop_holo_war_table.glb"
+const PROP_BED_BUNK_POD_GLB: String = "res://packs/base_campaign/assets/models/props_and_units/prop_bed_bunk_pod.glb"
 
 var _respray_btn: Button = null
 
@@ -313,6 +316,10 @@ class _SafehouseTerminal extends StaticBody3D:
 			GLBModelLoaderScript.auto_scale_and_ground_footprint(exterior_glb, 7.2, 12.0, true)
 			StylizedMaterialLibScript.apply_ink_outline_recursive(exterior_glb, 0.02)
 
+		_try_attach_safehouse_prop(PROP_WEAPON_RACK_WALL_GLB, Vector3(-2.6, 0.0, -1.8), 2.2, 2.4, 25.0, accent, "WeaponRackWallGLB")
+		_try_attach_safehouse_prop(PROP_HOLO_WAR_TABLE_GLB, Vector3(2.8, 0.0, -1.2), 1.05, 2.4, -20.0, accent, "HoloWarTableGLB")
+		_try_attach_safehouse_prop(PROP_BED_BUNK_POD_GLB, Vector3(3.4, 0.0, -4.0), 2.1, 2.3, -90.0, accent, "BedBunkPodGLB")
+
 		var kiosk_glb := GLBModelLoaderScript.load_glb_if_exists(SAFEHOUSE_KIOSK_GLB_PATH)
 		if kiosk_glb != null:
 			kiosk_glb.name = "SafehouseKioskGLB"
@@ -366,6 +373,28 @@ class _SafehouseTerminal extends StaticBody3D:
 		lbl.modulate = accent
 		lbl.position = Vector3(0.0, 2.75, 0.0)
 		add_child(lbl)
+
+	func _try_attach_safehouse_prop(
+		res_path: String,
+		pos: Vector3,
+		target_h: float,
+		max_footprint: float,
+		yaw_deg: float,
+		accent: Color,
+		node_name: String
+	) -> void:
+		if not ResourceLoader.exists(res_path):
+			return
+		var prop_glb := GLBModelLoaderScript.load_glb(res_path)
+		if prop_glb == null:
+			return
+		prop_glb.name = node_name
+		prop_glb.position = pos
+		prop_glb.rotation_degrees.y = yaw_deg
+		add_child(prop_glb)
+		GLBModelLoaderScript.auto_scale_and_ground_footprint(prop_glb, target_h, max_footprint, true)
+		AssetResolver.apply_cel_style(prop_glb, accent)
+		StylizedMaterialLibScript.apply_ink_outline_recursive(prop_glb, 0.016)
 
 	func _process(delta: float) -> void:
 		_t += delta

@@ -57,7 +57,18 @@ var _cover_target: Vector3 = Vector3.ZERO
 var _primer_element: int = -1
 var _primer_timer: float = 0.0
 const CombatVFX = preload("res://core/combat/combat_vfx.gd")
+const GLBModelLoaderScript = preload("res://core/world/glb_model_loader.gd")
+const StylizedMaterialLibScript = preload("res://core/visuals/stylized_material_lib.gd")
 const PRIMER_DURATION: float = 5.0
+
+const PACK_I_ENEMY_GLBS: Dictionary = {
+	"corp_trooper": "res://packs/base_campaign/assets/models/enemies/enemy_corp_trooper.glb",
+	"corp_heavy_riot": "res://packs/base_campaign/assets/models/enemies/enemy_corp_heavy_riot.glb",
+	"corp_sniper_drone": "res://packs/base_campaign/assets/models/enemies/enemy_corp_sniper_drone.glb",
+	"wasteland_raider": "res://packs/base_campaign/assets/models/enemies/enemy_wasteland_raider.glb",
+	"rebel_militia": "res://packs/base_campaign/assets/models/enemies/enemy_rebel_militia.glb",
+	"cyber_hound": "res://packs/base_campaign/assets/models/enemies/enemy_cyber_hound.glb",
+}
 var _stun_timer: float = 0.0
 var _disarmed_timer: float = 0.0
 var _crippled_timer: float = 0.0
@@ -117,17 +128,46 @@ func _build_fallback_visual() -> Node3D:
 	return StylizedMeshFactory.build_corp_drone(faction == "ALLY")
 
 
+func _resolve_pack_i_model_path() -> String:
+	var key := enemy_id.to_lower()
+	if "hound" in key or "k9" in key or "dog" in key:
+		return str(PACK_I_ENEMY_GLBS["cyber_hound"])
+	if "rebel" in key or "militia" in key:
+		return str(PACK_I_ENEMY_GLBS["rebel_militia"])
+	if "raider" in key or "wasteland" in key or "bandit" in key:
+		return str(PACK_I_ENEMY_GLBS["wasteland_raider"])
+	if "sniper" in key or ("drone" in key and "corp" in key):
+		return str(PACK_I_ENEMY_GLBS["corp_sniper_drone"])
+	if "heavy" in key or "riot" in key or "enforcer" in key:
+		return str(PACK_I_ENEMY_GLBS["corp_heavy_riot"])
+	if "trooper" in key or "guard" in key:
+		return str(PACK_I_ENEMY_GLBS["corp_trooper"])
+	if faction == "ALLY":
+		return str(PACK_I_ENEMY_GLBS["rebel_militia"])
+	return ""
+
+
 func _build_body() -> void:
 	var accent := StylizedMeshFactory.SUBVERTED_CYAN if faction == "ALLY" else body_color
-	_visual_root = AssetResolver.instantiate_first_or_fallback(
-		_get_model_folder(),
-		_build_fallback_visual,
-		body_height,
-		accent,
-		true
-	)
+	var pack_i_path := _resolve_pack_i_model_path()
+	if not pack_i_path.is_empty() and ResourceLoader.exists(pack_i_path):
+		var glb_node := GLBModelLoaderScript.load_glb(pack_i_path)
+		if glb_node != null:
+			_visual_root = glb_node
+			AssetResolver.normalize_bounds(_visual_root, body_height)
+			AssetResolver.apply_cel_style(_visual_root, accent)
+			StylizedMaterialLibScript.apply_ink_outline_recursive(_visual_root, 0.015)
+			AssetResolver.bind_animations(_visual_root)
+	if _visual_root == null:
+		_visual_root = AssetResolver.instantiate_first_or_fallback(
+			_get_model_folder(),
+			_build_fallback_visual,
+			body_height,
+			accent,
+			true
+		)
 	_visual_root.name = "VisualRoot"
-	if enemy_id.contains("enforcer"):
+	if enemy_id.contains("enforcer") or enemy_id.contains("heavy") or enemy_id.contains("trooper"):
 		_visual_root.rotation.y += PI
 	add_child(_visual_root)
 
