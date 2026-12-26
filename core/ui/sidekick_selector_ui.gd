@@ -44,7 +44,7 @@ func open_panel() -> void:
 		_status_label.text = ""
 	refresh()
 	GamepadInputManagerScript.focus_first_visible_control(self)
-	GamepadInputManager.focus_first_visible_control(self)
+	GamepadInputManagerScript.focus_first_visible_control(self)
 
 
 func close_panel() -> void:

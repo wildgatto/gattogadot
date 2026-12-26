@@ -49,7 +49,7 @@ func open_panel(mode: String = "load") -> void:
 	visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	GamepadInputManagerScript.focus_first_visible_control(self)
-	GamepadInputManager.focus_first_visible_control(self)
+	GamepadInputManagerScript.focus_first_visible_control(self)
 
 
 func close_panel() -> void:
