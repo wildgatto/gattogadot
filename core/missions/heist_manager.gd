@@ -30,6 +30,9 @@ const StylizedMaterialLibScript = preload("res://core/visuals/stylized_material_
 
 const MEGACORP_VAULT_GLB_PATH: String = "res://packs/base_campaign/assets/models/props_and_units/prop_megacorp_vault.glb"
 const MEGACORP_BANK_GLB_PATH: String = "res://packs/base_campaign/assets/models/buildings/bldg_megacorp_bank.glb"
+const VAULT_BLAST_DOOR_GLB_PATH: String = "res://packs/base_campaign/assets/models/props_and_units/prop_vault_blast_door.glb"
+const SECURITY_TURRET_CAM_GLB_PATH: String = "res://packs/base_campaign/assets/models/props_and_units/prop_security_turret_cam.glb"
+const DATA_CORE_PALLET_GLB_PATH: String = "res://packs/base_campaign/assets/models/props_and_units/prop_data_core_pallet.glb"
 
 const HEIST_CATALOG: Array[Dictionary] = [
 	{
@@ -378,6 +381,34 @@ func _spawn_stage2_vault() -> void:
 	vault.global_position = vault_pos
 	_spawned_props.append(vault)
 
+	# Pack K: flanking data core pallet & ceiling security turret/camera hazards
+	for side_x in [-4.8, 4.8]:
+		var cam := _HeistProp.new()
+		cam.setup(
+			"turret_cam",
+			"SECURITY TURRET CAM",
+			"[E] Jam Turret Camera",
+			Color(1.0, 0.28, 0.20),
+			func(p: _HeistProp) -> void: p.mark_done()
+		)
+		cam.name = "HeistTurretCam_%s" % ("L" if side_x < 0.0 else "R")
+		host.add_child(cam)
+		cam.global_position = _sample_ground(vault_pos + Vector3(side_x, 0.0, 2.5))
+		_spawned_props.append(cam)
+
+	var pallet := _HeistProp.new()
+	pallet.setup(
+		"data_pallet",
+		"DATA CORE PALLET",
+		"[E] Tag Data Core Haul",
+		Color(0.20, 0.94, 1.0),
+		func(p: _HeistProp) -> void: p.mark_done()
+	)
+	pallet.name = "HeistDataCorePallet"
+	host.add_child(pallet)
+	pallet.global_position = _sample_ground(vault_pos + Vector3(3.4, 0.0, -2.0))
+	_spawned_props.append(pallet)
+
 	_spawn_security_wave(vault_pos + Vector3(0.0, 0.0, -4.0), 4 if active_approach == "loud" else 3, false)
 	if _heat_manager != null and _heat_manager.has_method("set_heat_level_min"):
 		_heat_manager.call("set_heat_level_min", 4 if active_approach == "loud" else 2)
@@ -630,6 +661,15 @@ class _HeistProp extends StaticBody3D:
 				add_child(bank_glb)
 				GLBModelLoaderScript.auto_scale_and_ground_footprint(bank_glb, 11.0, 16.0, true)
 				StylizedMaterialLibScript.apply_ink_outline_recursive(bank_glb, 0.020)
+			if ResourceLoader.exists(VAULT_BLAST_DOOR_GLB_PATH):
+				var door_glb := GLBModelLoaderScript.load_glb(VAULT_BLAST_DOOR_GLB_PATH)
+				if door_glb != null:
+					door_glb.name = "VaultBlastDoorGLB"
+					door_glb.position = Vector3(0.0, 0.0, 2.4)
+					add_child(door_glb)
+					GLBModelLoaderScript.auto_scale_and_ground_footprint(door_glb, 3.2, 3.6, true)
+					AssetResolver.apply_cel_style(door_glb, accent)
+					StylizedMaterialLibScript.apply_ink_outline_recursive(door_glb, 0.018)
 			var vault_glb := GLBModelLoaderScript.load_glb_if_exists(MEGACORP_VAULT_GLB_PATH)
 			if vault_glb != null:
 				vault_glb.name = "MegacorpVaultGLB"
@@ -654,6 +694,61 @@ class _HeistProp extends StaticBody3D:
 				core.mesh = sm
 				core.position = Vector3(0.0, 1.65, 1.1)
 				add_child(core)
+		elif kind == "turret_cam":
+			var used_cam := false
+			if ResourceLoader.exists(SECURITY_TURRET_CAM_GLB_PATH):
+				var cam_glb := GLBModelLoaderScript.load_glb(SECURITY_TURRET_CAM_GLB_PATH)
+				if cam_glb != null:
+					used_cam = true
+					cam_glb.name = "SecurityTurretCamGLB"
+					cam_glb.position = Vector3(0.0, 2.4, 0.0)
+					add_child(cam_glb)
+					GLBModelLoaderScript.auto_scale_and_ground_footprint(cam_glb, 1.0, 1.2, true)
+					AssetResolver.apply_cel_style(cam_glb, accent)
+					StylizedMaterialLibScript.apply_ink_outline_recursive(cam_glb, 0.014)
+			if not used_cam:
+				var pole := MeshInstance3D.new()
+				var pm := CylinderMesh.new()
+				pm.top_radius = 0.14
+				pm.bottom_radius = 0.20
+				pm.height = 2.4
+				pm.material = hull_mat
+				pole.mesh = pm
+				pole.position = Vector3(0.0, 1.2, 0.0)
+				add_child(pole)
+				var head := MeshInstance3D.new()
+				var hm := BoxMesh.new()
+				hm.size = Vector3(0.55, 0.42, 0.72)
+				hm.material = glow_mat
+				head.mesh = hm
+				head.position = Vector3(0.0, 2.55, 0.15)
+				add_child(head)
+		elif kind == "data_pallet":
+			var used_pal := false
+			if ResourceLoader.exists(DATA_CORE_PALLET_GLB_PATH):
+				var pal_glb := GLBModelLoaderScript.load_glb(DATA_CORE_PALLET_GLB_PATH)
+				if pal_glb != null:
+					used_pal = true
+					pal_glb.name = "DataCorePalletGLB"
+					add_child(pal_glb)
+					GLBModelLoaderScript.auto_scale_and_ground_footprint(pal_glb, 1.6, 2.2, true)
+					AssetResolver.apply_cel_style(pal_glb, accent)
+					StylizedMaterialLibScript.apply_ink_outline_recursive(pal_glb, 0.016)
+			if not used_pal:
+				var crate := MeshInstance3D.new()
+				var cm := BoxMesh.new()
+				cm.size = Vector3(1.8, 1.2, 1.4)
+				cm.material = hull_mat
+				crate.mesh = cm
+				crate.position = Vector3(0.0, 0.6, 0.0)
+				add_child(crate)
+				var strip := MeshInstance3D.new()
+				var sm := BoxMesh.new()
+				sm.size = Vector3(1.6, 0.22, 1.46)
+				sm.material = glow_mat
+				strip.mesh = sm
+				strip.position = Vector3(0.0, 0.95, 0.0)
+				add_child(strip)
 		elif kind == "beacon":
 			var beam := MeshInstance3D.new()
 			var cm := CylinderMesh.new()

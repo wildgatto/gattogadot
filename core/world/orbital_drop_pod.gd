@@ -7,6 +7,10 @@ extends Node3D
 
 signal impacted(pod: OrbitalDropPod, spawn_pos: Vector3)
 
+const ORBITAL_DROP_POD_GLB_PATH: String = "res://packs/base_campaign/assets/models/props_and_units/prop_orbital_drop_pod.glb"
+const GLBModelLoaderScript = preload("res://core/world/glb_model_loader.gd")
+const StylizedMaterialLibScript = preload("res://core/visuals/stylized_material_lib.gd")
+
 @export var drop_height: float = 45.0
 @export var fall_speed: float = 34.0
 @export var squad_size: int = 2
@@ -51,38 +55,51 @@ func _build_pod_visuals() -> void:
 	_pod_mesh.name = "PodHull"
 	add_child(_pod_mesh)
 
-	var hull := MeshInstance3D.new()
-	var cyl := CylinderMesh.new()
-	cyl.top_radius = 0.65
-	cyl.bottom_radius = 1.15
-	cyl.height = 3.2
-	cyl.radial_segments = 8
-	var hull_mat := StandardMaterial3D.new()
-	hull_mat.albedo_color = Color(0.14, 0.16, 0.22)
-	hull_mat.metallic = 0.85
-	hull_mat.roughness = 0.28
-	hull_mat.emission_enabled = true
-	hull_mat.emission = Color(1.0, 0.36, 0.12)
-	hull_mat.emission_energy_multiplier = 1.4
-	cyl.material = hull_mat
-	hull.mesh = cyl
-	hull.position = Vector3(0.0, 1.6, 0.0)
-	_pod_mesh.add_child(hull)
+	var accent := Color(1.0, 0.45, 0.1) if not spawn_harvester else Color(1.0, 0.15, 0.42)
+	var used_glb := false
+	if ResourceLoader.exists(ORBITAL_DROP_POD_GLB_PATH):
+		var pod_glb := GLBModelLoaderScript.load_glb(ORBITAL_DROP_POD_GLB_PATH)
+		if pod_glb != null:
+			used_glb = true
+			pod_glb.name = "OrbitalDropPodGLB"
+			_pod_mesh.add_child(pod_glb)
+			GLBModelLoaderScript.auto_scale_and_ground_footprint(pod_glb, 3.2, 2.4, true)
+			AssetResolver.apply_cel_style(pod_glb, accent)
+			StylizedMaterialLibScript.apply_ink_outline_recursive(pod_glb, 0.018)
 
-	var glow_ring := MeshInstance3D.new()
-	var tm := TorusMesh.new()
-	tm.inner_radius = 1.05
-	tm.outer_radius = 1.28
-	var rm := StandardMaterial3D.new()
-	rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	rm.albedo_color = Color(1.0, 0.45, 0.1) if not spawn_harvester else Color(1.0, 0.15, 0.42)
-	rm.emission_enabled = true
-	rm.emission = rm.albedo_color
-	rm.emission_energy_multiplier = 4.0
-	tm.material = rm
-	glow_ring.mesh = tm
-	glow_ring.position = Vector3(0.0, 0.35, 0.0)
-	_pod_mesh.add_child(glow_ring)
+	if not used_glb:
+		var hull := MeshInstance3D.new()
+		var cyl := CylinderMesh.new()
+		cyl.top_radius = 0.65
+		cyl.bottom_radius = 1.15
+		cyl.height = 3.2
+		cyl.radial_segments = 8
+		var hull_mat := StandardMaterial3D.new()
+		hull_mat.albedo_color = Color(0.14, 0.16, 0.22)
+		hull_mat.metallic = 0.85
+		hull_mat.roughness = 0.28
+		hull_mat.emission_enabled = true
+		hull_mat.emission = Color(1.0, 0.36, 0.12)
+		hull_mat.emission_energy_multiplier = 1.4
+		cyl.material = hull_mat
+		hull.mesh = cyl
+		hull.position = Vector3(0.0, 1.6, 0.0)
+		_pod_mesh.add_child(hull)
+
+		var glow_ring := MeshInstance3D.new()
+		var tm := TorusMesh.new()
+		tm.inner_radius = 1.05
+		tm.outer_radius = 1.28
+		var rm := StandardMaterial3D.new()
+		rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		rm.albedo_color = accent
+		rm.emission_enabled = true
+		rm.emission = rm.albedo_color
+		rm.emission_energy_multiplier = 4.0
+		tm.material = rm
+		glow_ring.mesh = tm
+		glow_ring.position = Vector3(0.0, 0.35, 0.0)
+		_pod_mesh.add_child(glow_ring)
 
 	var beacon := OmniLight3D.new()
 	beacon.light_color = Color(1.0, 0.42, 0.12)

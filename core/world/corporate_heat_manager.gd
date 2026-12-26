@@ -14,6 +14,10 @@ signal pursuit_state_changed(state: String, evade_progress: float, heat_level: i
 
 const OrbitalDropPodScript := preload("res://core/world/orbital_drop_pod.gd")
 const TrafficVehicleScript := preload("res://core/vehicles/traffic_vehicle.gd")
+const GLBModelLoaderScript := preload("res://core/world/glb_model_loader.gd")
+const StylizedMaterialLibScript := preload("res://core/visuals/stylized_material_lib.gd")
+
+const PURSUIT_VTOL_GLB_PATH: String = "res://packs/base_campaign/assets/models/vehicles/veh_corp_pursuit_vtol.glb"
 
 const MAX_HEAT_LEVEL: int = 5
 const COOLDOWN_DELAY: float = 14.0
@@ -392,6 +396,7 @@ func _deploy_reinforcements_for_tier(level: int) -> void:
 
 	if level >= 4:
 		_spawn_interceptor_cruiser(tree.current_scene, player.global_position, level)
+		_spawn_pursuit_vtol_patrol(tree.current_scene, player.global_position, level)
 
 	var msg := ""
 	match level:
@@ -433,6 +438,109 @@ func _spawn_interceptor_cruiser(host: Node, player_pos: Vector3, heat_lvl: int) 
 			cruiser.set("max_hp", 280.0 + float(heat_lvl) * 50.0)
 	host.add_child(cruiser)
 	cruiser.global_position = spawn_pos
+
+
+func _spawn_pursuit_vtol_patrol(host: Node, player_pos: Vector3, heat_lvl: int) -> void:
+	if host == null:
+		return
+	var tree := get_tree()
+	if tree != null:
+		for v in tree.get_nodes_in_group("heat_pursuit_vtols"):
+			if is_instance_valid(v):
+				return
+	var vtol := _PursuitVTOLPatrol.new()
+	vtol.name = "CorpPursuitVTOL_H%d" % heat_lvl
+	vtol.orbit_center = player_pos
+	vtol.heat_level = heat_lvl
+	host.add_child(vtol)
+	vtol.global_position = player_pos + Vector3(24.0, 18.0, -18.0)
+
+
+class _PursuitVTOLPatrol extends Node3D:
+	var orbit_center: Vector3 = Vector3.ZERO
+	var heat_level: int = 4
+	var _angle: float = 0.0
+	var _spot: SpotLight3D = null
+	var _beam: MeshInstance3D = null
+
+	func _ready() -> void:
+		add_to_group("heat_pursuit_vtols")
+		var accent := Color(1.0, 0.22, 0.16) if heat_level >= 5 else Color(0.22, 0.88, 1.0)
+		var used_glb := false
+		if ResourceLoader.exists(PURSUIT_VTOL_GLB_PATH):
+			var glb := GLBModelLoaderScript.load_glb(PURSUIT_VTOL_GLB_PATH)
+			if glb != null:
+				used_glb = true
+				glb.name = "PursuitVTOLGLB"
+				add_child(glb)
+				GLBModelLoaderScript.auto_scale_and_ground_footprint(glb, 3.6, 8.5, true)
+				AssetResolver.apply_cel_style(glb, accent)
+				StylizedMaterialLibScript.apply_ink_outline_recursive(glb, 0.020)
+		if not used_glb:
+			var hull := MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			bm.size = Vector3(3.4, 1.3, 6.2)
+			var mat := StandardMaterial3D.new()
+			mat.albedo_color = Color(0.12, 0.15, 0.22)
+			mat.metallic = 0.78
+			mat.roughness = 0.30
+			bm.material = mat
+			hull.mesh = bm
+			add_child(hull)
+			var rotor_l := MeshInstance3D.new()
+			var rm := CylinderMesh.new()
+			rm.top_radius = 1.6
+			rm.bottom_radius = 1.6
+			rm.height = 0.14
+			rm.material = mat
+			rotor_l.mesh = rm
+			rotor_l.position = Vector3(-2.8, 0.35, 0.0)
+			add_child(rotor_l)
+			var rotor_r := rotor_l.duplicate() as MeshInstance3D
+			rotor_r.position = Vector3(2.8, 0.35, 0.0)
+			add_child(rotor_r)
+
+		_spot = SpotLight3D.new()
+		_spot.light_color = accent.lerp(Color.WHITE, 0.55)
+		_spot.light_energy = 8.0
+		_spot.spot_range = 42.0
+		_spot.spot_angle = 26.0
+		_spot.position = Vector3(0.0, -0.7, -1.2)
+		_spot.rotation_degrees = Vector3(-72.0, 0.0, 0.0)
+		add_child(_spot)
+
+		_beam = MeshInstance3D.new()
+		var cone := CylinderMesh.new()
+		cone.top_radius = 0.35
+		cone.bottom_radius = 4.6
+		cone.height = 18.0
+		var bmat := StandardMaterial3D.new()
+		bmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		bmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		bmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		bmat.albedo_color = Color(accent.r, accent.g, accent.b, 0.16)
+		cone.material = bmat
+		_beam.mesh = cone
+		_beam.position = Vector3(0.0, -9.2, -2.5)
+		_beam.rotation_degrees = Vector3(12.0, 0.0, 0.0)
+		_beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_beam)
+
+	func _process(delta: float) -> void:
+		var tree := get_tree()
+		if tree == null:
+			return
+		var hm := tree.get_first_node_in_group("corporate_heat_manager")
+		if hm != null and hm.has_method("get_heat_level") and int(hm.call("get_heat_level")) < 4:
+			queue_free()
+			return
+		var player := tree.get_first_node_in_group("player") as Node3D
+		if player != null and is_instance_valid(player):
+			orbit_center = orbit_center.lerp(player.global_position, clampf(delta * 1.4, 0.0, 1.0))
+		_angle += delta * 0.42
+		var target_pos := orbit_center + Vector3(cos(_angle) * 26.0, 18.5 + sin(_angle * 2.0) * 1.2, sin(_angle) * 26.0)
+		global_position = global_position.lerp(target_pos, clampf(delta * 2.5, 0.0, 1.0))
+		look_at(orbit_center, Vector3.UP)
 
 
 func _get_player() -> Node3D:

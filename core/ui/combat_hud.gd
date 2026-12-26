@@ -210,6 +210,7 @@ var _radio_track_label: Label = null
 var _radio_chyron_panel: PanelContainer = null
 var _radio_chyron_header: Label = null
 var _radio_chyron_body: Label = null
+var _radio_chyron_avatar: TextureRect = null
 var _radio_chyron_timer: float = 0.0
 var _gatto_ticker_panel: PanelContainer = null
 var _gatto_ticker_label: Label = null
@@ -1675,9 +1676,21 @@ func _build_phase4_overlays() -> void:
 	_radio_chyron_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_radio_chyron_panel)
 
+	var ch_row := HBoxContainer.new()
+	ch_row.add_theme_constant_override("separation", 8)
+	_radio_chyron_panel.add_child(ch_row)
+
+	_radio_chyron_avatar = TextureRect.new()
+	_radio_chyron_avatar.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_radio_chyron_avatar.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_radio_chyron_avatar.custom_minimum_size = Vector2(36.0, 36.0)
+	_radio_chyron_avatar.visible = false
+	ch_row.add_child(_radio_chyron_avatar)
+
 	var cv := VBoxContainer.new()
+	cv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cv.add_theme_constant_override("separation", 2)
-	_radio_chyron_panel.add_child(cv)
+	ch_row.add_child(cv)
 
 	_radio_chyron_header = Label.new()
 	_radio_chyron_header.text = "● BREAKING BULLETIN"
@@ -1760,6 +1773,12 @@ func update_radio_hud(is_visible_now: bool, station_name: String, subtitle: Stri
 func show_radio_bulletin(headline: String, station_name: String = "OMNISYNERGY BREAKING", duration: float = 8.0) -> void:
 	if _radio_chyron_panel == null or headline.strip_edges().is_empty():
 		return
+	if _radio_chyron_avatar != null:
+		var lower_st := station_name.to_lower()
+		var avatar_key := "radio_desert_hawk" if ("outlaw" in lower_st or "overdrive" in lower_st or "desert" in lower_st) else "radio_dj_static"
+		var tex := UIArtCatalog.get_avatar(avatar_key)
+		_radio_chyron_avatar.texture = tex
+		_radio_chyron_avatar.visible = (tex != null)
 	if _radio_chyron_header != null:
 		_radio_chyron_header.text = "● %s" % station_name.to_upper()
 	if _radio_chyron_body != null:

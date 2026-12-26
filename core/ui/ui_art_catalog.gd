@@ -46,6 +46,20 @@ const ELEMENT_EMBLEMS: Dictionary = {
 	"corrosive": "res://packs/base_campaign/assets/ui_art/icon_elem_corrosive.jpg",
 }
 
+const SKYBOXES: Dictionary = {
+	"neon_twilight": "res://packs/base_campaign/assets/ui_art/sky_neon_twilight.jpg",
+	"redrock_sunset": "res://packs/base_campaign/assets/ui_art/sky_redrock_sunset.jpg",
+	"bayou_storm": "res://packs/base_campaign/assets/ui_art/sky_bayou_storm.jpg",
+	"siege_red_eclipse": "res://packs/base_campaign/assets/ui_art/sky_siege_red_eclipse.jpg",
+}
+
+const AVATARS: Dictionary = {
+	"radio_dj_static": "res://packs/base_campaign/assets/ui_art/avatar_radio_dj_static.jpg",
+	"radio_desert_hawk": "res://packs/base_campaign/assets/ui_art/avatar_radio_desert_hawk.jpg",
+	"gattofeed_anchor": "res://packs/base_campaign/assets/ui_art/avatar_gattofeed_anchor.jpg",
+	"gattofeed_hacker": "res://packs/base_campaign/assets/ui_art/avatar_gattofeed_hacker.jpg",
+}
+
 const STATE_REGION_MAP: Dictionary = {
 	# East Coast
 	"ME": "east_coast", "NH": "east_coast", "VT": "east_coast", "MA": "east_coast",
@@ -128,3 +142,11 @@ static func get_element_emblem(element_name: String) -> Texture2D:
 	elif key == "corr":
 		key = "corrosive"
 	return _safe_load_texture(str(ELEMENT_EMBLEMS.get(key, "")))
+
+
+static func get_skybox(sky_key: String) -> Texture2D:
+	return _safe_load_texture(str(SKYBOXES.get(sky_key.to_lower().strip_edges(), "")))
+
+
+static func get_avatar(avatar_key: String) -> Texture2D:
+	return _safe_load_texture(str(AVATARS.get(avatar_key.to_lower().strip_edges(), "")))

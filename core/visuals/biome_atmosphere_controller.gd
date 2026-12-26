@@ -25,6 +25,8 @@ var _follow_target: Node3D = null
 var _world_env: WorldEnvironment = null
 var _sun: DirectionalLight3D = null
 var _sky_mat: ProceduralSkyMaterial = null
+var _panorama_sky_mat: PanoramaSkyMaterial = null
+var _using_panorama_sky: bool = false
 var _rim_light: DirectionalLight3D = null
 
 var _particle_emitters: Array[GPUParticles3D] = []
@@ -476,15 +478,28 @@ func _apply_environment_settings() -> void:
 		env.volumetric_fog_anisotropy = _base_volumetric_anisotropy
 		env.volumetric_fog_sky_affect = 0.0
 
-		if env.sky != null and env.sky.sky_material is ProceduralSkyMaterial:
-			_sky_mat = env.sky.sky_material as ProceduralSkyMaterial
+		var skybox_key := _resolve_skybox_key()
+		var sky_tex: Texture2D = UIArtCatalog.get_skybox(skybox_key) if not skybox_key.is_empty() else null
+		if sky_tex != null:
+			var pano_sky := Sky.new()
+			_panorama_sky_mat = PanoramaSkyMaterial.new()
+			_panorama_sky_mat.panorama = sky_tex
+			pano_sky.sky_material = _panorama_sky_mat
+			env.sky = pano_sky
+			_sky_mat = null
+			_using_panorama_sky = true
 		else:
-			var sky := Sky.new()
-			_sky_mat = ProceduralSkyMaterial.new()
-			_sky_mat.sun_angle_max = 28.0
-			_sky_mat.sun_curve = 0.12
-			sky.sky_material = _sky_mat
-			env.sky = sky
+			_using_panorama_sky = false
+			_panorama_sky_mat = null
+			if env.sky != null and env.sky.sky_material is ProceduralSkyMaterial:
+				_sky_mat = env.sky.sky_material as ProceduralSkyMaterial
+			else:
+				var sky := Sky.new()
+				_sky_mat = ProceduralSkyMaterial.new()
+				_sky_mat.sun_angle_max = 28.0
+				_sky_mat.sun_curve = 0.12
+				sky.sky_material = _sky_mat
+				env.sky = sky
 
 	if _sun != null and is_instance_valid(_sun):
 		_sun.shadow_enabled = true
@@ -620,6 +635,22 @@ func apply_quality_preset(is_high: bool) -> void:
 func set_time_of_day(t: float) -> void:
 	time_of_day = fposmod(t, 1.0)
 	_update_sun_and_sky(time_of_day)
+
+
+func _resolve_skybox_key() -> String:
+	var h := hub_id.to_lower()
+	var f := terrain_family.to_lower()
+	if "siege" in h or "siege" in f:
+		return "siege_red_eclipse"
+	match _weather_profile:
+		PROFILE_DESERT:
+			return "redrock_sunset"
+		PROFILE_BAYOU, PROFILE_RAIN:
+			return "bayou_storm"
+		PROFILE_ASH:
+			return "neon_twilight"
+		_:
+			return ""
 
 
 func get_weather_profile() -> String:

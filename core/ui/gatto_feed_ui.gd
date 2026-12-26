@@ -464,6 +464,16 @@ func _rebuild_feed_cards() -> void:
 		top_row.add_theme_constant_override("separation", 8)
 		cv.add_child(top_row)
 
+		var avatar_key := "gattofeed_anchor" if is_corp else "gattofeed_hacker"
+		var avatar_tex := UIArtCatalog.get_avatar(avatar_key)
+		if avatar_tex != null:
+			var avatar_rect := TextureRect.new()
+			avatar_rect.texture = avatar_tex
+			avatar_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			avatar_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			avatar_rect.custom_minimum_size = Vector2(28.0, 28.0)
+			top_row.add_child(avatar_rect)
+
 		var handle_lbl := Label.new()
 		handle_lbl.text = str(post["handle"])
 		handle_lbl.add_theme_font_size_override("font_size", 14)

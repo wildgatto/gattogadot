@@ -780,10 +780,41 @@ static func build_environmental_scatter(root: Node3D, hub_id: String, geo: Dicti
 		{"rel": "props_and_units/prop_trash_dumpster.glb", "h": 1.7, "n": 5 if is_high else 2},
 		{"rel": "props_and_units/prop_fire_hydrant_bollard.glb", "h": 1.0, "n": 6 if is_high else 3},
 		{"rel": "props_and_units/prop_bus_shelter.glb", "h": 3.2, "n": 3 if is_high else 1},
+		# Pack L — Open-World Highway & Signal Landmarks (guarded by ResourceLoader.exists)
+		{"rel": "props_and_units/prop_neon_sign_pylon.glb", "h": 9.0, "n": 2 if is_high else 1},
+		{"rel": "props_and_units/prop_chainlink_security_gate.glb", "h": 3.6, "n": (3 if is_industrial else 2) if is_high else 1},
 	]
 	for rspec in roadside_specs:
 		var h_val: float = float(rspec["h"])
 		scatter_glb_batch(root, str(rspec["rel"]), int(rspec["n"]), h_val, h_val, 30.0, 170.0, pick_spot, rng, false, true, false)
+
+	# Pack L interactive landmarks: Gas Station Canopy (with explosive pump) & Pirate Radio Tower (claimable terminal)
+	var gas_rel := "buildings/bldg_gas_station_canopy.glb"
+	if ResourceLoader.exists(AssetResolver.MODELS_ROOT.path_join(gas_rel)):
+		var gas_spot: Vector3 = pick_spot.call(38.0, 155.0, false)
+		var gas_node := PlazaBuilder.try_spawn_world_glb(root, [gas_rel], gas_spot, 6.2, rng.randf() * 360.0, true, false)
+		if gas_node != null:
+			var barrel_script := load("res://core/world/explosive_barrel.gd") as Script
+			if barrel_script != null:
+				var pump := barrel_script.new() as Node3D
+				if pump != null:
+					pump.name = "ExplosiveFuelPump"
+					pump.position = Vector3(1.8, 0.0, 0.0)
+					gas_node.add_child(pump)
+
+	var tower_rel := "props_and_units/prop_pirate_radio_tower.glb"
+	if ResourceLoader.exists(AssetResolver.MODELS_ROOT.path_join(tower_rel)):
+		var tower_spot: Vector3 = pick_spot.call(42.0, 165.0, false)
+		var tower_node := PlazaBuilder.try_spawn_world_glb(root, [tower_rel], tower_spot, 16.5, rng.randf() * 360.0, true, false)
+		if tower_node != null:
+			var term_script := load("res://core/world/hackable_terminal.gd") as Script
+			if term_script != null:
+				var radio_term := term_script.new() as Node3D
+				if radio_term != null:
+					radio_term.name = "PirateRadioClaimTerminal"
+					radio_term.position = Vector3(0.0, 0.0, 3.2)
+					radio_term.set_meta("pirate_radio_tower", true)
+					tower_node.add_child(radio_term)
 
 	var debris_mm := MultiMesh.new()
 	debris_mm.transform_format = MultiMesh.TRANSFORM_3D
