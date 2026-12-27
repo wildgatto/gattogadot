@@ -178,6 +178,10 @@ func set_boss_mode(enabled: bool) -> void:
 			_notify_boss_hud()
 
 
+func get_taunt_archetype_key() -> String:
+	return "evil_ai_harvester"
+
+
 func _get_model_folder() -> String:
 	var direct := "res://packs/base_campaign/assets/models/evil_ai/evil_ai_t%d" % clampi(tier, 1, 8)
 	if ResourceLoader.exists(direct + ".glb") or FileAccess.file_exists(direct + ".glb"):
@@ -385,6 +389,7 @@ func _perform_telegraphed_aoe_slam() -> void:
 	var slam_center := global_position
 	var slam_radius := 8.5 if tier >= 8 else 7.0
 	var telegraph_time := 1.25
+	_trigger_taunt("firing")
 	_spawn_ground_warning_ring(slam_center, slam_radius, Color(1.0, 0.25, 0.16), telegraph_time)
 	var dmg := attack_damage * 1.35
 	get_tree().create_timer(telegraph_time).timeout.connect(func() -> void:
@@ -409,6 +414,7 @@ func _perform_telegraphed_beam_attack() -> void:
 		return
 	var locked_dest := target_dest
 	var telegraph_time := 1.05
+	_trigger_taunt("firing")
 	_spawn_laser_telegraph(origin, locked_dest, resource_color, telegraph_time)
 	_spawn_ground_warning_ring(Vector3(locked_dest.x, locked_dest.y - 0.9, locked_dest.z), 3.4, resource_color, telegraph_time)
 	var dmg := attack_damage * 1.5

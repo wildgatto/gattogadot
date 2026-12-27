@@ -78,10 +78,18 @@ var _toxic_decay_tick: float = 0.0
 var _combo_cooldown: float = 0.0
 const FactionReputationScript = preload("res://core/rpg/faction_reputation.gd")
 var _muzzle_light: OmniLight3D = null
+const ENEMY_TAUNTS_PATH: String = "res://packs/base_campaign/data/enemy_taunts.json"
+static var _enemy_taunts_cache: Dictionary = {}
+static var _enemy_taunts_loaded: bool = false
+
 var _health_bar_3d: EnemyHealthBar3D = null
 var _taunt_label: Label3D = null
 var _taunt_timer: float = 0.0
 var _taunt_fade_timer: float = 0.0
+var _taunt_cooldown: float = 0.0
+var _last_taunt_line: String = ""
+var _aggro_taunt_played: bool = false
+var _low_hp_taunt_played: bool = false
 const TAUNT_LINES: PackedStringArray = [
 	"Rogue unit spotted!",
 	"OmniSynergy owns this plaza!",
@@ -312,6 +320,9 @@ func _physics_process(delta: float) -> void:
 		var to_target := _target.global_position - global_position
 		var flat_dist := Vector2(to_target.x, to_target.z).length()
 		if flat_dist <= detection_range or _aggro_forced:
+			if not _aggro_taunt_played and faction == "HOSTILE":
+				_aggro_taunt_played = true
+				_trigger_taunt("aggro", true)
 			var flat_dir := Vector3(to_target.x, 0.0, to_target.z).normalized() if flat_dist > 0.05 else Vector3.ZERO
 			if flat_dist > 0.05:
 				_face_target_smooth(_target.global_position, 6.8 if is_drone else 5.8, delta)
@@ -488,7 +499,117 @@ func _step_enemy_locomotion(delta: float, is_drone: bool, is_sprinting: bool) ->
 	})
 
 
+static func _load_enemy_taunts() -> Dictionary:
+	if _enemy_taunts_loaded:
+		return _enemy_taunts_cache
+	_enemy_taunts_loaded = true
+	if FileAccess.file_exists(ENEMY_TAUNTS_PATH):
+		var text := FileAccess.get_file_as_string(ENEMY_TAUNTS_PATH)
+		var parsed: Variant = JSON.parse_string(text)
+		if parsed is Dictionary:
+			_enemy_taunts_cache = parsed as Dictionary
+	return _enemy_taunts_cache
+
+
+func get_taunt_archetype_key() -> String:
+	var key := enemy_id.to_lower()
+	if "drone" in key or "skimmer" in key or "sniper" in key:
+		return "corp_drone"
+	if "heavy" in key or "riot" in key:
+		return "corp_heavy_riot"
+	if "enforcer" in key:
+		return "corp_enforcer"
+	if "mirror" in key or "archon" in key:
+		return "mirror_boss"
+	if "harvester" in key or "evil_ai" in key:
+		return "evil_ai_harvester"
+	return "generic_hostile"
+
+
+func _get_fallback_taunt_lines() -> PackedStringArray:
+	return TAUNT_LINES
+
+
+func get_taunt_line(archetype_key: String, trigger: String) -> String:
+	var data := _load_enemy_taunts()
+	var candidates: Array[String] = []
+	var source_arrays: Array = []
+	if data.has(archetype_key) and data[archetype_key] is Dictionary:
+		var arch_dict := data[archetype_key] as Dictionary
+		if arch_dict.has(trigger) and arch_dict[trigger] is Array:
+			source_arrays.append(arch_dict[trigger] as Array)
+	if source_arrays.is_empty() and data.has("generic_hostile") and data["generic_hostile"] is Dictionary:
+		var gen_dict := data["generic_hostile"] as Dictionary
+		if gen_dict.has(trigger) and gen_dict[trigger] is Array:
+			source_arrays.append(gen_dict[trigger] as Array)
+	if not source_arrays.is_empty():
+		for item in (source_arrays[0] as Array):
+			var line := str(item).strip_edges()
+			if not line.is_empty():
+				candidates.append(line)
+	if candidates.is_empty():
+		for item in _get_fallback_taunt_lines():
+			var line := str(item).strip_edges()
+			if not line.is_empty():
+				candidates.append(line)
+	if candidates.is_empty():
+		return ""
+	var pool: Array[String] = []
+	if candidates.size() > 1 and not _last_taunt_line.is_empty():
+		for line in candidates:
+			if line != _last_taunt_line:
+				pool.append(line)
+	if pool.is_empty():
+		pool = candidates
+	return pool[randi() % pool.size()]
+
+
+func _trigger_taunt(trigger: String, force: bool = false, duration: float = 2.6, cooldown: float = 3.2) -> bool:
+	if faction != "HOSTILE":
+		return false
+	if not force and _taunt_cooldown > 0.0:
+		return false
+	var line := get_taunt_line(get_taunt_archetype_key(), trigger)
+	if line.is_empty():
+		return false
+	_last_taunt_line = line
+	if trigger == "death":
+		_spawn_death_taunt_popup(line)
+		return true
+	if _taunt_label == null:
+		return false
+	_taunt_label.text = line
+	_taunt_label.modulate = Color(1.0, 0.88, 0.25, 1.0)
+	_taunt_fade_timer = duration
+	_taunt_cooldown = cooldown
+	_taunt_timer = randf_range(5.5, 9.0)
+	return true
+
+
+func _spawn_death_taunt_popup(text: String) -> void:
+	if not is_inside_tree() or get_tree() == null or get_tree().current_scene == null:
+		return
+	var host := get_tree().current_scene
+	var lbl := Label3D.new()
+	lbl.text = text
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.font_size = 28
+	lbl.pixel_size = 0.008
+	lbl.outline_size = 6
+	lbl.modulate = Color(1.0, 0.72, 0.22, 1.0)
+	var start_pos := global_position + Vector3(0.0, body_height + 1.05, 0.0)
+	host.add_child(lbl)
+	lbl.global_position = start_pos
+	var tw := lbl.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(lbl, "global_position:y", start_pos.y + 0.9, 1.4).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(lbl, "modulate:a", 0.0, 1.4).set_delay(0.35)
+	tw.chain().tween_callback(lbl.queue_free)
+
+
 func _tick_taunts(delta: float) -> void:
+	if _taunt_cooldown > 0.0:
+		_taunt_cooldown = maxf(0.0, _taunt_cooldown - delta)
 	if _taunt_label == null or faction != "HOSTILE":
 		return
 	if _taunt_fade_timer > 0.0:
@@ -500,10 +621,9 @@ func _tick_taunts(delta: float) -> void:
 	else:
 		_taunt_timer -= delta
 		if _taunt_timer <= 0.0:
-			_taunt_timer = randf_range(4.0, 7.5)
-			_taunt_label.text = TAUNT_LINES[randi() % TAUNT_LINES.size()]
-			_taunt_label.modulate = Color(1.0, 0.88, 0.25, 1.0)
-			_taunt_fade_timer = 2.6
+			_taunt_timer = randf_range(5.0, 8.5)
+			if is_aggroed():
+				_trigger_taunt("firing", false, 2.6, 3.8)
 
 
 func _tick_patrol(delta: float, is_drone: bool) -> void:
@@ -603,6 +723,13 @@ func receive_hit(amount: float, element: int, is_crit: bool, hit_pos: Vector3) -
 	health.apply_damage(final_amount, element as DamageTypes.Element, null)
 	_damage_number(hit_pos, final_amount, element, is_crit, false)
 	if not _dead:
+		var max_total := max_bio + max_shield + max_armor
+		var cur_total := (health.current_bio + health.current_shield + health.current_armor) if health != null else 0.0
+		if not _low_hp_taunt_played and max_total > 0.0 and (cur_total / max_total) < 0.30:
+			_low_hp_taunt_played = true
+			_trigger_taunt("low_hp", true)
+		elif randf() < 0.35:
+			_trigger_taunt("taking_hit")
 		_process_elemental_primer(element, hit_pos, final_amount)
 		var local_hit := global_transform.basis.inverse() * (hit_pos - global_position)
 		var hit_side := 1.0 if local_hit.x >= 0.0 else -1.0
@@ -979,6 +1106,8 @@ func _fire_at_target(damage_mult: float = 1.0) -> void:
 	if _target == null or not is_instance_valid(_target) or not is_inside_tree() or not _target.is_inside_tree():
 		return
 	_loco.trigger_recoil(clampf(0.8 + damage_mult * 0.3, 0.7, 1.5))
+	if randf() < 0.22:
+		_trigger_taunt("firing")
 	var origin := global_position + Vector3(0.0, body_height * 0.65, 0.0)
 	var target_dest := _target.global_position + Vector3(0.0, 1.0, 0.0)
 	var launch_hit := _raycast_world_occlusion(origin, target_dest, _target)
@@ -1068,6 +1197,7 @@ func _on_died(_owner: Node, _killer: Node) -> void:
 	if _dead:
 		return
 	_dead = true
+	_trigger_taunt("death", true)
 	_loco.trigger_death()
 	var boss_flag := bool(get("is_boss")) if get("is_boss") != null else false
 	var burst_pos := global_position + Vector3(0.0, body_height * 0.5, 0.0)

@@ -14,6 +14,9 @@ const RECYCLE_DISTANCE: float = 180.0
 const MIN_SPAWN_DIST_FROM_PLAYER: float = 24.0
 const MAX_SPAWN_DIST_FROM_PLAYER: float = 128.0
 const CHECK_INTERVAL: float = 0.85
+const RIGHT_LANE_OFFSET: float = 2.2
+const HIGHWAY_BASE_Y_OFFSET: float = 0.08
+const HIGHWAY_LOOP_LAYER_STEP: float = 0.025
 
 var active_hub_id: String = ""
 var megacorp_name: String = "OmniSynergy Dynamics"
@@ -183,25 +186,38 @@ func _spawn_vehicle(initial_fill: bool) -> Node3D:
 		chosen_idx = best_idx
 
 	var dir := 1 if (randf() < 0.5) else -1
-	var lane_off := 3.2 if dir > 0 else -3.2
+	var lane_off := RIGHT_LANE_OFFSET  # Always +2.2m to the right of the travel tangent
 	var arch := _pick_archetype()
 	var hover_variant := (arch == TrafficVehicleScript.Archetype.CIVILIAN and randf() < 0.25)
 
+	var n := loop_pts.size()
+	var prev_pt := loop_pts[posmod(chosen_idx - dir, n)]
 	var spawn_pt := loop_pts[chosen_idx]
-	var next_pt := loop_pts[posmod(chosen_idx + dir, loop_pts.size())]
-	var fwd := next_pt - spawn_pt
-	fwd.y = 0.0
-	if fwd.length_squared() < 0.01:
-		fwd = Vector3.FORWARD
+	var next_pt := loop_pts[posmod(chosen_idx + dir, n)]
+	var f_prev := spawn_pt - prev_pt
+	var f_next := next_pt - spawn_pt
+	f_prev.y = 0.0
+	f_next.y = 0.0
+	var fwd := ((f_prev.normalized() if f_prev.length_squared() > 0.0001 else Vector3.ZERO) + (f_next.normalized() if f_next.length_squared() > 0.0001 else Vector3.ZERO))
+	if fwd.length_squared() < 0.0001:
+		fwd = f_next if f_next.length_squared() > 0.0001 else Vector3.FORWARD
 	fwd = fwd.normalized()
 	var right_n := fwd.cross(Vector3.UP).normalized()
+	var road_y_off := HIGHWAY_BASE_Y_OFFSET + float(loop_idx) * HIGHWAY_LOOP_LAYER_STEP
 	var world_pos := spawn_pt + right_n * lane_off
-	world_pos.y = StateMapBuilderScript.sample_terrain_height(world_pos.x, world_pos.z, active_hub_id) + 0.45
+	world_pos.y = StateMapBuilderScript.sample_terrain_height(world_pos.x, world_pos.z, active_hub_id) + road_y_off
+
+	# Avoid spawning directly on top of another active vehicle in the same lane
+	for other in _vehicles:
+		if other != null and is_instance_valid(other) and other.global_position.distance_to(world_pos) < 12.0:
+			if not initial_fill:
+				return null
 
 	var veh := TrafficVehicleScript.new()
 	_spawn_serial += 1
 	veh.name = "TrafficVehicle_%d" % _spawn_serial
-	veh.configure(arch, megacorp_name, active_hub_id, loop_pts, posmod(chosen_idx + dir, loop_pts.size()), dir, lane_off, hover_variant)
+	veh.configure(arch, megacorp_name, active_hub_id, loop_pts, posmod(chosen_idx + dir, n), dir, lane_off, hover_variant)
+	veh.ride_height = road_y_off
 	if arch == TrafficVehicleScript.Archetype.CIVILIAN and not hover_variant:
 		var variants: Array[String] = TrafficVehicleScript.CIVILIAN_VARIANT_IDS
 		if not variants.is_empty():

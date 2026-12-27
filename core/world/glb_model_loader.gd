@@ -349,3 +349,96 @@ static func auto_scale_and_ground_footprint(
 	if center_xz:
 		model.position.x = -((min_pt.x + max_pt.x) * 0.5) * s
 		model.position.z = -((min_pt.z + max_pt.z) * 0.5) * s
+
+
+## Orients a vehicle GLB so its long horizontal axis points along -Z (rotating 90 deg around Y
+## when wider on X than long on Z), scales it uniformly to match target length/height without
+## non-uniform stretching, centers X/Z, and seats the bottom of its tires flush at Y = 0.0.
+static func auto_orient_and_scale_vehicle(
+	model: Node3D,
+	target_height: float,
+	target_length: float
+) -> Node3D:
+	var wrapper := Node3D.new()
+	if model == null:
+		return wrapper
+	wrapper.add_child(model)
+	model.position = Vector3.ZERO
+	model.rotation = Vector3.ZERO
+	model.scale = Vector3.ONE
+
+	var corners: Array[Vector3] = []
+	var found := false
+	var stack: Array[Node] = [model]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		if cur is MeshInstance3D:
+			var mi := cur as MeshInstance3D
+			if mi.mesh != null:
+				var aabb := mi.mesh.get_aabb()
+				var xf := Transform3D.IDENTITY
+				var p: Node = mi
+				while p != null and p != model:
+					if p is Node3D:
+						xf = (p as Node3D).transform * xf
+					p = p.get_parent()
+				for corner in [
+					aabb.position,
+					aabb.position + Vector3(aabb.size.x, 0.0, 0.0),
+					aabb.position + Vector3(0.0, aabb.size.y, 0.0),
+					aabb.position + Vector3(0.0, 0.0, aabb.size.z),
+					aabb.position + Vector3(aabb.size.x, aabb.size.y, 0.0),
+					aabb.position + Vector3(aabb.size.x, 0.0, aabb.size.z),
+					aabb.position + Vector3(0.0, aabb.size.y, aabb.size.z),
+					aabb.position + aabb.size,
+				]:
+					corners.append(xf * corner)
+				found = true
+		for ch in cur.get_children():
+			stack.append(ch)
+	if not found:
+		return wrapper
+
+	var raw_min := corners[0]
+	var raw_max := corners[0]
+	for c in corners:
+		raw_min.x = minf(raw_min.x, c.x)
+		raw_min.y = minf(raw_min.y, c.y)
+		raw_min.z = minf(raw_min.z, c.z)
+		raw_max.x = maxf(raw_max.x, c.x)
+		raw_max.y = maxf(raw_max.y, c.y)
+		raw_max.z = maxf(raw_max.z, c.z)
+	var raw_size := raw_max - raw_min
+
+	var rot_basis := Basis.IDENTITY
+	if raw_size.x > raw_size.z * 1.15:
+		model.rotation.y = PI * 0.5
+		rot_basis = Basis(Vector3.UP, PI * 0.5)
+
+	var o_min := Vector3(INF, INF, INF)
+	var o_max := Vector3(-INF, -INF, -INF)
+	for c in corners:
+		var rc := rot_basis * c
+		o_min.x = minf(o_min.x, rc.x)
+		o_min.y = minf(o_min.y, rc.y)
+		o_min.z = minf(o_min.z, rc.z)
+		o_max.x = maxf(o_max.x, rc.x)
+		o_max.y = maxf(o_max.y, rc.y)
+		o_max.z = maxf(o_max.z, rc.z)
+	var o_size := o_max - o_min
+	if o_size.y <= 0.001 and o_size.z <= 0.001:
+		return wrapper
+
+	var s_h := (target_height / maxf(o_size.y, 0.01)) if target_height > 0.0 else 1.0
+	var s_len := (target_length / maxf(o_size.z, 0.01)) if target_length > 0.0 else s_h
+	# Uniform scale prioritizing realistic vehicle length while capping extreme height overshoot.
+	var s := minf(s_len, s_h * 1.35) if (target_length > 0.0 and target_height > 0.0) else (s_len if target_length > 0.0 else s_h)
+	s = maxf(s, 0.01)
+
+	model.scale = Vector3.ONE * s
+	model.position = Vector3(
+		-((o_min.x + o_max.x) * 0.5) * s,
+		-o_min.y * s,
+		-((o_min.z + o_max.z) * 0.5) * s
+	)
+	return wrapper

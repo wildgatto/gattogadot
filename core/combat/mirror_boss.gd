@@ -39,6 +39,14 @@ func _ready() -> void:
 	_adapt_timer = adapt_interval
 
 
+func get_taunt_archetype_key() -> String:
+	return "mirror_boss"
+
+
+func _get_fallback_taunt_lines() -> PackedStringArray:
+	return PackedStringArray(HR_TAUNTS)
+
+
 func _get_model_folder() -> String:
 	return AssetResolver.DIR_MIRROR_BOSS
 
@@ -79,8 +87,16 @@ func adapt_to_player_element() -> void:
 
 func adapt_to_element(element: int) -> void:
 	adapted_element = element
-	var taunt := HR_TAUNTS[_taunt_index % HR_TAUNTS.size()]
+	var taunt := get_taunt_line("mirror_boss", "taking_hit")
+	if taunt.is_empty():
+		taunt = HR_TAUNTS[_taunt_index % HR_TAUNTS.size()]
 	_taunt_index += 1
+	_last_taunt_line = taunt
+	if _taunt_label != null:
+		_taunt_label.text = taunt
+		_taunt_label.modulate = Color(1.0, 0.88, 0.25, 1.0)
+		_taunt_fade_timer = 3.0
+		_taunt_cooldown = 3.2
 	element_adapted.emit(adapted_element, current_phase, taunt)
 	if SignalBus != null:
 		SignalBus.ai_log_message.emit(taunt)

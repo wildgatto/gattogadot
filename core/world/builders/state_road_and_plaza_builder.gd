@@ -18,8 +18,16 @@ const CULL_DISTANCE_MEDIUM: float = 185.0
 const CULL_DISTANCE_LARGE: float = 340.0
 const LAPTOP_LOW_CULL_SCALE: float = 0.6
 
+const HIGHWAY_WIDTH: float = 9.5
+const HIGHWAY_Y_OFFSET: float = 0.08
+const HIGHWAY_LOOP_LAYER_STEP: float = 0.025
+const HIGHWAY_SKIRT_DEPTH: float = 0.42
+const HIGHWAY_UV_REPEAT_METERS: float = 14.0
+
 static var laptop_low_mode: bool = false
 static var _draw_distance_scale_override: float = -1.0
+static var _highway_asphalt_tex: ImageTexture = null
+static var _highway_skirt_mat: StandardMaterial3D = null
 
 
 static func set_laptop_low_mode(enabled: bool) -> void:
@@ -766,76 +774,509 @@ static func create_drop_pad_texture() -> ImageTexture:
 	return ImageTexture.create_from_image(img)
 
 
-## Builds deterministic looping road waypoint networks for ambient traffic and street encounters.
-## Generates an outer scenic highway loop and an inner district avenue loop sampled cleanly
-## above terrain and water height, avoiding the central drop pad and primary landmark footprint.
-static func build_road_network(hub_id: String, geo: Dictionary, anchor_y: float = 0.0) -> Dictionary:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = hash(hub_id + "_road_net_v1")
+static func _get_highway_asphalt_texture() -> ImageTexture:
+	if _highway_asphalt_tex != null:
+		return _highway_asphalt_tex
+	var size := 256
+	var img := Image.create(size, size, false, Image.FORMAT_RGBA8)
+	var shoulder_col := Color(0.11, 0.11, 0.12)
+	var asphalt_col := Color(0.145, 0.15, 0.165)
+	var wear_col := Color(0.118, 0.122, 0.135)
+	var white_col := Color(0.92, 0.93, 0.90)
+	var yellow_col := Color(0.96, 0.76, 0.16)
 
+	for y in range(size):
+		var v := float(y) / float(size)
+		var is_dash := fmod(v * 2.0, 1.0) < 0.52
+		for x in range(size):
+			var u := float(x) / float(size)
+			# Deterministic aggregate grain without runtime RNG overhead
+			var h := sin(float(x) * 12.9898 + float(y) * 78.233) * 43758.5453
+			var grain := (h - floorf(h) - 0.5) * 0.035
+			var c := asphalt_col
+			if u < 0.042 or u > 0.958:
+				c = shoulder_col
+			elif (u > 0.20 and u < 0.34) or (u > 0.66 and u < 0.80):
+				c = wear_col
+			if (u >= 0.056 and u <= 0.088) or (u >= 0.912 and u <= 0.944):
+				c = white_col
+			elif is_dash and u >= 0.478 and u <= 0.522:
+				c = yellow_col
+			else:
+				c = Color(clampf(c.r + grain, 0.0, 1.0), clampf(c.g + grain, 0.0, 1.0), clampf(c.b + grain, 0.0, 1.0), 1.0)
+			img.set_pixel(x, y, c)
+
+	img.generate_mipmaps()
+	_highway_asphalt_tex = ImageTexture.create_from_image(img)
+	return _highway_asphalt_tex
+
+
+static func _make_highway_ribbon_material(loop_idx: int) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = _get_highway_asphalt_texture()
+	mat.roughness = 0.88
+	mat.metallic = 0.04
+	mat.no_depth_test = false
+	mat.cull_mode = BaseMaterial3D.CULL_BACK
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	mat.render_priority = 1 + loop_idx
+	return mat
+
+
+static func _get_highway_skirt_material() -> StandardMaterial3D:
+	if _highway_skirt_mat != null:
+		return _highway_skirt_mat
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.10, 0.10, 0.11)
+	mat.roughness = 0.95
+	mat.metallic = 0.02
+	mat.no_depth_test = false
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_highway_skirt_mat = mat
+	return mat
+
+
+static func _build_highway_ribbon_mesh(
+	loop_pts: Array[Vector3],
+	anchor_y: float,
+	y_offset: float,
+	mat: StandardMaterial3D,
+	ribbon_name: String
+) -> Node3D:
+	var holder := Node3D.new()
+	holder.name = ribbon_name
+	var n := loop_pts.size()
+	if n < 3:
+		return holder
+
+	var half_w := HIGHWAY_WIDTH * 0.5
+	var left_pts: Array[Vector3] = []
+	var right_pts: Array[Vector3] = []
+	var arc_dists := PackedFloat32Array()
+	arc_dists.resize(n + 1)
+	arc_dists[0] = 0.0
+
+	for i in range(n):
+		var prev := loop_pts[(i - 1 + n) % n]
+		var curr := loop_pts[i]
+		var next := loop_pts[(i + 1) % n]
+		var d_prev := Vector3(curr.x - prev.x, 0.0, curr.z - prev.z)
+		var d_next := Vector3(next.x - curr.x, 0.0, next.z - curr.z)
+		var len_prev := d_prev.length()
+		var len_next := d_next.length()
+		var f_prev := (d_prev / len_prev) if len_prev > 0.001 else Vector3(0.0, 0.0, -1.0)
+		var f_next := (d_next / len_next) if len_next > 0.001 else f_prev
+		var tangent := (f_prev + f_next)
+		if tangent.length_squared() < 0.0001:
+			tangent = f_next
+		tangent = tangent.normalized()
+		var right := tangent.cross(Vector3.UP).normalized()
+		var local_y := curr.y - anchor_y + y_offset
+		var center := Vector3(curr.x, local_y, curr.z)
+		left_pts.append(center - right * half_w)
+		right_pts.append(center + right * half_w)
+		arc_dists[i + 1] = arc_dists[i] + len_next
+
+	# Deck mesh (top asphalt surface with upward-facing CW winding)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in range(n):
+		var ni := (i + 1) % n
+		var la := left_pts[i]
+		var ra := right_pts[i]
+		var lb := left_pts[ni]
+		var rb := right_pts[ni]
+		var v0 := arc_dists[i] / HIGHWAY_UV_REPEAT_METERS
+		var v1 := arc_dists[i + 1] / HIGHWAY_UV_REPEAT_METERS
+
+		st.set_normal(Vector3.UP)
+		st.set_uv(Vector2(0.0, v0))
+		st.add_vertex(la)
+		st.set_normal(Vector3.UP)
+		st.set_uv(Vector2(0.0, v1))
+		st.add_vertex(lb)
+		st.set_normal(Vector3.UP)
+		st.set_uv(Vector2(1.0, v1))
+		st.add_vertex(rb)
+
+		st.set_normal(Vector3.UP)
+		st.set_uv(Vector2(0.0, v0))
+		st.add_vertex(la)
+		st.set_normal(Vector3.UP)
+		st.set_uv(Vector2(1.0, v1))
+		st.add_vertex(rb)
+		st.set_normal(Vector3.UP)
+		st.set_uv(Vector2(1.0, v0))
+		st.add_vertex(ra)
+
+	var deck_mi := MeshInstance3D.new()
+	deck_mi.name = "AsphaltDeck"
+	deck_mi.mesh = st.commit()
+	deck_mi.material_override = mat
+	deck_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	holder.add_child(deck_mi)
+
+	# Side embankment skirts tucked into the graded roadbed so outer edges never show micro-gaps
+	var st_skirt := SurfaceTool.new()
+	st_skirt.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in range(n):
+		var ni := (i + 1) % n
+		var la := left_pts[i]
+		var lb := left_pts[ni]
+		var la_b := la + Vector3(0.0, -HIGHWAY_SKIRT_DEPTH, 0.0)
+		var lb_b := lb + Vector3(0.0, -HIGHWAY_SKIRT_DEPTH, 0.0)
+		st_skirt.add_vertex(la)
+		st_skirt.add_vertex(la_b)
+		st_skirt.add_vertex(lb_b)
+		st_skirt.add_vertex(la)
+		st_skirt.add_vertex(lb_b)
+		st_skirt.add_vertex(lb)
+
+		var ra := right_pts[i]
+		var rb := right_pts[ni]
+		var ra_b := ra + Vector3(0.0, -HIGHWAY_SKIRT_DEPTH, 0.0)
+		var rb_b := rb + Vector3(0.0, -HIGHWAY_SKIRT_DEPTH, 0.0)
+		st_skirt.add_vertex(ra)
+		st_skirt.add_vertex(rb_b)
+		st_skirt.add_vertex(ra_b)
+		st_skirt.add_vertex(ra)
+		st_skirt.add_vertex(rb)
+		st_skirt.add_vertex(rb_b)
+
+	st_skirt.generate_normals()
+	var skirt_mi := MeshInstance3D.new()
+	skirt_mi.name = "RoadbedSkirts"
+	skirt_mi.mesh = st_skirt.commit()
+	skirt_mi.material_override = _get_highway_skirt_material()
+	skirt_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	holder.add_child(skirt_mi)
+
+	return holder
+
+
+static func _build_highway_route_signs(parent: Node3D, route_id: String, loop_pts: Array[Vector3], anchor_y: float) -> void:
+	var n := loop_pts.size()
+	if n < 6 or route_id.is_empty():
+		return
+	var sign_count := 3 if n >= 18 else 2
+	var is_interstate := route_id.begins_with("I-")
+
+	var pole_mat := StandardMaterial3D.new()
+	pole_mat.albedo_color = Color(0.56, 0.59, 0.62)
+	pole_mat.metallic = 0.72
+	pole_mat.roughness = 0.42
+
+	var shield_mat := StandardMaterial3D.new()
+	shield_mat.albedo_color = Color(0.06, 0.24, 0.58) if is_interstate else Color(0.94, 0.94, 0.92)
+	shield_mat.roughness = 0.48
+	shield_mat.metallic = 0.12
+
+	var header_mat := StandardMaterial3D.new()
+	header_mat.albedo_color = Color(0.76, 0.12, 0.14) if is_interstate else Color(0.14, 0.15, 0.17)
+	header_mat.roughness = 0.46
+
+	var border_mat := StandardMaterial3D.new()
+	border_mat.albedo_color = Color(0.96, 0.96, 0.96) if is_interstate else Color(0.12, 0.12, 0.14)
+	border_mat.roughness = 0.5
+
+	var text_col := Color(1.0, 1.0, 1.0) if is_interstate else Color(0.08, 0.08, 0.10)
+
+	for s in range(sign_count):
+		var idx := (s * n) / sign_count
+		var curr := loop_pts[idx]
+		var next := loop_pts[(idx + 1) % n]
+		var tangent := Vector3(next.x - curr.x, 0.0, next.z - curr.z)
+		if tangent.length_squared() < 0.001:
+			continue
+		tangent = tangent.normalized()
+		var right := tangent.cross(Vector3.UP).normalized()
+		var sign_pos := Vector3(curr.x, curr.y - anchor_y, curr.z) + right * (HIGHWAY_WIDTH * 0.5 + 1.9)
+
+		var sign_root := Node3D.new()
+		sign_root.name = "RouteSign_%s_%d" % [route_id.replace("-", "_"), s]
+		sign_root.position = sign_pos
+		# Face oncoming traffic (-tangent)
+		sign_root.look_at_from_position(sign_pos, sign_pos - tangent, Vector3.UP)
+
+		var pole := MeshInstance3D.new()
+		var pmesh := CylinderMesh.new()
+		pmesh.top_radius = 0.075
+		pmesh.bottom_radius = 0.09
+		pmesh.height = 4.0
+		pmesh.radial_segments = 6
+		pmesh.material = pole_mat
+		pole.mesh = pmesh
+		pole.position = Vector3(0.0, 1.55, 0.0)
+		pole.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		sign_root.add_child(pole)
+
+		var backing := MeshInstance3D.new()
+		var bmesh := BoxMesh.new()
+		bmesh.size = Vector3(1.92, 1.72, 0.10)
+		bmesh.material = border_mat
+		backing.mesh = bmesh
+		backing.position = Vector3(0.0, 3.25, 0.0)
+		backing.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		sign_root.add_child(backing)
+
+		var plate := MeshInstance3D.new()
+		var fmesh := BoxMesh.new()
+		fmesh.size = Vector3(1.74, 1.54, 0.13)
+		fmesh.material = shield_mat
+		plate.mesh = fmesh
+		plate.position = Vector3(0.0, 3.25, 0.0)
+		plate.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		sign_root.add_child(plate)
+
+		var crown := MeshInstance3D.new()
+		var cmesh := BoxMesh.new()
+		cmesh.size = Vector3(1.74, 0.36, 0.145)
+		cmesh.material = header_mat
+		crown.mesh = cmesh
+		crown.position = Vector3(0.0, 3.84, 0.0)
+		crown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		sign_root.add_child(crown)
+
+		for side in [-1.0, 1.0]:
+			var lbl := Label3D.new()
+			lbl.text = route_id
+			lbl.font_size = 44
+			lbl.pixel_size = 0.011
+			lbl.modulate = text_col
+			lbl.outline_size = 4
+			lbl.outline_modulate = Color(0.0, 0.0, 0.0, 0.65) if is_interstate else Color(1.0, 1.0, 1.0, 0.45)
+			lbl.no_depth_test = false
+			lbl.position = Vector3(0.0, 3.16, 0.08 * side)
+			if side > 0.0:
+				lbl.rotation_degrees.y = 0.0
+			else:
+				lbl.rotation_degrees.y = 180.0
+			sign_root.add_child(lbl)
+
+		parent.add_child(sign_root)
+
+
+static func _build_city_welcome_markers(parent: Node3D, hub_id: String, geo: Dictionary, anchor_y: float) -> void:
+	var raw_cities: Variant = geo.get("cities", [])
+	if not (raw_cities is Array) or (raw_cities as Array).is_empty():
+		return
+	var state_code := str(geo.get("state_code", "")).to_upper()
+
+	var post_mat := StandardMaterial3D.new()
+	post_mat.albedo_color = Color(0.32, 0.35, 0.38)
+	post_mat.metallic = 0.55
+	post_mat.roughness = 0.58
+
+	var board_mat := StandardMaterial3D.new()
+	board_mat.albedo_color = Color(0.05, 0.33, 0.19)
+	board_mat.roughness = 0.55
+	board_mat.metallic = 0.08
+
+	var frame_mat := StandardMaterial3D.new()
+	frame_mat.albedo_color = Color(0.92, 0.94, 0.92)
+	frame_mat.roughness = 0.48
+
+	for i in range((raw_cities as Array).size()):
+		var entry: Variant = (raw_cities as Array)[i]
+		if not (entry is Dictionary):
+			continue
+		var city := entry as Dictionary
+		var cname := str(city.get("name", "")).strip_edges()
+		var off: Variant = city.get("offset", [])
+		if cname.is_empty() or not (off is Array) or (off as Array).size() < 2:
+			continue
+		var cx := float(off[0])
+		var cz := float(off[1])
+		var cy := TerrainBuilder.sample_terrain_height(cx, cz, hub_id) - anchor_y
+
+		var marker := Node3D.new()
+		marker.name = "CityWelcome_%s" % cname.to_lower().replace(" ", "_").replace("'", "")
+		marker.position = Vector3(cx, cy, cz)
+		var to_hub := Vector3(-cx, 0.0, -cz)
+		if to_hub.length_squared() > 0.01:
+			marker.look_at_from_position(marker.position, marker.position + to_hub.normalized(), Vector3.UP)
+
+		var board_w := clampf(float(cname.length()) * 0.46 + 2.6, 5.2, 10.0)
+		var post_x := board_w * 0.42
+		for sx in [-post_x, post_x]:
+			var post := MeshInstance3D.new()
+			var pmesh := CylinderMesh.new()
+			pmesh.top_radius = 0.14
+			pmesh.bottom_radius = 0.18
+			pmesh.height = 5.4
+			pmesh.radial_segments = 6
+			pmesh.material = post_mat
+			post.mesh = pmesh
+			post.position = Vector3(sx, 2.2, 0.0)
+			post.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			marker.add_child(post)
+
+		var frame := MeshInstance3D.new()
+		var fmesh := BoxMesh.new()
+		fmesh.size = Vector3(board_w + 0.28, 2.32, 0.18)
+		fmesh.material = frame_mat
+		frame.mesh = fmesh
+		frame.position = Vector3(0.0, 4.35, 0.0)
+		frame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		marker.add_child(frame)
+
+		var board := MeshInstance3D.new()
+		var bmesh := BoxMesh.new()
+		bmesh.size = Vector3(board_w, 2.04, 0.24)
+		bmesh.material = board_mat
+		board.mesh = bmesh
+		board.position = Vector3(0.0, 4.35, 0.0)
+		board.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		marker.add_child(board)
+
+		var subtitle := "%s • CITY DISTRICT" % state_code if not state_code.is_empty() else "CITY DISTRICT"
+		for side in [-1.0, 1.0]:
+			var title_lbl := Label3D.new()
+			title_lbl.text = cname.to_upper()
+			title_lbl.font_size = 52
+			title_lbl.pixel_size = 0.014
+			title_lbl.modulate = Color(0.98, 0.99, 0.96)
+			title_lbl.outline_size = 5
+			title_lbl.outline_modulate = Color(0.02, 0.12, 0.06, 0.75)
+			title_lbl.no_depth_test = false
+			title_lbl.position = Vector3(0.0, 4.58, 0.145 * side)
+			title_lbl.rotation_degrees.y = 0.0 if side > 0.0 else 180.0
+			marker.add_child(title_lbl)
+
+			var sub_lbl := Label3D.new()
+			sub_lbl.text = subtitle
+			sub_lbl.font_size = 28
+			sub_lbl.pixel_size = 0.012
+			sub_lbl.modulate = Color(0.98, 0.84, 0.34)
+			sub_lbl.outline_size = 3
+			sub_lbl.outline_modulate = Color(0.02, 0.12, 0.06, 0.70)
+			sub_lbl.no_depth_test = false
+			sub_lbl.position = Vector3(0.0, 3.86, 0.145 * side)
+			sub_lbl.rotation_degrees.y = 0.0 if side > 0.0 else 180.0
+			marker.add_child(sub_lbl)
+
+		parent.add_child(marker)
+
+
+## Builds deterministic looping road waypoint networks for ambient traffic and street encounters.
+## Prefers real smoothed highways from geo["highways"] (via Catmull-Rom interpolation every ~10m)
+## and falls back to legacy procedural loops only when highways are missing.
+## When root is provided, also renders continuous 2-lane dark asphalt ribbons, route shields,
+## and city-district welcome markers along every loop.
+static func build_road_network(hub_id: String, geo: Dictionary, anchor_y: float = 0.0, root: Node3D = null) -> Dictionary:
 	var has_water := bool(geo.get("has_water", false))
 	var water_y := anchor_y + float(geo.get("water_level", -0.5))
-	var min_road_y := water_y + 0.45 if has_water else -9999.0
+	var min_road_y := water_y + 0.48 if has_water else -9999.0
 
-	var landmark_xz := Vector2(0.0, -48.0)
-	var raw_lms: Variant = geo.get("landmarks", [])
-	if raw_lms is Array and not (raw_lms as Array).is_empty():
-		var first_lm: Variant = (raw_lms as Array)[0]
-		if first_lm is Dictionary:
-			var off: Variant = (first_lm as Dictionary).get("offset", [0.0, -48.0])
-			if off is Array and (off as Array).size() >= 2:
-				landmark_xz = Vector2(float(off[0]), float(off[1]))
+	var loops: Array[Array] = []
+	var route_ids: Array[String] = []
+	var hw_cache := TerrainBuilder.get_highway_cache(hub_id, geo)
 
-	var outer_loop: Array[Vector3] = []
-	var outer_count := 20
-	var outer_rx := rng.randf_range(78.0, 96.0)
-	var outer_rz := rng.randf_range(76.0, 94.0)
-	var outer_phase := rng.randf_range(0.0, TAU)
-	var outer_wobble := rng.randf_range(4.0, 10.0)
-	var outer_center := Vector2(rng.randf_range(-6.0, 6.0), rng.randf_range(-16.0, -6.0))
-	for i in range(outer_count):
-		var a := (TAU * float(i)) / float(outer_count)
-		var radial_mod := 1.0 + sin(a * 2.0 + outer_phase) * (outer_wobble / maxf(outer_rx, 1.0))
-		var px := clampf(outer_center.x + cos(a) * outer_rx * radial_mod, -185.0, 185.0)
-		var pz := clampf(outer_center.y + sin(a) * outer_rz * radial_mod, -185.0, 185.0)
-		var pt := Vector2(px, pz)
-		if pt.distance_to(landmark_xz) < 18.0:
-			var push_dir := (pt - landmark_xz).normalized()
-			if push_dir.length_squared() < 0.01:
-				push_dir = Vector2(0.0, -1.0)
-			pt = landmark_xz + push_dir * 18.0
-		var py := TerrainBuilder.sample_terrain_height(pt.x, pt.y, hub_id)
-		if has_water:
-			py = maxf(py, min_road_y)
-		outer_loop.append(Vector3(pt.x, py, pt.y))
+	if bool(hw_cache.get("has_highways", false)):
+		var loops_xz: Array = hw_cache["loops_xz"]
+		var cached_ids: PackedStringArray = hw_cache["route_ids"]
+		for li in range(loops_xz.size()):
+			var xz_pts: PackedVector2Array = loops_xz[li]
+			var loop3: Array[Vector3] = []
+			for i in range(xz_pts.size()):
+				var p := xz_pts[i]
+				var py := TerrainBuilder.sample_terrain_height(p.x, p.y, hub_id)
+				if has_water:
+					py = maxf(py, min_road_y)
+				loop3.append(Vector3(p.x, py, p.y))
+			if loop3.size() >= 3:
+				loops.append(loop3)
+				route_ids.append(cached_ids[li] if li < cached_ids.size() else "HWY-%d" % (li + 1))
+	else:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = hash(hub_id + "_road_net_v1")
 
-	var inner_loop: Array[Vector3] = []
-	var inner_count := 16
-	var inner_rx := rng.randf_range(36.0, 46.0)
-	var inner_rz := rng.randf_range(34.0, 44.0)
-	var inner_center := Vector2(rng.randf_range(-3.0, 3.0), rng.randf_range(-10.0, -4.0))
-	for i in range(inner_count):
-		var a := (TAU * float(i)) / float(inner_count)
-		var pt := Vector2(inner_center.x + cos(a) * inner_rx, inner_center.y + sin(a) * inner_rz)
-		# Keep inner avenue loop clear of the Arrival Pad plateau.
-		if pt.length() < 22.0:
-			pt = pt.normalized() * 22.0 if pt.length_squared() > 0.01 else Vector2(22.0, 0.0)
-		# Route cleanly past the primary landmark at (0, -48).
-		if pt.distance_to(landmark_xz) < 15.0:
-			var ldir := (pt - landmark_xz).normalized()
-			if ldir.length_squared() < 0.01:
-				ldir = Vector2(0.0, 1.0)
-			pt = landmark_xz + ldir * 15.0
-		var py := TerrainBuilder.sample_terrain_height(pt.x, pt.y, hub_id)
-		if has_water:
-			py = maxf(py, min_road_y)
-		inner_loop.append(Vector3(pt.x, py, pt.y))
+		var landmark_xz := Vector2(0.0, -48.0)
+		var raw_lms: Variant = geo.get("landmarks", [])
+		if raw_lms is Array and not (raw_lms as Array).is_empty():
+			var first_lm: Variant = (raw_lms as Array)[0]
+			if first_lm is Dictionary:
+				var off: Variant = (first_lm as Dictionary).get("offset", [0.0, -48.0])
+				if off is Array and (off as Array).size() >= 2:
+					landmark_xz = Vector2(float(off[0]), float(off[1]))
 
-	var loops: Array[Array] = [outer_loop, inner_loop]
+		var outer_loop: Array[Vector3] = []
+		var outer_count := 20
+		var outer_rx := rng.randf_range(78.0, 96.0)
+		var outer_rz := rng.randf_range(76.0, 94.0)
+		var outer_phase := rng.randf_range(0.0, TAU)
+		var outer_wobble := rng.randf_range(4.0, 10.0)
+		var outer_center := Vector2(rng.randf_range(-6.0, 6.0), rng.randf_range(-16.0, -6.0))
+		for i in range(outer_count):
+			var a := (TAU * float(i)) / float(outer_count)
+			var radial_mod := 1.0 + sin(a * 2.0 + outer_phase) * (outer_wobble / maxf(outer_rx, 1.0))
+			var px := clampf(outer_center.x + cos(a) * outer_rx * radial_mod, -185.0, 185.0)
+			var pz := clampf(outer_center.y + sin(a) * outer_rz * radial_mod, -185.0, 185.0)
+			var pt := Vector2(px, pz)
+			if pt.distance_to(landmark_xz) < 18.0:
+				var push_dir := (pt - landmark_xz).normalized()
+				if push_dir.length_squared() < 0.01:
+					push_dir = Vector2(0.0, -1.0)
+				pt = landmark_xz + push_dir * 18.0
+			var py := TerrainBuilder.sample_terrain_height(pt.x, pt.y, hub_id)
+			if has_water:
+				py = maxf(py, min_road_y)
+			outer_loop.append(Vector3(pt.x, py, pt.y))
+
+		var inner_loop: Array[Vector3] = []
+		var inner_count := 16
+		var inner_rx := rng.randf_range(36.0, 46.0)
+		var inner_rz := rng.randf_range(34.0, 44.0)
+		var inner_center := Vector2(rng.randf_range(-3.0, 3.0), rng.randf_range(-10.0, -4.0))
+		for i in range(inner_count):
+			var a := (TAU * float(i)) / float(inner_count)
+			var pt := Vector2(inner_center.x + cos(a) * inner_rx, inner_center.y + sin(a) * inner_rz)
+			if pt.length() < 22.0:
+				pt = pt.normalized() * 22.0 if pt.length_squared() > 0.01 else Vector2(22.0, 0.0)
+			if pt.distance_to(landmark_xz) < 15.0:
+				var ldir := (pt - landmark_xz).normalized()
+				if ldir.length_squared() < 0.01:
+					ldir = Vector2(0.0, 1.0)
+				pt = landmark_xz + ldir * 15.0
+			var py := TerrainBuilder.sample_terrain_height(pt.x, pt.y, hub_id)
+			if has_water:
+				py = maxf(py, min_road_y)
+			inner_loop.append(Vector3(pt.x, py, pt.y))
+
+		loops = [outer_loop, inner_loop]
+		route_ids = ["HWY-1", "HWY-2"]
+
+	if root != null and str(geo.get("landmark_type", "")) != "nyc_hero":
+		var net_root := Node3D.new()
+		net_root.name = "HighwayNetwork_%s" % hub_id
+		root.add_child(net_root)
+
+		var signs_root := Node3D.new()
+		signs_root.name = "HighwayRouteSigns"
+		net_root.add_child(signs_root)
+
+		for li in range(loops.size()):
+			var lpts: Array[Vector3] = loops[li]
+			var rid: String = route_ids[li] if li < route_ids.size() else "HWY-%d" % (li + 1)
+			var mat := _make_highway_ribbon_material(li)
+			var y_off := HIGHWAY_Y_OFFSET + float(li) * HIGHWAY_LOOP_LAYER_STEP
+			var ribbon := _build_highway_ribbon_mesh(lpts, anchor_y, y_off, mat, "HighwayRibbon_%d_%s" % [li, rid.replace("-", "_")])
+			net_root.add_child(ribbon)
+			_build_highway_route_signs(signs_root, rid, lpts, anchor_y)
+		apply_visibility_range(signs_root, CULL_DISTANCE_MEDIUM, 20.0, GeometryInstance3D.GI_MODE_DISABLED)
+
+		var city_root := Node3D.new()
+		city_root.name = "CityDistrictMarkers"
+		net_root.add_child(city_root)
+		_build_city_welcome_markers(city_root, hub_id, geo, anchor_y)
+		apply_visibility_range(city_root, CULL_DISTANCE_LARGE, 25.0, GeometryInstance3D.GI_MODE_DISABLED)
+
 	var flat_waypoints: Array[Vector3] = []
-	for wp in outer_loop:
-		flat_waypoints.append(wp)
+	if not loops.is_empty():
+		for wp in loops[0]:
+			flat_waypoints.append(wp)
 	return {
 		"road_loops": loops,
 		"road_waypoints": flat_waypoints,
+		"highway_routes": route_ids,
 	}

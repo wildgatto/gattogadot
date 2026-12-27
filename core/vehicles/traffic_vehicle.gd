@@ -119,6 +119,116 @@ const CIVILIAN_VARIANT_SPECS: Dictionary = {
 		"turn": 2.35,
 		"size": Vector3(2.40, 2.05, 5.05),
 	},
+	"civilian_sedan": {
+		"name": "Civic Sedan",
+		"glb": "res://packs/base_campaign/assets/models/vehicles/veh_civilian_sedan.glb",
+		"hp": 140.0,
+		"cruise_min": 9.8,
+		"cruise_max": 12.6,
+		"drive_max": 24.5,
+		"boost": 34.0,
+		"turn": 2.35,
+		"size": Vector3(2.15, 1.48, 4.25),
+	},
+	"retro_hatchback": {
+		"name": "Retro Hatchback",
+		"glb": "res://packs/base_campaign/assets/models/vehicles/veh_retro_hatchback.glb",
+		"hp": 130.0,
+		"cruise_min": 9.6,
+		"cruise_max": 12.4,
+		"drive_max": 24.0,
+		"boost": 33.0,
+		"turn": 2.55,
+		"size": Vector3(2.00, 1.46, 3.85),
+	},
+	"sports_roadster": {
+		"name": "Sports Roadster",
+		"glb": "res://packs/base_campaign/assets/models/vehicles/veh_sports_roadster.glb",
+		"hp": 125.0,
+		"cruise_min": 12.8,
+		"cruise_max": 16.0,
+		"drive_max": 32.0,
+		"boost": 43.0,
+		"turn": 2.85,
+		"size": Vector3(2.10, 1.24, 4.30),
+	},
+	"ambulance_medvan": {
+		"name": "Ambulance Medvan",
+		"glb": "res://packs/base_campaign/assets/models/vehicles/veh_ambulance_medvan.glb",
+		"hp": 250.0,
+		"cruise_min": 9.8,
+		"cruise_max": 12.8,
+		"drive_max": 25.0,
+		"boost": 34.5,
+		"turn": 2.05,
+		"size": Vector3(2.45, 2.55, 5.65),
+	},
+	"food_truck": {
+		"name": "Food Truck",
+		"glb": "res://packs/base_campaign/assets/models/vehicles/veh_food_truck.glb",
+		"hp": 240.0,
+		"cruise_min": 7.4,
+		"cruise_max": 9.4,
+		"drive_max": 19.5,
+		"boost": 26.0,
+		"turn": 1.85,
+		"size": Vector3(2.55, 2.85, 6.10),
+	},
+	"flatbed_tow": {
+		"name": "Flatbed Tow",
+		"glb": "res://packs/base_campaign/assets/models/vehicles/veh_flatbed_tow.glb",
+		"hp": 275.0,
+		"cruise_min": 7.8,
+		"cruise_max": 10.0,
+		"drive_max": 21.0,
+		"boost": 28.0,
+		"turn": 1.80,
+		"size": Vector3(2.55, 2.35, 6.60),
+	},
+	"dune_buggy": {
+		"name": "Dune Buggy",
+		"glb": "res://packs/base_campaign/assets/models/vehicles/veh_dune_buggy.glb",
+		"hp": 115.0,
+		"cruise_min": 11.4,
+		"cruise_max": 14.5,
+		"drive_max": 28.5,
+		"boost": 38.5,
+		"turn": 2.90,
+		"size": Vector3(2.05, 1.55, 3.65),
+	},
+	"armored_cash_van": {
+		"name": "Armored Cash Van",
+		"glb": "res://packs/base_campaign/assets/models/vehicles/veh_armored_cash_van.glb",
+		"hp": 340.0,
+		"cruise_min": 8.0,
+		"cruise_max": 10.4,
+		"drive_max": 21.5,
+		"boost": 29.0,
+		"turn": 1.90,
+		"size": Vector3(2.55, 2.45, 5.75),
+	},
+	"delivery_keivan": {
+		"name": "Delivery Keivan",
+		"glb": "res://packs/base_campaign/assets/models/vehicles/veh_delivery_keivan.glb",
+		"hp": 120.0,
+		"cruise_min": 8.8,
+		"cruise_max": 11.4,
+		"drive_max": 22.0,
+		"boost": 30.0,
+		"turn": 2.70,
+		"size": Vector3(1.75, 1.92, 3.55),
+	},
+	"classic_station_wagon": {
+		"name": "Classic Station Wagon",
+		"glb": "res://packs/base_campaign/assets/models/vehicles/veh_classic_station_wagon.glb",
+		"hp": 165.0,
+		"cruise_min": 9.4,
+		"cruise_max": 12.0,
+		"drive_max": 24.0,
+		"boost": 32.5,
+		"turn": 2.25,
+		"size": Vector3(2.15, 1.52, 4.85),
+	},
 }
 const CIVILIAN_VARIANT_IDS: Array[String] = [
 	"muscle_coupe",
@@ -128,6 +238,16 @@ const CIVILIAN_VARIANT_IDS: Array[String] = [
 	"cyber_motorcycle",
 	"city_bus",
 	"corp_hover_van",
+	"civilian_sedan",
+	"retro_hatchback",
+	"sports_roadster",
+	"ambulance_medvan",
+	"food_truck",
+	"flatbed_tow",
+	"dune_buggy",
+	"armored_cash_van",
+	"delivery_keivan",
+	"classic_station_wagon",
 ]
 
 const CIVILIAN_PAINTS: Array[Color] = [
@@ -158,8 +278,16 @@ const CHASE_CAM_FOV: float = 74.0
 const FREELOOK_SENS: float = 0.0024
 const MAX_CHASSIS_ROLL_DEG: float = 6.5
 const MAX_CHASSIS_PITCH_DEG: float = 4.2
+const MAX_ROAD_PITCH_DEG: float = 22.0
+const MAX_ROAD_ROLL_DEG: float = 16.0
 const STEER_SMOOTH_RATE: float = 9.0
 const MAP_BOUND: float = 285.0
+const RIGHT_LANE_OFFSET: float = 2.2
+const WAYPOINT_ARRIVAL_RADIUS: float = 3.5
+const LOOKAHEAD_DISTANCE: float = 7.5
+const HEADWAY_DISTANCE: float = 10.0
+const HEADWAY_STOP_DISTANCE: float = 5.2
+const HEADWAY_LANE_WIDTH: float = 2.2
 
 @export var archetype: Archetype = Archetype.CIVILIAN
 @export var megacorp_name: String = "OmniSynergy Dynamics"
@@ -168,7 +296,7 @@ const MAP_BOUND: float = 285.0
 @export var drive_max_speed: float = 24.0
 @export var drive_boost_speed: float = 34.0
 @export var turn_speed: float = 2.35
-@export var ride_height: float = 0.18
+@export var ride_height: float = 0.09
 @export var is_cargo_hauler: bool = false
 @export var is_encounter_unit: bool = false
 @export var use_hover_bike_variant: bool = false
@@ -591,9 +719,9 @@ func _instantiate_vehicle_glb(path: String, target_height: float, max_footprint:
 	var node := GLBModelLoader.load_glb(path)
 	if node == null:
 		return null
-	GLBModelLoader.auto_scale_and_ground_footprint(node, target_height, max_footprint, true)
-	_apply_vehicle_style(node, paint, accent)
-	return node
+	var oriented := GLBModelLoader.auto_orient_and_scale_vehicle(node, target_height, max_footprint)
+	_apply_vehicle_style(oriented, paint, accent)
+	return oriented
 
 
 func _load_vehicle_glb_from_paths(paths: Array[String], target_height: float, max_footprint: float, accent: Color) -> Node3D:
@@ -661,7 +789,14 @@ func _try_load_glb_for_archetype() -> Node3D:
 		return sedan
 
 	var size_class := "sedan"
-	if civilian_variant_id == "cargo_box_truck" or civilian_variant_id == "city_bus":
+	if civilian_variant_id in [
+		"cargo_box_truck",
+		"city_bus",
+		"ambulance_medvan",
+		"food_truck",
+		"flatbed_tow",
+		"armored_cash_van",
+	]:
 		size_class = "heavy"
 	var cfallback := _pick_fallback_vehicle_glb(size_class, civilian_variant_id)
 	if not cfallback.is_empty():
@@ -1600,19 +1735,15 @@ func _physics_process(delta: float) -> void:
 		else:
 			velocity.x = move_toward(velocity.x, 0.0, 14.0 * delta)
 			velocity.z = move_toward(velocity.z, 0.0, 14.0 * delta)
-			if _chassis_pivot != null:
-				_visual_roll = lerpf(_visual_roll, 0.0, clampf(delta * 6.0, 0.0, 1.0))
-				_visual_pitch = lerpf(_visual_pitch, 0.0, clampf(delta * 6.0, 0.0, 1.0))
-				_chassis_pivot.rotation.z = _visual_roll
-				_chassis_pivot.rotation.x = _visual_pitch
+			_align_chassis_to_road(delta, 0.0, 0.0)
 
 		global_position.x = clampf(global_position.x + velocity.x * delta, -MAP_BOUND, MAP_BOUND)
 		global_position.z = clampf(global_position.z + velocity.z * delta, -MAP_BOUND, MAP_BOUND)
 		if not hub_id.is_empty():
 			var target_y := StateMapBuilderScript.sample_terrain_height(global_position.x, global_position.z, hub_id) + ride_height
-			global_position.y = lerpf(global_position.y, target_y, clampf(delta * 12.0, 0.0, 1.0))
+			global_position.y = lerpf(global_position.y, target_y, clampf(delta * 20.0, 0.0, 1.0))
 		else:
-			global_position.y = lerpf(global_position.y, ride_height, clampf(delta * 12.0, 0.0, 1.0))
+			global_position.y = lerpf(global_position.y, ride_height, clampf(delta * 20.0, 0.0, 1.0))
 		velocity.y = 0.0
 
 	# Spin wheels with forward speed
@@ -1658,14 +1789,9 @@ func _step_player_driving(delta: float) -> void:
 	_prev_forward_speed = fwd_spd
 
 	var turn_factor := clampf(absf(fwd_spd) / maxf(drive_max_speed, 1.0), 0.25, 1.25)
-	var target_roll := _steer_smoothed * deg_to_rad(MAX_CHASSIS_ROLL_DEG) * turn_factor
-	var target_pitch := clampf(-accel / 36.0, -1.0, 1.0) * deg_to_rad(MAX_CHASSIS_PITCH_DEG)
-	var lean_w := 1.0 - exp(-8.0 * delta)
-	_visual_roll = lerpf(_visual_roll, target_roll, lean_w)
-	_visual_pitch = lerpf(_visual_pitch, target_pitch, lean_w)
-	if _chassis_pivot != null:
-		_chassis_pivot.rotation.z = _visual_roll
-		_chassis_pivot.rotation.x = _visual_pitch
+	var extra_roll := _steer_smoothed * deg_to_rad(MAX_CHASSIS_ROLL_DEG) * turn_factor
+	var extra_pitch := clampf(-accel / 36.0, -1.0, 1.0) * deg_to_rad(MAX_CHASSIS_PITCH_DEG)
+	_align_chassis_to_road(delta, extra_pitch, extra_roll)
 
 	if _camera_pivot != null:
 		_camera_pivot.rotation.y = lerpf(_camera_pivot.rotation.y, _look_yaw, 1.0 - exp(-10.0 * delta))
@@ -1677,58 +1803,188 @@ func _step_player_driving(delta: float) -> void:
 	_push_hud(true)
 
 
+func _align_chassis_to_road(delta: float, extra_pitch: float, extra_roll: float) -> void:
+	if _chassis_pivot == null:
+		return
+	var road_pitch := 0.0
+	var road_roll := 0.0
+	if not hub_id.is_empty():
+		var fwd := -transform.basis.z
+		fwd.y = 0.0
+		if fwd.length_squared() < 0.0001:
+			fwd = Vector3.FORWARD
+		fwd = fwd.normalized()
+		var right := fwd.cross(Vector3.UP).normalized()
+		var half_len := maxf(_collider_size.z * 0.42, 0.85)
+		var half_w := maxf(_collider_size.x * 0.42, 0.65)
+		var pf := global_position + fwd * half_len
+		var pb := global_position - fwd * half_len
+		var pl := global_position - right * half_w
+		var pr := global_position + right * half_w
+		var h_front := StateMapBuilderScript.sample_terrain_height(pf.x, pf.z, hub_id)
+		var h_back := StateMapBuilderScript.sample_terrain_height(pb.x, pb.z, hub_id)
+		var h_left := StateMapBuilderScript.sample_terrain_height(pl.x, pl.z, hub_id)
+		var h_right := StateMapBuilderScript.sample_terrain_height(pr.x, pr.z, hub_id)
+		road_pitch = clampf(atan2(h_front - h_back, half_len * 2.0), deg_to_rad(-MAX_ROAD_PITCH_DEG), deg_to_rad(MAX_ROAD_PITCH_DEG))
+		road_roll = clampf(atan2(h_right - h_left, half_w * 2.0), deg_to_rad(-MAX_ROAD_ROLL_DEG), deg_to_rad(MAX_ROAD_ROLL_DEG))
+	var w := 1.0 - exp(-10.0 * delta)
+	_visual_pitch = lerpf(_visual_pitch, road_pitch + extra_pitch, w)
+	_visual_roll = lerpf(_visual_roll, road_roll + extra_roll, w)
+	_chassis_pivot.rotation.x = _visual_pitch
+	_chassis_pivot.rotation.z = _visual_roll
+
+
+func _get_lane_point(idx: int) -> Vector3:
+	var n := loop_waypoints.size()
+	if n == 0:
+		return global_position
+	var i := posmod(idx, n)
+	var curr := loop_waypoints[i]
+	if absf(lane_offset) < 0.001 or n < 3:
+		return curr
+	var prev := loop_waypoints[posmod(i - loop_direction, n)]
+	var next := loop_waypoints[posmod(i + loop_direction, n)]
+	var d_prev := curr - prev
+	var d_next := next - curr
+	d_prev.y = 0.0
+	d_next.y = 0.0
+	var f_prev := d_prev.normalized() if d_prev.length_squared() > 0.0001 else Vector3.ZERO
+	var f_next := d_next.normalized() if d_next.length_squared() > 0.0001 else f_prev
+	var tangent := f_prev + f_next
+	if tangent.length_squared() < 0.0001:
+		tangent = f_next if f_next.length_squared() > 0.0001 else Vector3.FORWARD
+	tangent = tangent.normalized()
+	var right_n := tangent.cross(Vector3.UP).normalized()
+	return curr + right_n * lane_offset
+
+
+func _compute_headway_speed_cap(base_speed: float) -> float:
+	if get_tree() == null:
+		return base_speed
+	var my_fwd := -transform.basis.z
+	my_fwd.y = 0.0
+	if my_fwd.length_squared() < 0.0001:
+		return base_speed
+	my_fwd = my_fwd.normalized()
+	var my_right := my_fwd.cross(Vector3.UP).normalized()
+
+	var cap_speed := base_speed
+	var closest_dist := HEADWAY_DISTANCE
+	for node in get_tree().get_nodes_in_group("traffic_vehicles"):
+		if not (node is Node3D) or not is_instance_valid(node) or node == self:
+			continue
+		var other := node as Node3D
+		var rel := other.global_position - global_position
+		rel.y = 0.0
+		var fwd_dist := rel.dot(my_fwd)
+		if fwd_dist <= 0.0 or fwd_dist >= closest_dist:
+			continue
+		var lat_dist := absf(rel.dot(my_right))
+		if lat_dist > HEADWAY_LANE_WIDTH:
+			continue
+		var other_fwd := -other.transform.basis.z
+		other_fwd.y = 0.0
+		if other_fwd.length_squared() > 0.0001 and other_fwd.normalized().dot(my_fwd) < 0.35:
+			continue
+		closest_dist = fwd_dist
+		var other_speed := 0.0
+		if other is CharacterBody3D:
+			other_speed = maxf(0.0, (other as CharacterBody3D).velocity.dot(my_fwd))
+		if fwd_dist <= HEADWAY_STOP_DISTANCE:
+			cap_speed = minf(cap_speed, 0.0)
+		else:
+			var t := clampf((fwd_dist - HEADWAY_STOP_DISTANCE) / maxf(HEADWAY_DISTANCE - HEADWAY_STOP_DISTANCE, 0.1), 0.0, 1.0)
+			cap_speed = minf(cap_speed, lerpf(0.0, maxf(other_speed, base_speed * 0.25), t))
+		if archetype == Archetype.CIVILIAN and not _panicked and fwd_dist < 6.5:
+			_play_horn()
+	return cap_speed
+
+
 func _step_ai_traffic(delta: float) -> void:
 	if _panic_timer > 0.0:
 		_panic_timer = maxf(0.0, _panic_timer - delta)
 		if _panic_timer <= 0.0:
 			_panicked = false
 
-	var target_wp := loop_waypoints[loop_index]
-	var to_wp := target_wp - global_position
-	to_wp.y = 0.0
-	if to_wp.length() < 6.5:
-		loop_index = posmod(loop_index + loop_direction, loop_waypoints.size())
-		target_wp = loop_waypoints[loop_index]
-		to_wp = target_wp - global_position
-		to_wp.y = 0.0
+	var n := loop_waypoints.size()
+	var lane_target := _get_lane_point(loop_index)
+	var to_target := lane_target - global_position
+	to_target.y = 0.0
 
-	var desired_dir := to_wp.normalized() if to_wp.length_squared() > 0.01 else -transform.basis.z
-	if absf(lane_offset) > 0.01:
-		var right_n := desired_dir.cross(Vector3.UP).normalized()
-		var offset_target := target_wp + right_n * lane_offset
-		var to_off := offset_target - global_position
-		to_off.y = 0.0
-		if to_off.length_squared() > 1.0:
-			desired_dir = to_off.normalized()
+	# Advance tightly along the subdivided highway curve (never cut corners across grass/buildings)
+	for _adv in range(3):
+		var next_idx := posmod(loop_index + loop_direction, n)
+		var next_lane := _get_lane_point(next_idx)
+		var seg_dir := next_lane - lane_target
+		seg_dir.y = 0.0
+		var passed := false
+		if seg_dir.length_squared() > 0.01:
+			passed = (global_position - lane_target).dot(seg_dir.normalized()) > 0.5 and to_target.length() < 12.0
+		if to_target.length() < WAYPOINT_ARRIVAL_RADIUS or passed:
+			loop_index = next_idx
+			lane_target = next_lane
+			to_target = lane_target - global_position
+			to_target.y = 0.0
+		else:
+			break
 
+	# Smooth look-ahead target strictly along the right-hand lane polyline
+	var look_pt := lane_target
+	var rem := maxf(LOOKAHEAD_DISTANCE - to_target.length(), 0.0)
+	var scan_idx := loop_index
+	var cur_pt := lane_target
+	for _s in range(4):
+		if rem <= 0.1:
+			break
+		var nxt_idx := posmod(scan_idx + loop_direction, n)
+		var nxt_pt := _get_lane_point(nxt_idx)
+		var seg := nxt_pt - cur_pt
+		seg.y = 0.0
+		var seg_len := seg.length()
+		if seg_len < 0.01:
+			scan_idx = nxt_idx
+			continue
+		if seg_len >= rem:
+			look_pt = cur_pt + seg * (rem / seg_len)
+			rem = 0.0
+			break
+		rem -= seg_len
+		cur_pt = nxt_pt
+		look_pt = nxt_pt
+		scan_idx = nxt_idx
+
+	var to_look := look_pt - global_position
+	to_look.y = 0.0
+	var desired_dir := to_look.normalized() if to_look.length_squared() > 0.05 else -transform.basis.z
 	var target_yaw := atan2(-desired_dir.x, -desired_dir.z)
 	var yaw_diff := wrapf(target_yaw - rotation.y, -PI, PI)
-	rotation.y += clampf(yaw_diff, -2.4 * delta, 2.4 * delta)
+	rotation.y += clampf(yaw_diff, -3.6 * delta, 3.6 * delta)
 
-	# Obstacle braking + horn for civilian commuters
-	var blocked := false
+	# Forward headway spacing + raycast obstacle check
+	var speed_mult := 1.72 if _panicked else 1.0
+	var base_spd := cruise_speed * speed_mult
+	var headway_cap := base_spd if _panicked else _compute_headway_speed_cap(base_spd)
+
+	var ray_blocked := false
 	if _obstacle_ray != null and _obstacle_ray.is_colliding():
 		var col := _obstacle_ray.get_collider() as Node
 		if col != null and col != self:
 			var dist := global_position.distance_to(_obstacle_ray.get_collision_point())
-			if dist < 8.5 and (col.is_in_group("player") or col.is_in_group("traffic_vehicles")):
-				blocked = true
+			if dist < HEADWAY_DISTANCE and (col.is_in_group("player") or col.is_in_group("traffic_vehicles")):
+				ray_blocked = true
 				if archetype == Archetype.CIVILIAN and not _panicked:
 					_play_horn()
 
-	var desired_factor := 0.15 if (blocked and not _panicked) else 1.0
+	var desired_factor := 0.0 if (ray_blocked and not _panicked) else 1.0
 	_brake_factor = move_toward(_brake_factor, desired_factor, delta * 3.8)
-	var speed_mult := 1.72 if _panicked else 1.0
-	var spd := cruise_speed * speed_mult * _brake_factor
+	var spd := minf(base_spd * _brake_factor, headway_cap)
 	var fwd := -transform.basis.z * spd
 	velocity.x = move_toward(velocity.x, fwd.x, 18.0 * delta)
 	velocity.z = move_toward(velocity.z, fwd.z, 18.0 * delta)
 
-	# Subtle banking lean while cornering
-	var bank := clampf(yaw_diff * 0.45, -deg_to_rad(5.0), deg_to_rad(5.0))
-	if _chassis_pivot != null:
-		_visual_roll = lerpf(_visual_roll, bank, clampf(delta * 5.0, 0.0, 1.0))
-		_chassis_pivot.rotation.z = _visual_roll
+	# Ground-aligned pitch & roll plus subtle cornering bank
+	var bank := clampf(yaw_diff * 0.35, -deg_to_rad(4.5), deg_to_rad(4.5))
+	_align_chassis_to_road(delta, 0.0, bank)
 
 
 func _check_ram_hit(speed: float) -> void:

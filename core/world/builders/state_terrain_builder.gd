@@ -28,6 +28,11 @@ const LANDMARK_PLATEAU_INNER: float = 14.0
 const LANDMARK_PLATEAU_OUTER: float = 28.0
 const DROP_PAD_TOP_Y: float = 0.45
 const DROP_PAD_BASE_Y: float = -2.0
+const OUTLINE_INNER_MARGIN: float = 14.0
+const OUTLINE_OUTER_FALLOFF: float = 28.0
+const ROAD_FLAT_HALF: float = 5.8
+const ROAD_OUTER_BLEND: float = 14.0
+const ROAD_SMOOTH_SPACING: float = 10.0
 
 static var geo_loaded: bool = false
 static var geo_by_hub: Dictionary = {}
@@ -35,6 +40,8 @@ static var active_geo: Dictionary = {}
 static var active_anchor_y: float = 0.0
 static var noise_cache: Dictionary = {}
 static var trimesh_shape_cache: Dictionary = {}
+static var _outline_cache: Dictionary = {}
+static var _highway_cache: Dictionary = {}
 
 
 static func get_effective_terrain_grid() -> int:
@@ -114,20 +121,121 @@ static func smooth_terrace(v: float, steps: float = 4.0) -> float:
 	return (base + frac) / steps
 
 
-static func sample_terrain_height(x: float, z: float, hub_id: String = "") -> float:
-	var geo := active_geo
-	var effective_hub := hub_id
-	if not hub_id.is_empty():
-		var g := get_state_geography(hub_id)
-		if not g.is_empty():
-			geo = g
-	elif not geo.is_empty():
-		effective_hub = str(geo.get("hub_id", "default"))
-	if geo.is_empty() or str(geo.get("landmark_type", "")) == "nyc_hero":
-		return active_anchor_y
+## Subdivides a closed 2D polygon using centripetal Catmull-Rom interpolation (~target_spacing meters)
+## so curved highways have smooth bends without overshooting or self-intersecting corners.
+static func smooth_closed_loop_xz(ctrl_pts: PackedVector2Array, target_spacing: float = ROAD_SMOOTH_SPACING) -> PackedVector2Array:
+	var n := ctrl_pts.size()
+	if n < 3:
+		return ctrl_pts.duplicate()
+	var out := PackedVector2Array()
+	var spacing := maxf(target_spacing, 4.0)
+	for i in range(n):
+		var p0 := ctrl_pts[(i - 1 + n) % n]
+		var p1 := ctrl_pts[i]
+		var p2 := ctrl_pts[(i + 1) % n]
+		var p3 := ctrl_pts[(i + 2) % n]
+		var seg_len := p1.distance_to(p2)
+		if seg_len < 0.01:
+			continue
+		var steps := maxi(2, int(ceil(seg_len / spacing)))
+		var t0 := 0.0
+		var t1 := t0 + maxf(pow(p0.distance_to(p1), 0.5), 0.05)
+		var t2 := t1 + maxf(pow(seg_len, 0.5), 0.05)
+		var t3 := t2 + maxf(pow(p2.distance_to(p3), 0.5), 0.05)
+		for s in range(steps):
+			var u := float(s) / float(steps)
+			var t := lerpf(t1, t2, u)
+			var a1 := p0 * ((t1 - t) / (t1 - t0)) + p1 * ((t - t0) / (t1 - t0))
+			var a2 := p1 * ((t2 - t) / (t2 - t1)) + p2 * ((t - t1) / (t2 - t1))
+			var a3 := p2 * ((t3 - t) / (t3 - t2)) + p3 * ((t - t2) / (t3 - t2))
+			var b1 := a1 * ((t2 - t) / (t2 - t0)) + a2 * ((t - t0) / (t2 - t0))
+			var b2 := a2 * ((t3 - t) / (t3 - t1)) + a3 * ((t - t1) / (t3 - t1))
+			var c := b1 * ((t2 - t) / (t2 - t1)) + b2 * ((t - t1) / (t2 - t1))
+			out.append(c)
+	return out
+
+
+static func _get_outline_data(hub_id: String, geo: Dictionary) -> Dictionary:
+	if _outline_cache.has(hub_id):
+		return _outline_cache[hub_id] as Dictionary
+	var poly := PackedVector2Array()
+	var raw_outline: Variant = geo.get("state_outline", [])
+	if raw_outline is Array:
+		for pt in (raw_outline as Array):
+			if pt is Array and (pt as Array).size() >= 2:
+				poly.append(Vector2(float(pt[0]), float(pt[1])))
+	var has_outline := poly.size() >= 3
+	var bounds := Rect2()
+	if has_outline:
+		var min_x := poly[0].x
+		var max_x := poly[0].x
+		var min_z := poly[0].y
+		var max_z := poly[0].y
+		for i in range(1, poly.size()):
+			min_x = minf(min_x, poly[i].x)
+			max_x = maxf(max_x, poly[i].x)
+			min_z = minf(min_z, poly[i].y)
+			max_z = maxf(max_z, poly[i].y)
+		bounds = Rect2(min_x, min_z, max_x - min_x, max_z - min_z)
+	var data := {
+		"has_outline": has_outline,
+		"poly": poly,
+		"bounds": bounds,
+	}
+	_outline_cache[hub_id] = data
+	return data
+
+
+static func _point_in_poly_xz(px: float, pz: float, poly: PackedVector2Array) -> bool:
+	var n := poly.size()
+	var inside := false
+	var j := n - 1
+	for i in range(n):
+		var xi := poly[i].x
+		var zi := poly[i].y
+		var xj := poly[j].x
+		var zj := poly[j].y
+		if ((zi > pz) != (zj > pz)) and (px < (xj - xi) * (pz - zi) / (zj - zi + 0.0000001) + xi):
+			inside = not inside
+		j = i
+	return inside
+
+
+static func _signed_poly_dist_xz(px: float, pz: float, outline_data: Dictionary) -> float:
+	var bounds: Rect2 = outline_data["bounds"]
+	var dx_box := maxf(bounds.position.x - px, maxf(0.0, px - bounds.end.x))
+	var dz_box := maxf(bounds.position.y - pz, maxf(0.0, pz - bounds.end.y))
+	if dx_box * dx_box + dz_box * dz_box > OUTLINE_OUTER_FALLOFF * OUTLINE_OUTER_FALLOFF:
+		return -OUTLINE_OUTER_FALLOFF - 1.0
+	var poly: PackedVector2Array = outline_data["poly"]
+	var n := poly.size()
+	var min_dsq := INF
+	for i in range(n):
+		var a := poly[i]
+		var b := poly[(i + 1) % n]
+		var vx := b.x - a.x
+		var vz := b.y - a.y
+		var wx := px - a.x
+		var wz := pz - a.y
+		var len_sq := vx * vx + vz * vz
+		var dsq := 0.0
+		if len_sq < 0.000001:
+			dsq = wx * wx + wz * wz
+		else:
+			var t := clampf((wx * vx + wz * vz) / len_sq, 0.0, 1.0)
+			var cx := a.x + vx * t - px
+			var cz := a.y + vz * t - pz
+			dsq = cx * cx + cz * cz
+		if dsq < min_dsq:
+			min_dsq = dsq
+	var d := sqrt(min_dsq)
+	return d if _point_in_poly_xz(px, pz, poly) else -d
+
+
+static func _sample_shaped_height_no_roads(x: float, z: float, effective_hub: String, geo: Dictionary) -> float:
 	var max_h := float(geo.get("max_height", 12.0))
 	if max_h <= 0.01:
-		return active_anchor_y
+		return 0.0
 	var profile := str(geo.get("elevation_profile", "rolling_hills"))
 	var nscale := float(geo.get("noise_scale", 0.018))
 	var rdir_rad := deg_to_rad(float(geo.get("ridge_direction", 0.0)))
@@ -191,6 +299,21 @@ static func sample_terrain_height(x: float, z: float, hub_id: String = "") -> fl
 			var rolling := fbm_val * 0.68 + ridge_val * 0.32
 			raw_h = max_h * (0.14 + 0.86 * rolling) + micro_val * 0.65
 
+	# Shape footprint to match the real state silhouette when state_outline is present.
+	var outline_data := _get_outline_data(effective_hub, geo)
+	if bool(outline_data["has_outline"]):
+		var sd := _signed_poly_dist_xz(x, z, outline_data)
+		var has_water := bool(geo.get("has_water", false))
+		var water_level := float(geo.get("water_level", -0.5))
+		var edge_h := (water_level + 0.55) if has_water else (0.8 + micro_val * 0.22)
+		var outer_h := (water_level - 2.4 + micro_val * 0.25) if has_water else (-3.5 + micro_val * 0.25)
+		if sd < 0.0:
+			var falloff := smoothstep(0.0, OUTLINE_OUTER_FALLOFF, -sd)
+			raw_h = lerpf(edge_h, outer_h, falloff)
+		elif sd < OUTLINE_INNER_MARGIN:
+			var edge_blend := smoothstep(0.0, OUTLINE_INNER_MARGIN, sd)
+			raw_h = lerpf(edge_h, raw_h, edge_blend)
+
 	# Smoothly flatten Arrival Pad plateau around (0, 0) (radius 15m, soft blend out to 28m)
 	var h := raw_h
 	if dist <= PLATEAU_INNER_RADIUS:
@@ -207,10 +330,165 @@ static func sample_terrain_height(x: float, z: float, hub_id: String = "") -> fl
 				if off is Array and (off as Array).size() >= 2:
 					var ld := Vector2(x - float(off[0]), z - float(off[1])).length()
 					if ld <= LANDMARK_PLATEAU_INNER:
-						return active_anchor_y + h * 0.15
+						h = h * 0.15
+						break
 					elif ld < LANDMARK_PLATEAU_OUTER:
 						var lblend := smoothstep(LANDMARK_PLATEAU_INNER, LANDMARK_PLATEAU_OUTER, ld)
 						h = lerpf(h * 0.15, h, lblend)
+	return h
+
+
+## Returns cached smoothed highway loops and pre-sampled roadbed segment heights for hub_id.
+static func get_highway_cache(hub_id: String, geo: Dictionary) -> Dictionary:
+	if _highway_cache.has(hub_id):
+		return _highway_cache[hub_id] as Dictionary
+	var loops_xz: Array[PackedVector2Array] = []
+	var route_ids := PackedStringArray()
+	var segs_a := PackedVector2Array()
+	var segs_b := PackedVector2Array()
+	var segs_ya := PackedFloat32Array()
+	var segs_yb := PackedFloat32Array()
+	var has_highways := false
+	var min_x := INF
+	var max_x := -INF
+	var min_z := INF
+	var max_z := -INF
+
+	var raw_hws: Variant = geo.get("highways", [])
+	if raw_hws is Array and not (raw_hws as Array).is_empty():
+		var has_water := bool(geo.get("has_water", false))
+		var min_road_y := (float(geo.get("water_level", -0.5)) + 0.48) if has_water else -9999.0
+		for entry in (raw_hws as Array):
+			if not (entry is Dictionary):
+				continue
+			var hw := entry as Dictionary
+			var raw_pts: Variant = hw.get("points", [])
+			if not (raw_pts is Array) or (raw_pts as Array).size() < 3:
+				continue
+			var ctrl := PackedVector2Array()
+			for pt in (raw_pts as Array):
+				if pt is Array and (pt as Array).size() >= 2:
+					ctrl.append(Vector2(float(pt[0]), float(pt[1])))
+			if ctrl.size() < 3:
+				continue
+			var smooth_pts := smooth_closed_loop_xz(ctrl, ROAD_SMOOTH_SPACING)
+			var cnt := smooth_pts.size()
+			if cnt < 3:
+				continue
+			has_highways = true
+			loops_xz.append(smooth_pts)
+			route_ids.append(str(hw.get("route_id", "HWY")))
+
+			var heights := PackedFloat32Array()
+			heights.resize(cnt)
+			for i in range(cnt):
+				var p := smooth_pts[i]
+				var py := _sample_shaped_height_no_roads(p.x, p.y, hub_id, geo)
+				if has_water:
+					py = maxf(py, min_road_y)
+				heights[i] = py
+				min_x = minf(min_x, p.x)
+				max_x = maxf(max_x, p.x)
+				min_z = minf(min_z, p.y)
+				max_z = maxf(max_z, p.y)
+
+			# Two light circular smoothing passes along the centerline for silky highway grades
+			for _pass in range(2):
+				var next_h := PackedFloat32Array()
+				next_h.resize(cnt)
+				for i in range(cnt):
+					var hp := heights[(i - 1 + cnt) % cnt]
+					var hc := heights[i]
+					var hn := heights[(i + 1) % cnt]
+					var val := hp * 0.25 + hc * 0.5 + hn * 0.25
+					if has_water:
+						val = maxf(val, min_road_y)
+					next_h[i] = val
+				heights = next_h
+
+			for i in range(cnt):
+				var ni := (i + 1) % cnt
+				segs_a.append(smooth_pts[i])
+				segs_b.append(smooth_pts[ni])
+				segs_ya.append(heights[i])
+				segs_yb.append(heights[ni])
+
+	var bounds := Rect2()
+	if has_highways:
+		bounds = Rect2(
+			min_x - ROAD_OUTER_BLEND,
+			min_z - ROAD_OUTER_BLEND,
+			(max_x - min_x) + ROAD_OUTER_BLEND * 2.0,
+			(max_z - min_z) + ROAD_OUTER_BLEND * 2.0
+		)
+	var cache_entry := {
+		"has_highways": has_highways,
+		"loops_xz": loops_xz,
+		"route_ids": route_ids,
+		"segs_a": segs_a,
+		"segs_b": segs_b,
+		"segs_ya": segs_ya,
+		"segs_yb": segs_yb,
+		"bounds": bounds,
+	}
+	_highway_cache[hub_id] = cache_entry
+	return cache_entry
+
+
+static func sample_terrain_height(x: float, z: float, hub_id: String = "") -> float:
+	var geo := active_geo
+	var effective_hub := hub_id
+	if not hub_id.is_empty():
+		var g := get_state_geography(hub_id)
+		if not g.is_empty():
+			geo = g
+	elif not geo.is_empty():
+		effective_hub = str(geo.get("hub_id", "default"))
+	if geo.is_empty() or str(geo.get("landmark_type", "")) == "nyc_hero":
+		return active_anchor_y
+	var max_h := float(geo.get("max_height", 12.0))
+	if max_h <= 0.01:
+		return active_anchor_y
+
+	var h := _sample_shaped_height_no_roads(x, z, effective_hub, geo)
+	var dist := Vector2(x, z).length()
+	if dist <= PLATEAU_INNER_RADIUS:
+		return active_anchor_y
+
+	# Apply lightweight cut-and-fill roadbed grading along smoothed highway loops
+	var hw_data := get_highway_cache(effective_hub, geo)
+	if bool(hw_data["has_highways"]):
+		var bounds: Rect2 = hw_data["bounds"]
+		if bounds.has_point(Vector2(x, z)):
+			var segs_a: PackedVector2Array = hw_data["segs_a"]
+			var segs_b: PackedVector2Array = hw_data["segs_b"]
+			var segs_ya: PackedFloat32Array = hw_data["segs_ya"]
+			var segs_yb: PackedFloat32Array = hw_data["segs_yb"]
+			var min_dsq := ROAD_OUTER_BLEND * ROAD_OUTER_BLEND
+			var target_y := h
+			var hit := false
+			for i in range(segs_a.size()):
+				var a := segs_a[i]
+				var b := segs_b[i]
+				var vx := b.x - a.x
+				var vz := b.y - a.y
+				var wx := x - a.x
+				var wz := z - a.y
+				var len_sq := vx * vx + vz * vz
+				var t := 0.0 if len_sq < 0.000001 else clampf((wx * vx + wz * vz) / len_sq, 0.0, 1.0)
+				var cx := a.x + vx * t - x
+				var cz := a.y + vz * t - z
+				var dsq := cx * cx + cz * cz
+				if dsq < min_dsq:
+					min_dsq = dsq
+					target_y = lerpf(segs_ya[i], segs_yb[i], t)
+					hit = true
+			if hit:
+				var d := sqrt(min_dsq)
+				var road_weight := 1.0 - smoothstep(ROAD_FLAT_HALF, ROAD_OUTER_BLEND, d)
+				var pad_factor := smoothstep(PLATEAU_INNER_RADIUS, PLATEAU_OUTER_RADIUS, dist)
+				h = lerpf(h, target_y, road_weight * pad_factor)
+
 	return active_anchor_y + h
 
 

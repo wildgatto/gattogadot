@@ -199,9 +199,10 @@ static func build_hub_set_piece(parent: Node3D, hub_id: String, anchor_y: float 
 	var encounter_props := LandmarkBuilder.scatter_encounter_props(root, hub_id, anchor_y, geo)
 	BuildingBuilder.spawn_biome_buildings_and_outposts(root, hub_id, geo, family)
 	BuildingBuilder.spawn_walk_in_outposts_and_cave(root, hub_id, anchor_y, geo, family)
-	var road_net := PlazaBuilder.build_road_network(hub_id, geo, anchor_y)
+	var road_net := PlazaBuilder.build_road_network(hub_id, geo, anchor_y, root)
 	var road_loops: Array = road_net.get("road_loops", [])
 	var road_waypoints: Array = road_net.get("road_waypoints", [])
+	var highway_routes: Array = road_net.get("highway_routes", [])
 
 	var zones := {
 		"outpost": Vector3(0.0, TerrainBuilder.sample_terrain_height(0.0, -28.0, hub_id), -28.0),
@@ -222,6 +223,7 @@ static func build_hub_set_piece(parent: Node3D, hub_id: String, anchor_y: float 
 		"zones": zones,
 		"road_loops": road_loops,
 		"road_waypoints": road_waypoints,
+		"highway_routes": highway_routes,
 		"theme": theme_info,
 		"terrain_family": family,
 		"terrain_mesh": terrain_mesh,
