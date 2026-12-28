@@ -586,8 +586,8 @@ func spawn_cash_van_convoy() -> Node3D:
 		van.name = "ArmoredCashVan_%d" % i
 		van.manager = self
 		van.travel_dir = travel_dir
-		van.global_position = spawn_pos + travel_dir * (float(i) * 4.8) + side * (float(i % 2) * 1.3)
 		convoy_root.add_child(van)
+		van.global_position = spawn_pos + travel_dir * (float(i) * 4.8) + side * (float(i % 2) * 1.3)
 		_active_convoy_vans.append(van)
 
 	var comms := get_tree().get_first_node_in_group("comms_banner")
@@ -793,6 +793,23 @@ func _retire_active_convoy() -> void:
 	_active_convoy_vans.clear()
 
 
+func _exit_tree() -> void:
+	# Clean teardown: restore any Grid Surge blackout lights and free the
+	# spawned convoy on state reload or scene exit so nothing leaks dark.
+	if _surge_blacked_lights.size() > 0 or _surge_blackout_remaining > 0.0:
+		for l in _surge_blacked_lights:
+			if is_instance_valid(l):
+				l.visible = true
+		_surge_blacked_lights.clear()
+		_surge_blackout_remaining = 0.0
+		var surge_mm := _surge_dimmed_minimap
+		_surge_dimmed_minimap = null
+		if surge_mm != null and is_instance_valid(surge_mm):
+			surge_mm.blip_dim = 1.0
+			surge_mm.queue_redraw()
+	_retire_active_convoy()
+
+
 # ═══════════════════════════════════════════════════════════════════════
 # GRID SURGE OVERLOAD — 3 rapid successful terminal hacks blackout the sector
 # ═══════════════════════════════════════════════════════════════════════
@@ -891,8 +908,11 @@ func _collect_lights_near(origin: Vector3, radius: float) -> Array[Light3D]:
 		var n: Node = stack.pop_back()
 		if n is Light3D:
 			var l := n as Light3D
-			if l.global_position.distance_to(origin) <= radius:
-				result.append(l)
+			# Skip directional sun lights and lights already hidden, so the
+			# surge blackout only toggles lights that were originally visible.
+			if not (l is DirectionalLight3D) and l.visible:
+				if l.global_position.distance_to(origin) <= radius:
+					result.append(l)
 		for c in n.get_children():
 			stack.append(c)
 	return result

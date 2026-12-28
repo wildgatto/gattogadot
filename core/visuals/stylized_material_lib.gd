@@ -24,6 +24,27 @@ const TEX_METAL_SCRAP_WALL_PATH: String = "res://packs/base_campaign/assets/text
 const TEX_MEGACORP_GLASS_FACADE_PATH: String = "res://packs/base_campaign/assets/textures/tex_megacorp_glass_facade.jpg"
 
 const DEFAULT_INK_COLOR := Color(0.03, 0.035, 0.06, 1.0)
+const CEL_SHADER: Shader = preload("res://core/visuals/cel_material.gdshader")
+
+## Cel-shaded look tuning (GattoGadot original).
+## Hard-stepped toon bands; 4 crisp bands beat the shader default of 3 and kill
+## muddy midtones without aliasing into noise.
+const TOON_BAND_STEPS: int = 4
+## Half-width of each band transition in ramp space; tiny = crisp cel steps.
+const TOON_RAMP_FEATHER: float = 0.012
+## Cool-blue tint applied to shadowed/unlit areas (cel shader shadow_tint).
+const COOL_SHADOW_TINT := Color(0.16, 0.20, 0.34, 1.0)
+## Warm bias multiplied into cel albedos so lit bands lean warm.
+const WARM_HIGHLIGHT_TINT := Color(1.0, 0.97, 0.90, 1.0)
+## Cleaner rim: slightly stronger and tighter than the shader default so the rim
+## reads on bright surfaces without washing them out.
+const RIM_COLOR := Color(0.40, 0.86, 1.0, 1.0)
+const RIM_STRENGTH := 0.55
+const RIM_THRESHOLD := 0.62
+## Emissive energies above this knee are soft-compressed to stay tonemap-safe
+## instead of clipping every channel to white.
+const EMISSIVE_KNEE: float = 2.4
+const EMISSIVE_KNEE_EXP: float = 0.72
 
 static var _tex_cache: Dictionary = {}
 static var _mat_cache: Dictionary = {}
@@ -31,6 +52,100 @@ static var _mat_cache: Dictionary = {}
 
 static func is_high_quality() -> bool:
 	return CombatJuice.is_high_quality()
+
+
+## Soft-knee compression for HDR emissive energy: anything above EMISSIVE_KNEE is
+## squashed so bright accents pop without blowing out through the tonemapper.
+static func tonemap_safe_energy(energy: float) -> float:
+	if energy <= EMISSIVE_KNEE:
+		return energy
+	return EMISSIVE_KNEE + pow(energy - EMISSIVE_KNEE, EMISSIVE_KNEE_EXP)
+
+
+## Hard-stepped toon ramp: flat bands with near-instant transitions, so cel
+## shading reads crisp instead of drifting through muddy midtones.
+static func build_toon_ramp(
+	color_a: Color,
+	color_b: Color,
+	steps: int = TOON_BAND_STEPS,
+	feather: float = TOON_RAMP_FEATHER
+) -> Gradient:
+	var ramp := Gradient.new()
+	var band := maxi(steps, 2)
+	var span := float(maxi(band - 1, 1))
+	var f := clampf(feather, 0.0005, 0.4 / float(band))
+	var cols := PackedColorArray()
+	var offs := PackedFloat32Array()
+	cols.append(color_a)
+	offs.append(0.0)
+	for i in range(1, band):
+		var t := float(i) / float(band)
+		cols.append(color_a.lerp(color_b, float(i - 1) / span))
+		offs.append(t - f)
+		cols.append(color_a.lerp(color_b, float(i) / span))
+		offs.append(t + f)
+	cols.append(color_b)
+	offs.append(1.0)
+	ramp.colors = cols
+	ramp.offsets = offs
+	return ramp
+
+
+## Low-magnitude temperature offset for albedos: darker tints lean cool (shadow
+## side) while brighter tints lean warm (highlight side), giving the scene a
+## cel-shaded cool-shadow / warm-highlight cast without per-light shader work.
+static func cel_tint(color: Color) -> Color:
+	var lum := color.get_luminance()
+	if lum < 0.35:
+		var cool := 1.0 - lum / 0.35
+		return Color(
+			clampf(color.r * (1.0 - 0.10 * cool), 0.0, 1.0),
+			color.g,
+			clampf(color.b * (1.0 + 0.16 * cool), 0.0, 1.0),
+			color.a)
+	if lum > 0.6:
+		var warm := (lum - 0.6) / 0.4
+		return Color(color.r, color.g, clampf(color.b * (1.0 - 0.12 * warm), 0.0, 1.0), color.a)
+	return color
+
+
+## Tuned cel-shaded ShaderMaterial (cel_material.gdshader): crisp toon bands,
+## cool shadow tint, warm highlight bias, tonemap-safe emissive and a cleaner rim.
+static func make_cel_toon_material(
+	albedo: Color = Color(0.8, 0.82, 0.88),
+	rim: Color = RIM_COLOR,
+	emission: Color = Color(0.0, 0.0, 0.0),
+	emission_energy: float = 0.0,
+	band_steps: int = TOON_BAND_STEPS
+) -> ShaderMaterial:
+	var key := "cel_toon_%s_%s_%s_%s_%.2f_%d" % [
+		albedo.to_html(false),
+		rim.to_html(false),
+		emission.to_html(false),
+		CEL_SHADER.resource_path,
+		emission_energy,
+		band_steps]
+	if _mat_cache.has(key):
+		return _mat_cache[key] as ShaderMaterial
+	var mat := ShaderMaterial.new()
+	mat.shader = CEL_SHADER
+	var warm := albedo * WARM_HIGHLIGHT_TINT
+	mat.set_shader_parameter("albedo_color", Color(
+		clampf(warm.r, 0.0, 1.0),
+		clampf(warm.g, 0.0, 1.0),
+		clampf(warm.b, 0.0, 1.0),
+		warm.a))
+	mat.set_shader_parameter("shadow_tint", COOL_SHADOW_TINT)
+	mat.set_shader_parameter("rim_color", rim)
+	mat.set_shader_parameter("rim_strength", RIM_STRENGTH)
+	mat.set_shader_parameter("rim_threshold", RIM_THRESHOLD)
+	mat.set_shader_parameter("band_steps", float(clampi(band_steps, 2, 5)))
+	mat.set_shader_parameter("emission_color", emission)
+	mat.set_shader_parameter("emission_energy", clampf(tonemap_safe_energy(emission_energy), 0.0, 8.0))
+	mat.set_shader_parameter("metallic_amount", 0.15)
+	mat.set_shader_parameter("roughness_amount", 0.55)
+	_mat_cache[key] = mat
+	return mat
 
 
 static func clear_caches() -> void:
@@ -97,10 +212,7 @@ static func get_noise_texture(
 	if as_normal:
 		tex.bump_strength = bump_strength
 	else:
-		var ramp := Gradient.new()
-		ramp.colors = PackedColorArray([color_a, color_b])
-		ramp.offsets = PackedFloat32Array([0.0, 1.0])
-		tex.color_ramp = ramp
+		tex.color_ramp = build_toon_ramp(color_a, color_b)
 	_tex_cache[cache_key] = tex
 	return tex
 
@@ -313,7 +425,7 @@ static func make_concrete_material(
 	if _mat_cache.has(key):
 		return _mat_cache[key] as StandardMaterial3D
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = tint if not use_floor_grid else Color(1.0, 1.0, 1.0).lerp(tint, 0.35)
+	mat.albedo_color = cel_tint(tint) if not use_floor_grid else Color(1.0, 1.0, 1.0).lerp(cel_tint(tint), 0.35)
 	mat.roughness = 0.84
 	mat.metallic = 0.10
 	mat.uv1_scale = uv_scale
@@ -321,12 +433,12 @@ static func make_concrete_material(
 		mat.albedo_texture = get_garage_floor_texture(512)
 	elif ResourceLoader.exists(TEX_SIDEWALK_CONCRETE_PATH):
 		mat.albedo_texture = ResourceLoader.load(TEX_SIDEWALK_CONCRETE_PATH) as Texture2D
-		mat.albedo_color = tint.lightened(0.55)
+		mat.albedo_color = cel_tint(tint.lightened(0.55))
 		mat.uv1_triplanar = true
 		mat.uv1_scale = Vector3(0.25, 0.25, 0.25)
 	elif ResourceLoader.exists(TERRAIN_DIFF_PATH):
 		mat.albedo_texture = ResourceLoader.load(TERRAIN_DIFF_PATH) as Texture2D
-		mat.albedo_color = tint.lightened(0.45)
+		mat.albedo_color = cel_tint(tint.lightened(0.45))
 	else:
 		mat.albedo_texture = get_noise_texture("conc_alb", 256, 0.04, 101, false, 1.0, FastNoiseLite.TYPE_SIMPLEX_SMOOTH, 4, Color(0.55, 0.56, 0.58), Color(0.95, 0.96, 0.98))
 
@@ -362,10 +474,10 @@ static func make_corrugated_metal_material(
 	if _mat_cache.has(key):
 		return _mat_cache[key] as StandardMaterial3D
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = tint
+	mat.albedo_color = cel_tint(tint)
 	if ResourceLoader.exists(TEX_METAL_SCRAP_WALL_PATH):
 		mat.albedo_texture = ResourceLoader.load(TEX_METAL_SCRAP_WALL_PATH) as Texture2D
-		mat.albedo_color = tint.lightened(0.52)
+		mat.albedo_color = cel_tint(tint.lightened(0.52))
 		mat.uv1_triplanar = true
 		mat.uv1_scale = Vector3(0.24, 0.24, 0.24)
 	else:
@@ -393,7 +505,7 @@ static func make_asphalt_material(
 	if _mat_cache.has(key):
 		return _mat_cache[key] as StandardMaterial3D
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = tint
+	mat.albedo_color = cel_tint(tint)
 	if ResourceLoader.exists(TEX_ASPHALT_ROAD_PATH):
 		mat.albedo_texture = ResourceLoader.load(TEX_ASPHALT_ROAD_PATH) as Texture2D
 		mat.uv1_triplanar = true
@@ -448,7 +560,7 @@ static func make_gunmetal_material(
 	if _mat_cache.has(key):
 		return _mat_cache[key] as StandardMaterial3D
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = tint if not use_arena_panels else Color(1.0, 1.0, 1.0).lerp(tint, 0.35)
+	mat.albedo_color = cel_tint(tint) if not use_arena_panels else Color(1.0, 1.0, 1.0).lerp(cel_tint(tint), 0.35)
 	if use_arena_panels:
 		mat.albedo_texture = get_arena_panel_texture(512)
 	else:
@@ -510,7 +622,7 @@ static func make_emissive_material(
 	mat.albedo_color = c
 	mat.emission_enabled = true
 	mat.emission = color
-	mat.emission_energy_multiplier = energy if high_q else energy * 0.55
+	mat.emission_energy_multiplier = tonemap_safe_energy(energy) if high_q else tonemap_safe_energy(energy) * 0.55
 	if transparent_alpha < 0.99:
 		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -537,7 +649,7 @@ static func make_urban_facade_material(
 	mat.set_shader_parameter("window_color", window_color)
 	mat.set_shader_parameter("neon_color", neon_color)
 	mat.set_shader_parameter("window_density", window_density)
-	mat.set_shader_parameter("emissive_strength", emissive_strength if high_q else emissive_strength * 0.55)
+	mat.set_shader_parameter("emissive_strength", tonemap_safe_energy(emissive_strength) if high_q else tonemap_safe_energy(emissive_strength) * 0.55)
 	_mat_cache[key] = mat
 	return mat
 

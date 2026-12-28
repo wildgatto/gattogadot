@@ -1218,7 +1218,8 @@ func _build_damage_particles() -> void:
 func _set_handbrake_smoke(active: bool) -> void:
 	_handbrake_drift = active
 	for ps in _tire_smoke_particles:
-		ps.emitting = active
+		if ps != null and is_instance_valid(ps):
+			ps.emitting = active
 
 
 func _build_tire_smoke_particles() -> void:
@@ -1956,7 +1957,29 @@ func _update_fleeing_civilians(delta: float) -> void:
 		i -= 1
 
 
+## Soft world/state boundary: gently clamps the vehicle back inside the active
+## state's state_outline footprint. The player script owns the toast warning.
+func _apply_soft_state_boundary(delta: float) -> void:
+	var hub_id := USWorldMap.resolve_active_hub_id()
+	if hub_id.is_empty() or not USWorldMap.state_has_footprint(hub_id):
+		return
+	var result := USWorldMap.evaluate_state_boundary(
+		hub_id, Vector2(global_position.x, global_position.z), delta)
+	if not bool(result.get("active", false)):
+		return
+	var correction: Vector2 = result.get("correction_xz", Vector2.ZERO)
+	if correction == Vector2.ZERO:
+		return
+	global_position += Vector3(correction.x, 0.0, correction.y)
+	var outward: Vector2 = result.get("outward_xz", Vector2.ZERO)
+	var o := Vector3(outward.x, 0.0, outward.y)
+	var outward_speed := velocity.dot(o)
+	if outward_speed > 0.0:
+		velocity -= o * outward_speed
+
+
 func _physics_process(delta: float) -> void:
+	_apply_soft_state_boundary(delta)
 	if _dead or _detonating or not is_inside_tree():
 		return
 
@@ -2060,7 +2083,8 @@ func _step_player_driving(delta: float) -> void:
 		yaw_rate *= HANDBRAKE_YAW_MULT
 	rotate_y(_steer_smoothed * steer_dir * yaw_rate * delta * steer_scale)
 	for ps in _tire_smoke_particles:
-		ps.emitting = _handbrake_drift
+		if ps != null and is_instance_valid(ps):
+			ps.emitting = _handbrake_drift
 
 	for p in _front_wheel_pivots:
 		p.rotation.y = lerpf(p.rotation.y, _steer_smoothed * deg_to_rad(25.0), 1.0 - exp(-12.0 * delta))

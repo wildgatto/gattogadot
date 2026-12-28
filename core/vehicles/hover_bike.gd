@@ -664,7 +664,29 @@ func _apply_visual_lean(target_bank: float, target_pitch: float, delta: float, r
 		neon_trim.rotation.x = lerp_angle(neon_trim.rotation.x, target_pitch, weight)
 
 
+## Soft world/state boundary: gently clamps the vehicle back inside the active
+## state's state_outline footprint. The player script owns the toast warning.
+func _apply_soft_state_boundary(delta: float) -> void:
+	var hub_id := USWorldMap.resolve_active_hub_id()
+	if hub_id.is_empty() or not USWorldMap.state_has_footprint(hub_id):
+		return
+	var result := USWorldMap.evaluate_state_boundary(
+		hub_id, Vector2(global_position.x, global_position.z), delta)
+	if not bool(result.get("active", false)):
+		return
+	var correction: Vector2 = result.get("correction_xz", Vector2.ZERO)
+	if correction == Vector2.ZERO:
+		return
+	global_position += Vector3(correction.x, 0.0, correction.y)
+	var outward: Vector2 = result.get("outward_xz", Vector2.ZERO)
+	var o := Vector3(outward.x, 0.0, outward.y)
+	var outward_speed := velocity.dot(o)
+	if outward_speed > 0.0:
+		velocity -= o * outward_speed
+
+
 func _physics_process(delta: float) -> void:
+	_apply_soft_state_boundary(delta)
 	if not is_inside_tree():
 		return
 	rotation.x = 0.0

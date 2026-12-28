@@ -589,6 +589,7 @@ func _spawn_police_roadblock(heat_lvl: int) -> void:
 	var barrier := _PoliceRoadblockBarricade.new()
 	barrier.name = "CorpRoadblock_H%d" % heat_lvl
 	barrier.heat_level = heat_lvl
+	barrier._heat_mgr_ref = self
 	tree.current_scene.add_child(barrier)
 	barrier.global_position = spawn_pos
 	barrier.rotation.y = atan2(dir.x, dir.z)
@@ -609,10 +610,22 @@ class _PoliceRoadblockBarricade extends Node3D:
 	var _blink_timer: float = 0.0
 	var _light_red: OmniLight3D = null
 	var _light_blue: OmniLight3D = null
+	var _heat_mgr_ref: CorporateHeatManager = null
+	var _player_ref: Node3D = null
 
 	func _ready() -> void:
 		add_to_group("heat_roadblocks")
+		_cache_refs()
 		_build_visuals()
+
+	func _cache_refs() -> void:
+		var tree := get_tree()
+		if tree == null:
+			return
+		if _heat_mgr_ref == null or not is_instance_valid(_heat_mgr_ref):
+			_heat_mgr_ref = tree.get_first_node_in_group("corporate_heat_manager") as CorporateHeatManager
+		if _player_ref == null or not is_instance_valid(_player_ref):
+			_player_ref = tree.get_first_node_in_group("player") as Node3D
 
 	func _build_visuals() -> void:
 		var mat_frame := StandardMaterial3D.new()
@@ -692,11 +705,14 @@ class _PoliceRoadblockBarricade extends Node3D:
 		var tree := get_tree()
 		if tree == null:
 			return
-		var hm := tree.get_first_node_in_group("corporate_heat_manager")
+		if _heat_mgr_ref == null or not is_instance_valid(_heat_mgr_ref) \
+				or _player_ref == null or not is_instance_valid(_player_ref):
+			_cache_refs()
+		var hm := _heat_mgr_ref
 		if hm != null and hm.has_method("get_heat_level") and int(hm.call("get_heat_level")) < ROADBLOCK_MIN_LEVEL:
 			queue_free()
 			return
-		var player := tree.get_first_node_in_group("player") as Node3D
+		var player := _player_ref
 		if player != null and is_instance_valid(player):
 			if global_position.distance_squared_to(player.global_position) > FAR_CLEANUP_DIST * FAR_CLEANUP_DIST:
 				queue_free()

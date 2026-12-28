@@ -51,6 +51,13 @@ const HOLO_RECHARGE_RATE: float = 34.0
 const AMP_SHIELD_COST: float = 6.0
 const AMP_DAMAGE_MULT: float = 1.40
 const ADAPTIVE_RESIST_MULT: float = 0.65
+## Stacking resistance: each consecutive same-element hit adds +15% resistance
+## on top of the base 35%, capped at ADAPTIVE_MAX_RESIST.
+const ADAPTIVE_STACK_STEP: float = 0.15
+const ADAPTIVE_MAX_RESIST: float = 0.85
+const ADAPTIVE_MAX_STACKS: int = 6
+## Seconds without a same-element hit before the stack chain fully decays.
+const ADAPTIVE_DECAY_WINDOW: float = 4.0
 const ABSORB_CHANCE: float = 0.25
 const NOVA_RADIUS: float = 10.0
 const NOVA_DAMAGE: float = 42.0
@@ -61,6 +68,8 @@ var equipped_core_id: String = ""
 var current_barrier: float = 120.0
 var holo_active: bool = false
 var last_element_hit: int = -1
+var _adaptive_stacks: int = 0
+var _adaptive_decay_timer: float = 0.0
 
 var _player: Node3D = null
 var _camera: Camera3D = null
@@ -107,6 +116,8 @@ func equip_core(core_id: String) -> void:
 	if not cid.is_empty() and cid not in VALID_CORES:
 		return
 	equipped_core_id = cid
+	# Swapping cores breaks any in-progress adaptive stacking chain.
+	reset_adaptive_stacks()
 	var sm := get_node_or_null("/root/SaveManager")
 	if sm != null and sm.has_method("equip_shield_core"):
 		sm.call("equip_shield_core", cid)
@@ -175,12 +186,48 @@ func process_incoming_damage(raw_amount: float, element: int) -> float:
 			sb2.emit_signal("ai_log_message", "[ABSORB] Converted hit into +%d ammo!" % ammo_gain)
 		return 0.0
 
-	# 3. Adaptive Core: +35% damage resistance vs last elemental damage type
-	if equipped_core_id == "adaptive" and last_element_hit == element and element >= 0:
-		remaining *= ADAPTIVE_RESIST_MULT
-	last_element_hit = element
+	# 3. Adaptive Core: stacking resistance vs consecutive same-element hits.
+	#    First hit of an element registers the chain; each further consecutive
+	#    same-element hit adds +15% resistance on top of the base 35%,
+	#    capped at ADAPTIVE_MAX_RESIST (85%).
+	var adaptive_mult := 1.0
+	if element >= 0:
+		if element == last_element_hit and equipped_core_id == "adaptive":
+			_adaptive_stacks = mini(_adaptive_stacks + 1, ShieldSystem.ADAPTIVE_MAX_STACKS)
+		else:
+			_adaptive_stacks = 0
+		last_element_hit = element
+		_adaptive_decay_timer = ShieldSystem.ADAPTIVE_DECAY_WINDOW
+		if equipped_core_id == "adaptive" and _adaptive_stacks >= 1:
+			var resist := minf((1.0 - ShieldSystem.ADAPTIVE_RESIST_MULT) + ShieldSystem.ADAPTIVE_STACK_STEP * float(_adaptive_stacks - 1), ShieldSystem.ADAPTIVE_MAX_RESIST)
+			adaptive_mult = 1.0 - resist
+			remaining *= adaptive_mult
+	else:
+		last_element_hit = -1
+		_adaptive_stacks = 0
 
 	return remaining
+
+
+## Number of consecutive same-element hits currently stacked (0 = none).
+func get_adaptive_stacks() -> int:
+	return _adaptive_stacks
+
+
+## Current effective multiplier applied to same-element damage by the
+## adaptive stacking resistance (1.0 = no resistance).
+func get_adaptive_resist_multiplier() -> float:
+	if _adaptive_stacks < 1:
+		return 1.0
+	var resist := minf((1.0 - ShieldSystem.ADAPTIVE_RESIST_MULT) + ShieldSystem.ADAPTIVE_STACK_STEP * float(_adaptive_stacks - 1), ShieldSystem.ADAPTIVE_MAX_RESIST)
+	return 1.0 - resist
+
+
+## Reset the adaptive stacking chain (element change / decay / core swap).
+func reset_adaptive_stacks() -> void:
+	_adaptive_stacks = 0
+	_adaptive_decay_timer = 0.0
+	last_element_hit = -1
 
 
 func _on_shield_changed(current: float, _maximum: float) -> void:
@@ -346,6 +393,13 @@ func _update_holo_color() -> void:
 
 func _process(delta: float) -> void:
 	_hud_timer += delta
+
+	# Adaptive stacking resistance decay: if no same-element hit lands within
+	# ADAPTIVE_DECAY_WINDOW seconds, the whole chain resets.
+	if _adaptive_stacks > 0:
+		_adaptive_decay_timer -= delta
+		if _adaptive_decay_timer <= 0.0:
+			reset_adaptive_stacks()
 
 	# Position active curved holo-shield smoothly in front of camera
 	if holo_active and _holo_body != null and is_inside_tree():

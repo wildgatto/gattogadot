@@ -607,8 +607,11 @@ static func spawn_kill_burst(
 		"kill_ring_%s" % elem_hex,
 		Color(col.r, col.g, col.b, 0.90), col, 4.8 if high_q else 2.8, true
 	)
-	torus.material = rmat
+	# PERF: The torus mesh is shared across all kill rings, so the per-element
+	# material is applied via MeshInstance3D.material_override instead of
+	# mutating the shared mesh's material.
 	ring.mesh = torus
+	ring.material_override = rmat
 	parent.add_child(ring)
 	ring.global_position = world_pos
 	var ring_target := (4.8 if is_boss else 2.8) * scale_f
@@ -668,7 +671,8 @@ static func spawn_ground_slam_shockwave(
 	p.tree_exited.connect(_release_transient_slot)
 	_auto_free(p, 0.85)
 
-	# Flattened expanding ground ring (shared cached torus mesh + material)
+	# Flattened expanding ground ring (shared cached torus mesh; per-element
+	# material applied per-instance via material_override)
 	var ring_mesh := _get_torus_mesh(
 		"slam_ring_%d_%d" % [16 if high_q else 10, 8 if high_q else 6],
 		0.84, 1.0, 16 if high_q else 10, 8 if high_q else 6
@@ -677,12 +681,12 @@ static func spawn_ground_slam_shockwave(
 		"slam_ring_%s" % elem_hex,
 		Color(col.r, col.g, col.b, 0.92), col, 5.0 if high_q else 3.0, true
 	)
-	ring_mesh.material = rmat
 	var ring_target := 4.6 * scale_f
 
 	var ring := MeshInstance3D.new()
 	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	ring.mesh = ring_mesh
+	ring.material_override = rmat
 	parent.add_child(ring)
 	ring.global_position = world_pos + Vector3(0.0, 0.10, 0.0)
 	ring.scale = Vector3(0.30, 0.06, 0.30)
@@ -698,6 +702,7 @@ static func spawn_ground_slam_shockwave(
 		var ring2 := MeshInstance3D.new()
 		ring2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		ring2.mesh = ring_mesh
+		ring2.material_override = rmat
 		parent.add_child(ring2)
 		ring2.global_position = world_pos + Vector3(0.0, 0.05, 0.0)
 		ring2.scale = Vector3(0.10, 0.05, 0.10)

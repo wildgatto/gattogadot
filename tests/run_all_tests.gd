@@ -62,6 +62,7 @@ func _run_all() -> void:
 	_test_glb_loader_upgrades()
 	_test_asset_and_scene_integrity()
 	_test_grid_surge_overload()
+	_test_adaptive_resistance_stacking()
 	GlbModelLoaderScript.clear_caches()
 
 
@@ -1804,3 +1805,60 @@ func _test_milestone10b_multi_landmark_states() -> void:
 	sm.free()
 	sm2.free()
 	print("[OK] Milestone 10b: 150 multi-landmark states, side missions, history plaques & Explorer Bonus verified")
+
+
+func _test_adaptive_resistance_stacking() -> void:
+	## Adaptive shield core: +15% resistance per consecutive same-element hit.
+	var sys_script := load("res://core/combat/shield_system.gd")
+	var sys: Node = sys_script.new()
+	root.add_child(sys)
+	sys.call("equip_core", "adaptive")
+
+	# Hit 1 of an element: chain registers, no resistance (legacy behavior).
+	var d1: float = sys.call("process_incoming_damage", 100.0, 1)
+	_assert(is_equal_approx(d1, 100.0), "AdaptiveStack: first elemental hit must be unresisted, got %f" % d1)
+	_assert(int(sys.call("get_adaptive_stacks")) == 0, "AdaptiveStack: first hit should leave stacks at 0")
+
+	# Hits 2..5: escalating resistance 35% -> 50% -> 65% -> 80% (mult .65/.50/.35/.20).
+	var expected := [0.65, 0.50, 0.35, 0.20]
+	for i in expected.size():
+		var d: float = sys.call("process_incoming_damage", 100.0, 1)
+		_assert(absf(d - 100.0 * expected[i]) < 0.001, "AdaptiveStack: hit %d expected mult %f got %f" % [i + 2, expected[i], d / 100.0])
+
+	# Cap: resistance clamps at 85% -> mult 0.15 from hit 6 onward.
+	var d6: float = sys.call("process_incoming_damage", 100.0, 1)
+	_assert(absf(d6 - 15.0) < 0.001, "AdaptiveStack: resistance must cap at 85%%, got %f" % d6)
+	var d7: float = sys.call("process_incoming_damage", 100.0, 1)
+	_assert(absf(d7 - 15.0) < 0.001, "AdaptiveStack: cap must persist on further hits, got %f" % d7)
+
+	# Element change resets the chain: first hit of new element is unresisted.
+	var dB: float = sys.call("process_incoming_damage", 100.0, 2)
+	_assert(absf(dB - 100.0) < 0.001, "AdaptiveStack: element change must reset resistance, got %f" % dB)
+	_assert(int(sys.call("get_adaptive_stacks")) == 0, "AdaptiveStack: stacks must reset to 0 on element change")
+
+	# Decay: driving _process past the window fully resets the chain.
+	sys.call("process_incoming_damage", 100.0, 2)
+	_assert(int(sys.call("get_adaptive_stacks")) == 1, "AdaptiveStack: expected 1 stacked repeat before decay")
+	sys.call("_process", sys_script.ADAPTIVE_DECAY_WINDOW + 0.1)
+	_assert(int(sys.call("get_adaptive_stacks")) == 0, "AdaptiveStack: stacks must decay to 0 after window elapses")
+	_assert(absf(float(sys.call("get_adaptive_resist_multiplier")) - 1.0) < 0.001, "AdaptiveStack: multiplier must be 1.0 after decay")
+	var d_after_decay: float = sys.call("process_incoming_damage", 100.0, 2)
+	_assert(absf(d_after_decay - 100.0) < 0.001, "AdaptiveStack: post-decay hit must be unresisted, got %f" % d_after_decay)
+
+	# Query API consistency.
+	var mult_q: float = sys.call("get_adaptive_resist_multiplier")
+	var stacks_q: int = sys.call("get_adaptive_stacks")
+	_assert(stacks_q == 0 and absf(mult_q - 1.0) < 0.001, "AdaptiveStack: query API must report clean state after decay")
+
+	# Non-adaptive core gets no stacking resistance.
+	var sys2: Node = sys_script.new()
+	root.add_child(sys2)
+	sys2.call("equip_core", "nova")
+	for i in 3:
+		var dn: float = sys2.call("process_incoming_damage", 100.0, 1)
+		_assert(absf(dn - 100.0) < 0.001, "AdaptiveStack: nova core must not apply adaptive resistance, got %f" % dn)
+	_assert(int(sys2.call("get_adaptive_stacks")) == 0, "AdaptiveStack: stacks must stay 0 for non-adaptive cores")
+
+	sys.free()
+	sys2.free()
+	print("[OK] Adaptive stacking resistance: escalation, cap, element-change reset, decay & query API verified")

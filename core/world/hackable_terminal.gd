@@ -32,7 +32,9 @@ var _screen_mat: StandardMaterial3D = null
 var _status_label: Label3D = null
 var _glow_light: OmniLight3D = null
 ## Timestamps (seconds) of recent successful hacks, pruned to SURGE_WINDOW.
-var _hack_history: Array[float] = []
+## Static so the rolling window is shared across ALL terminal instances:
+## chaining is evaluated grid-wide, not per-terminal.
+static var _hack_history: Array[float] = []
 
 
 func _ready() -> void:

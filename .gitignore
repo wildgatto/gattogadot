@@ -32,9 +32,18 @@ mono_crash.*.blob
 Thumbs.db
 Desktop.ini
 
-# Heavy video cutscenes (keep out of Git unless tracked in LFS)
+# Generated / heavy binary assets under packs/base_campaign/assets/ are tracked via Git LFS (.gitattributes)
+*.glb.import
+*.gd.uid
+*.import
+*.import*
+# Ignore stray screenshots/pngs and videos outside packs/base_campaign/assets/
+*.png
+!packs/base_campaign/assets/**/*.png
 *.ogv
 *.mp4
+!packs/base_campaign/assets/**/*.ogv
+!packs/base_campaign/assets/**/*.mp4
 
 # Gameplay saves, logs, captures, and recordings
 saves/

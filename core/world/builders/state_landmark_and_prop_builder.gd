@@ -13,6 +13,10 @@ const HackableTerminalScript = preload("res://core/world/hackable_terminal.gd")
 const JumpPadScript = preload("res://core/world/jump_pad.gd")
 const SupplyCacheScript = preload("res://core/world/supply_cache.gd")
 
+## Props shorter than this (meters) do not cast shadows, matching the small-prop
+## dressing rule used across the world builders.
+const SMALL_PROP_SHADOW_MAX_HEIGHT: float = 1.5
+
 
 static func scatter_encounter_props(root: Node3D, hub_id: String, anchor_y: float, geo: Dictionary) -> Dictionary:
 	var placed: Array[Vector2] = []
@@ -654,3 +658,129 @@ static func spawn_environmental_twist(parent: Node3D, twist_id: String, center: 
 
 	parent.add_child(twist_root)
 	return twist_root
+
+
+## Grounded street/landmark dressing: bollard rows, planter rows, and glowing
+## kiosk/sign posts clustered around a landmark. Every prop is snapped to the
+## live terrain height, kept clear of road corridors, and spaced away from its
+## neighbors; props shorter than SMALL_PROP_SHADOW_MAX_HEIGHT do not cast shadows.
+static func build_grounded_street_prop_cluster(root: Node3D, hub_id: String, center: Vector3, rng: RandomNumberGenerator) -> void:
+	var anchor_y := TerrainBuilder.active_anchor_y
+	var has_water := bool(TerrainBuilder.active_geo.get("has_water", false))
+	var water_level := float(TerrainBuilder.active_geo.get("water_level", -0.5))
+	var steel_mat := PlazaBuilder.make_weathered_steel_mat(Color(0.15, 0.17, 0.21), 0.78, 0.4)
+	var concrete_mat := PlazaBuilder.make_pbr_concrete_mat(Color(0.30, 0.30, 0.32), 0.9)
+	var glow_mat := make_cluster_emissive_mat(Color(0.20, 0.94, 1.0))
+	var hedge_mat := make_cluster_emissive_mat(Color(0.24, 0.72, 0.30))
+
+	var bollard_mesh := CylinderMesh.new()
+	bollard_mesh.top_radius = 0.11
+	bollard_mesh.bottom_radius = 0.15
+	bollard_mesh.height = 0.95
+	bollard_mesh.radial_segments = 8
+	bollard_mesh.material = steel_mat
+
+	var bollard_cap_mesh := CylinderMesh.new()
+	bollard_cap_mesh.top_radius = 0.12
+	bollard_cap_mesh.bottom_radius = 0.12
+	bollard_cap_mesh.height = 0.07
+	bollard_cap_mesh.radial_segments = 8
+	bollard_cap_mesh.material = glow_mat
+
+	var planter_mesh := BoxMesh.new()
+	planter_mesh.size = Vector3(1.15, 0.85, 1.15)
+	planter_mesh.material = concrete_mat
+
+	var hedge_mesh := BoxMesh.new()
+	hedge_mesh.size = Vector3(0.85, 0.50, 0.85)
+	hedge_mesh.material = hedge_mat
+
+	var kiosk_post_mesh := BoxMesh.new()
+	kiosk_post_mesh.size = Vector3(0.42, 2.30, 0.42)
+	kiosk_post_mesh.material = steel_mat
+
+	var kiosk_sign_mesh := BoxMesh.new()
+	kiosk_sign_mesh.size = Vector3(1.15, 0.72, 0.16)
+	kiosk_sign_mesh.material = glow_mat
+
+	var placed: Array[Vector2] = []
+	var base_angle := rng.randf_range(0.0, TAU)
+
+	# Bollard row: flanks the landmark approach like a street edge.
+	for i in range(5):
+		var bxz := find_cluster_slot(base_angle, 4.5 + float(i) * 1.75, rng, placed, hub_id, has_water, water_level, anchor_y)
+		if bxz == Vector2.INF:
+			continue
+		var b_ground := TerrainBuilder.sample_terrain_height(bxz.x, bxz.y, hub_id) - anchor_y
+		add_cluster_prop_instance(root, bollard_mesh, bxz, b_ground + 0.475, 1.02, 0.0)
+		add_cluster_prop_instance(root, bollard_cap_mesh, bxz, b_ground + 0.985, 1.02, 0.0)
+
+	# Planter row: perpendicular to the bollards, forming an L-shaped street corner.
+	for i in range(3):
+		var pxz := find_cluster_slot(base_angle + PI * 0.5, 5.0 + float(i) * 2.6, rng, placed, hub_id, has_water, water_level, anchor_y)
+		if pxz == Vector2.INF:
+			continue
+		var p_ground := TerrainBuilder.sample_terrain_height(pxz.x, pxz.y, hub_id) - anchor_y
+		add_cluster_prop_instance(root, planter_mesh, pxz, p_ground + 0.425, 1.35, rng.randf_range(0.0, TAU))
+		add_cluster_prop_instance(root, hedge_mesh, pxz, p_ground + 1.10, 1.35, rng.randf_range(0.0, TAU))
+
+	# Glowing kiosk/sign posts bookend the cluster; at 2.66 m tall they follow
+	# the global high-quality shadow rule instead of the small-prop exemption.
+	for i in range(2):
+		var kangle := base_angle - 0.30 if i == 0 else base_angle + PI * 0.5 - 0.30
+		var kxz := find_cluster_slot(kangle, 12.5, rng, placed, hub_id, has_water, water_level, anchor_y)
+		if kxz == Vector2.INF:
+			continue
+		var k_ground := TerrainBuilder.sample_terrain_height(kxz.x, kxz.y, hub_id) - anchor_y
+		var krot := rng.randf_range(0.0, TAU)
+		add_cluster_prop_instance(root, kiosk_post_mesh, kxz, k_ground + 1.15, 2.66, krot)
+		add_cluster_prop_instance(root, kiosk_sign_mesh, kxz, k_ground + 2.66, 2.66, krot)
+
+
+## Rejection-samples a jittered slot near (base_angle, radius) that clears active
+## road corridors, stays above water, and keeps spacing from already-placed props.
+## Appends the chosen XZ to placed; returns Vector2.INF when no slot was found.
+static func find_cluster_slot(base_angle: float, radius: float, rng: RandomNumberGenerator, placed: Array[Vector2], hub_id: String, has_water: bool, water_level: float, anchor_y: float) -> Vector2:
+	for _attempt in range(14):
+		var angle := base_angle + rng.randf_range(-0.18, 0.18)
+		var r := radius + rng.randf_range(-0.9, 0.9)
+		var cand := Vector2(cos(angle) * r, sin(angle) * r)
+		if PlazaBuilder.min_distance_to_roads(cand) < PlazaBuilder.ROAD_CLEARANCE_PROP:
+			continue
+		var y_local := TerrainBuilder.sample_terrain_height(cand.x, cand.y, hub_id) - anchor_y
+		if has_water and y_local < water_level + 0.35:
+			continue
+		var too_close := false
+		for prev in placed:
+			if prev.distance_to(cand) < 2.1:
+				too_close = true
+				break
+		if not too_close:
+			placed.append(cand)
+			return cand
+	return Vector2.INF
+
+
+## Spawns one MeshInstance3D prop part grounded at (xz.x, xz.y). Props whose total
+## height is below SMALL_PROP_SHADOW_MAX_HEIGHT never cast shadows; taller props
+## follow the global high-quality shadow rule, matching add_mesh_box conventions.
+static func add_cluster_prop_instance(parent: Node3D, mesh: Mesh, xz: Vector2, world_y: float, prop_height: float, rot_y: float) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.position = Vector3(xz.x, world_y, xz.y)
+	mi.rotation.y = rot_y
+	if prop_height < SMALL_PROP_SHADOW_MAX_HEIGHT:
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	else:
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if CombatJuice.is_high_quality() else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+	return mi
+
+
+static func make_cluster_emissive_mat(col: Color) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = col
+	mat.emission_enabled = true
+	mat.emission = col
+	mat.emission_energy_multiplier = 2.4
+	return mat

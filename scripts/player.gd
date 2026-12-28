@@ -133,6 +133,7 @@ var _current_cam_offset: Vector3 = Vector3.ZERO
 var _effective_cam_offset: Vector3 = Vector3.ZERO
 var _cam_probe_shape: SphereShape3D = null
 var _spawned_bike: Node3D = null
+var _boundary_last_warn_ms: int = -1000000000
 var _selected_vehicle_type: String = "hover_bike"
 var _shield_system: Node3D = null
 var _overclock_targeting: Node = null
@@ -1151,7 +1152,88 @@ func _unhandled_input(event: InputEvent) -> void:
 		SignalBus.ai_log_message.emit("[OVERRIDE] Repkit injected. Chassis integrity reluctantly restored.")
 
 
+## Resolves the hub_id for the active state; returns "" when none can be
+## determined so boundary work is skipped (interior scenes, cutscenes).
+func _resolve_boundary_hub_id() -> String:
+	var tree := get_tree()
+	if tree == null:
+		return ""
+	var scene: Node = tree.current_scene
+	if scene != null and "_active_hub_id" in scene:
+		var hub_id := str(scene.get("_active_hub_id"))
+		if not hub_id.is_empty():
+			return USWorldMap.resolve_hub_id(hub_id)
+	var sm: Node = tree.get_root().get_node_or_null("SaveManager")
+	if sm != null and "current_hub_id" in sm:
+		var hub_id := str(sm.get("current_hub_id"))
+		if not hub_id.is_empty():
+			return USWorldMap.resolve_hub_id(hub_id)
+	return ""
+
+
+## Soft world/state boundary: gently clamps the player (and their summoned
+## ride) back inside the active state's state_outline footprint and warns via
+## the combat HUD toast. Runs at the top of _physics_process so it also covers
+## the grapple/ladder/overclock early-return paths without fighting them.
+func _apply_soft_state_boundary(delta: float) -> void:
+	var hub_id := _resolve_boundary_hub_id()
+	if hub_id.is_empty() or not USWorldMap.state_has_footprint(hub_id):
+		return
+	var result := USWorldMap.evaluate_state_boundary(
+		hub_id, Vector2(global_position.x, global_position.z), delta)
+	if not bool(result.get("active", false)):
+		return
+	var correction: Vector2 = result.get("correction_xz", Vector2.ZERO)
+	if correction != Vector2.ZERO:
+		global_position += Vector3(correction.x, 0.0, correction.y)
+		_cancel_outward_velocity(self, result.get("outward_xz", Vector2.ZERO))
+	var ride := _spawned_bike
+	if ride != null and is_instance_valid(ride):
+		var ride_pos: Vector3 = (ride as Node3D).global_position
+		var ride_result := USWorldMap.evaluate_state_boundary(
+			hub_id, Vector2(ride_pos.x, ride_pos.z), delta)
+		if bool(ride_result.get("active", false)):
+			var ride_correction: Vector2 = ride_result.get("correction_xz", Vector2.ZERO)
+			if ride_correction != Vector2.ZERO:
+				(ride as Node3D).global_position += Vector3(ride_correction.x, 0.0, ride_correction.y)
+				_cancel_outward_velocity(ride, ride_result.get("outward_xz", Vector2.ZERO))
+	if float(result.get("outside_dist", 0.0)) >= USWorldMap.SOFT_BOUNDARY_WARN_MARGIN:
+		var now_ms := Time.get_ticks_msec()
+		if now_ms - _boundary_last_warn_ms >= USWorldMap.SOFT_BOUNDARY_WARN_COOLDOWN_MS:
+			_boundary_last_warn_ms = now_ms
+			_show_boundary_toast(hub_id)
+
+
+func _show_boundary_toast(hub_id: String) -> void:
+	var label := USWorldMap.get_state_code(hub_id)
+	if label.is_empty():
+		label = hub_id
+	var tree := get_tree()
+	if tree == null:
+		return
+	var sm: Node = tree.get_root().get_node_or_null("SaveManager")
+	if sm != null and sm.has_method("get_state_display_name"):
+		var display_name := str(sm.call("get_state_display_name", hub_id))
+		if not display_name.is_empty():
+			label = display_name
+	var hud := tree.get_first_node_in_group("combat_hud")
+	if hud != null and hud.has_method("show_toast"):
+		hud.call("show_toast", "State boundary — you're drifting outside %s." % label, 3.0)
+
+
+## Removes the component of a body's velocity pointing outward from the state.
+func _cancel_outward_velocity(body: Node, outward: Vector2) -> void:
+	if body == null or outward == Vector2.ZERO or not ("velocity" in body):
+		return
+	var v: Vector3 = body.get("velocity")
+	var o := Vector3(outward.x, 0.0, outward.y)
+	var outward_speed := v.dot(o)
+	if outward_speed > 0.0:
+		body.set("velocity", v - o * outward_speed)
+
+
 func _physics_process(delta: float) -> void:
+	_apply_soft_state_boundary(delta)
 	var cd_mult := maxf(0.1, float(get_meta("cooldown_speed_mult", 1.0)))
 	_spawn_invuln_timer = maxf(0.0, _spawn_invuln_timer - delta)
 	_dash_cd_timer = maxf(0.0, _dash_cd_timer - delta * cd_mult)
@@ -1572,6 +1654,8 @@ func _apply_ground_slam_aoe(impact_pos: Vector3) -> int:
 		hit_count += 1
 		var was_dead := bool(e.get("_dead")) if e.get("_dead") != null else false
 		var res: Variant = e.call("take_damage", slam_damage, DamageTypes.Element.KINETIC, false) if e.has_method("take_damage") else null
+		if not is_instance_valid(e):
+			continue
 		var is_dead_now := (res is bool and bool(res)) or (bool(e.get("_dead")) if e.get("_dead") != null else false)
 		if e is CharacterBody3D:
 			var cb := e as CharacterBody3D
@@ -2156,6 +2240,7 @@ func notify_skin_equipped(display_name: String) -> void:
 
 
 func reset_after_fast_travel(spawn_pos: Vector3) -> void:
+	_boundary_last_warn_ms = -1000000000
 	if _overclock_targeting != null and is_instance_valid(_overclock_targeting):
 		_overclock_targeting.call("force_cancel_and_restore")
 	CombatVFX.restore_time_scale()
