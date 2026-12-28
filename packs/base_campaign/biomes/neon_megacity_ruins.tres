@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="BiomeProfile" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/world/biome_profile.gd" id="1_biome"]
+
+[resource]
+script = ExtResource("1_biome")
+biome_id = "base:neon_megacity_ruins"
+display_name = "Neon Megacity Ruins"
+ground_color = Color(0.24, 0.2, 0.28, 1)
+prop_color = Color(0.16, 0.14, 0.22, 1)
+accent_color = Color(1.0, 0.18, 0.72, 1)
+sky_top_color = Color(0.16, 0.08, 0.24, 1)
+sky_horizon_color = Color(0.85, 0.36, 0.58, 1)
+fog_color = Color(0.58, 0.26, 0.44, 1)
+fog_density = 0.0022
+volumetric_fog_density = 0.0065
+terrain_amplitude = 3.2
+noise_frequency = 0.02
+prop_count = 150
+grapple_tower_count = 10
+supply_crate_count = 6
+hdri_path = "res://packs/base_campaign/assets/environments/hdri/industrial_sunset_puresky_2k.exr"
+terrain_albedo_path = "res://packs/base_campaign/assets/textures/terrain/rocky_terrain_02_diff_2k.jpg"
+terrain_normal_path = "res://packs/base_campaign/assets/textures/terrain/rocky_terrain_02_nor_gl_2k.jpg"
+terrain_rough_path = "res://packs/base_campaign/assets/textures/terrain/rocky_terrain_02_rough_2k.jpg"
+terrain_uv_scale = 0.16

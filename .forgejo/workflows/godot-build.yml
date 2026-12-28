@@ -1,0 +1,48 @@
+name: Build Godot Linux & macOS
+
+on:
+  push:
+    branches: [ main ]
+
+jobs:
+  export-linux:
+    runs-on: godot
+    steps:
+      - name: Checkout repo (with Git LFS)
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Export Linux / Steam Deck build
+        run: |
+          mkdir -p build/linux
+          godot --headless --verbose --export-release "Linux" build/linux/gattogadot.x86_64
+
+      - name: Copy Linux build to NFS
+        run: |
+          SHORT_SHA=${GITHUB_SHA::7}
+          mkdir -p /mnt/builds/linux/latest "/mnt/builds/linux/${SHORT_SHA}"
+          cp -f build/linux/* /mnt/builds/linux/latest/
+          cp -f build/linux/* "/mnt/builds/linux/${SHORT_SHA}/"
+          find /mnt/builds/linux -mindepth 1 -maxdepth 1 -type d ! -name latest -printf '%T@ %p\n' | sort -nr | tail -n +6 | cut -d' ' -f2- | xargs -r rm -rf
+
+  export-macos:
+    runs-on: godot
+    steps:
+      - name: Checkout repo (with Git LFS)
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Export macOS build
+        run: |
+          mkdir -p build/macos
+          godot --headless --verbose --export-release "macOS" build/macos/gattogadot.zip
+
+      - name: Copy macOS build to NFS
+        run: |
+          SHORT_SHA=${GITHUB_SHA::7}
+          mkdir -p /mnt/builds/macos/latest "/mnt/builds/macos/${SHORT_SHA}"
+          cp -f build/macos/* /mnt/builds/macos/latest/
+          cp -f build/macos/* "/mnt/builds/macos/${SHORT_SHA}/"
+          find /mnt/builds/macos -mindepth 1 -maxdepth 1 -type d ! -name latest -printf '%T@ %p\n' | sort -nr | tail -n +6 | cut -d' ' -f2- | xargs -r rm -rf

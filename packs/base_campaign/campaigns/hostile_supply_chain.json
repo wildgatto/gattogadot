@@ -1,0 +1,84 @@
+{
+  "id": "base:hostile_supply_chain",
+  "title": "Hostile Supply Chain",
+  "missions": [
+    {
+      "id": "hsc_m1_wasteland_intercept",
+      "title": "Dust-Line Intercept",
+      "alignment_flag": "convoy_raider",
+      "reward_xp": 260,
+      "time_limit_sec": 120,
+      "voiceover_start": "An OmniSynergy data-hauler is screaming across the Corp Wasteland. Summon your hover-bike (V), shred its 3 shield pylons, and grab the black-box core before extraction.",
+      "voiceover_timeout": "Hauler made extraction. Resetting the ambush telemetry—try steering faster next time.",
+      "voiceover_complete": "Convoy neutralized. That black-box core is practically humming with illegal quarterly projections.",
+      "objectives": [
+        {
+          "id": "visit_wasteland",
+          "label": "Enter Corp Wasteland",
+          "event": "sector_visited",
+          "biome_id": "corp_wasteland",
+          "count": 1
+        },
+        {
+          "id": "intercept_hauler_1",
+          "label": "Intercept Data-Hauler",
+          "event": "convoy_intercepted",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "hsc_m2_scrapyard_pursuit",
+      "title": "Scrapyard Pursuit",
+      "alignment_flag": "high_speed_saboteur",
+      "reward_xp": 340,
+      "time_limit_sec": 150,
+      "voiceover_start": "OmniSynergy rerouted their heavy convoy through the Orbital Scrapyard. Two more data-haulers are on the line—bring them down.",
+      "voiceover_timeout": "Convoy slipped into orbital tether range. Resetting pursuit window.",
+      "voiceover_complete": "Both haulers cracked open like shiny corporate piñatas.",
+      "objectives": [
+        {
+          "id": "visit_scrapyard",
+          "label": "Enter Orbital Scrapyard",
+          "event": "sector_visited",
+          "biome_id": "orbital_scrapyard",
+          "count": 1
+        },
+        {
+          "id": "intercept_hauler_2",
+          "label": "Intercept Scrapyard Haulers",
+          "event": "convoy_intercepted",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "id": "hsc_m3_blackbox_choice",
+      "title": "Ledger Disposition",
+      "reward_xp": 500,
+      "voiceover_start": "The decrypted black-box core is yours. Sell it to VektorCore for cold leverage, or decrypt it for your own rogue arsenal?",
+      "objectives": [
+        {
+          "id": "ledger_fork",
+          "label": "Choose Black-Box Core Fate",
+          "event": "choice_branch",
+          "count": 1,
+          "choices": [
+            {
+              "id": "sell_to_vektorcore",
+              "label": "Sell to VektorCore",
+              "alignment_flag": "cold_takeover",
+              "voiceover": "Sold to VektorCore. Their wire transfer cleared before the wreckage cooled."
+            },
+            {
+              "id": "decrypt_for_self",
+              "label": "Decrypt for Self",
+              "alignment_flag": "chaos_saboteur",
+              "voiceover": "Decrypted locally. Congratulations—you now own OmniSynergy's worst kept secrets."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

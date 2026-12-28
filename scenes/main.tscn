@@ -1,0 +1,91 @@
+[gd_scene load_steps=10 format=3]
+
+[ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
+[ext_resource type="PackedScene" path="res://scenes/player.tscn" id="2_player"]
+[ext_resource type="PackedScene" path="res://core/ui/combat_hud.tscn" id="3_hud"]
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_sky"]
+sky_top_color = Color(0.48, 0.42, 0.31, 1)
+sky_horizon_color = Color(0.76, 0.65, 0.48, 1)
+ground_bottom_color = Color(0.24, 0.2, 0.15, 1)
+ground_horizon_color = Color(0.76, 0.65, 0.48, 1)
+
+[sub_resource type="Sky" id="Sky_wasteland"]
+sky_material = SubResource("ProceduralSkyMaterial_sky")
+process_mode = 2
+
+[sub_resource type="Environment" id="Environment_wasteland"]
+background_mode = 2
+background_energy_multiplier = 0.92
+sky = SubResource("Sky_wasteland")
+tonemap_mode = 4
+tonemap_exposure = 1.08
+adjustment_enabled = true
+adjustment_contrast = 1.08
+adjustment_saturation = 1.15
+sdfgi_enabled = false
+ssao_enabled = true
+ssao_radius = 0.85
+ssao_intensity = 0.95
+ssao_power = 1.2
+glow_enabled = true
+glow_intensity = 0.62
+glow_bloom = 0.12
+glow_hdr_threshold = 1.1
+fog_enabled = true
+fog_light_color = Color(0.88, 0.62, 0.40, 1)
+fog_density = 0.0014
+fog_aerial_perspective = 0.45
+fog_sky_affect = 0.0
+volumetric_fog_enabled = false
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_spire"]
+albedo_color = Color(0.08, 0.1, 0.13, 1)
+metallic = 0.7
+roughness = 0.35
+
+[sub_resource type="BoxMesh" id="BoxMesh_spire"]
+material = SubResource("StandardMaterial3D_spire")
+size = Vector3(22, 190, 22)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_spire_neon"]
+albedo_color = Color(1, 0.35, 0.12, 1)
+emission_enabled = true
+emission = Color(1, 0.35, 0.12, 1)
+emission_energy_multiplier = 3.0
+
+[node name="WorldHost" type="Node3D"]
+script = ExtResource("1_main")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_wasteland")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.819152, -0.233949, 0.523603, 0, 0.913545, 0.406737, -0.573576, -0.334179, 0.748333, 0, 18, 0)
+light_color = Color(1, 0.82, 0.60, 1)
+light_energy = 1.6
+shadow_enabled = true
+shadow_bias = 0.025
+shadow_blur = 1.6
+directional_shadow_mode = 1
+directional_shadow_blend_splits = true
+directional_shadow_max_distance = 110.0
+
+[node name="MegastructureAnchor" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -45, 75, -165)
+
+[node name="OmniSpire" type="MeshInstance3D" parent="MegastructureAnchor"]
+mesh = SubResource("BoxMesh_spire")
+
+[node name="SpireBeacon" type="OmniLight3D" parent="MegastructureAnchor"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 92, 0)
+light_color = Color(1, 0.35, 0.12, 1)
+light_energy = 12.0
+omni_range = 80.0
+
+[node name="WorldContainer" type="Node3D" parent="."]
+
+[node name="Player" parent="." instance=ExtResource("2_player")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.2, 5)
+
+[node name="CombatHUD" parent="." instance=ExtResource("3_hud")]

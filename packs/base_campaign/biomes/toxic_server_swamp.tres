@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="BiomeProfile" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/world/biome_profile.gd" id="1_biome"]
+
+[resource]
+script = ExtResource("1_biome")
+biome_id = "base:toxic_server_swamp"
+display_name = "Toxic Server Swamp"
+ground_color = Color(0.28, 0.42, 0.24, 1)
+prop_color = Color(0.18, 0.24, 0.18, 1)
+accent_color = Color(0.42, 1.0, 0.2, 1)
+sky_top_color = Color(0.12, 0.22, 0.14, 1)
+sky_horizon_color = Color(0.44, 0.68, 0.36, 1)
+fog_color = Color(0.32, 0.56, 0.26, 1)
+fog_density = 0.0028
+volumetric_fog_density = 0.008
+terrain_amplitude = 3.8
+noise_frequency = 0.032
+prop_count = 120
+grapple_tower_count = 6
+supply_crate_count = 5
+hdri_path = "res://packs/base_campaign/assets/environments/hdri/syferfontein_0d_clear_puresky_2k.exr"
+terrain_albedo_path = "res://packs/base_campaign/assets/textures/terrain/rocky_terrain_02_diff_2k.jpg"
+terrain_normal_path = "res://packs/base_campaign/assets/textures/terrain/rocky_terrain_02_nor_gl_2k.jpg"
+terrain_rough_path = "res://packs/base_campaign/assets/textures/terrain/rocky_terrain_02_rough_2k.jpg"
+terrain_uv_scale = 0.15

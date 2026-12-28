@@ -1,0 +1,56 @@
+# Godot 4
+.godot/
+
+# Exported builds and credentials
+build/
+dist/
+export.cfg
+export_credentials.cfg
+*.pck
+*.zip
+*.exe
+*.dmg
+*.app
+*.apk
+*.aab
+
+# Mono
+.mono/
+.data*/
+mono_crash.*.json
+mono_crash.*.blob
+
+# Editor directories
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS files
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Heavy video cutscenes (keep out of Git unless tracked in LFS)
+*.ogv
+*.mp4
+
+# Gameplay saves, logs, captures, and recordings
+saves/
+*.save
+*.sav
+autosave*.json
+profile.json
+logs/
+*.log
+replays/
+*.replay
+screenshots/
+captures/
+recordings/
+gameplay/
+*.avi
+*.mkv
+*.mov
+*.webm

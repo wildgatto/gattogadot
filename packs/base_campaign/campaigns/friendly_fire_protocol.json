@@ -1,0 +1,77 @@
+{
+  "id": "base:friendly_fire_protocol",
+  "title": "Friendly Fire Protocol",
+  "missions": [
+    {
+      "id": "ffp_m1_shield_flip",
+      "title": "Compliance Override",
+      "alignment_flag": "drone_subverter",
+      "reward_xp": 240,
+      "voiceover_start": "NullForge dumped their compliance-core drones in the Toxic Server Swamp. Crack their shields or hit them with Shock, then press E to flip them to our side.",
+      "voiceover_complete": "Two drones converted. They seem remarkably relieved to stop filing expense reports.",
+      "objectives": [
+        {
+          "id": "visit_swamp",
+          "label": "Enter Toxic Server Swamp",
+          "event": "sector_visited",
+          "biome_id": "toxic_server_swamp",
+          "count": 1
+        },
+        {
+          "id": "subvert_drones",
+          "label": "Subvert Corp Drones",
+          "event": "enemy_subverted",
+          "enemy_id": "corp_drone",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "id": "ffp_m2_biodata_raid",
+      "title": "Bio-Data Vat Raid",
+      "alignment_flag": "proxy_warfare",
+      "reward_xp": 320,
+      "voiceover_start": "Push into the bio-data vat. Let your new cyan friends distract the corp enforcers while you siphon the logs.",
+      "voiceover_complete": "Bio-data secured. NullForge HR is going to have a very awkward morning.",
+      "objectives": [
+        {
+          "id": "siphon_vat",
+          "label": "Siphon Bio-Data Vat",
+          "event": "interacted",
+          "tag": "terminal",
+          "count": 1
+        },
+        {
+          "id": "clear_enforcers",
+          "label": "Eliminate Corp Enforcers",
+          "event": "enemy_killed",
+          "tag": "corp_enforcer",
+          "count": 3
+        }
+      ]
+    },
+    {
+      "id": "ffp_m3_vault_overload",
+      "title": "Gate Overload",
+      "alignment_flag": "swarm_conductor",
+      "reward_xp": 550,
+      "voiceover_start": "Assemble four subverted drones to overload the shielded Vault Dungeon gate, breach inside, and purge the compliance core.",
+      "voiceover_complete": "Vault core purged. Nothing says 'friendly fire' like a hostile takeover by their own firmware.",
+      "objectives": [
+        {
+          "id": "assemble_drones",
+          "label": "Subvert Drones for Gate Overload",
+          "event": "enemy_subverted",
+          "enemy_id": "corp_drone",
+          "count": 4
+        },
+        {
+          "id": "breach_vault",
+          "label": "Breach Vault Dungeon",
+          "event": "dungeon_breached",
+          "count": 1
+        }
+      ]
+    }
+  ]
+}

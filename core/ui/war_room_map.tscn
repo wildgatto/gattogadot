@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/ui/war_room_map.gd" id="1_war_room_map"]
+
+[node name="WarRoomMap" type="CanvasLayer"]
+script = ExtResource("1_war_room_map")

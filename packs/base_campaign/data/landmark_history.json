@@ -1,0 +1,1055 @@
+{
+  "version": 1,
+  "landmarks": {
+    "al_rocket_stand": {
+      "real_world_name": "Saturn Rocket Test Stand",
+      "city_region": "Alabama",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Saturn Rocket Test Stand is a notable rocket test stand site representing the geography and engineering heritage of Alabama. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Saturn Rocket Test Stand site is cataloged in the state's explorer codex as one of three signature landmarks across Alabama."
+    },
+    "al_uss_battleship_bay": {
+      "real_world_name": "Mobile Ironclad Bay Dock",
+      "city_region": "Alabama",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Mobile Ironclad Bay Dock is a notable harbor fort site representing the geography and engineering heritage of Alabama. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Mobile Ironclad Bay Dock site is cataloged in the state's explorer codex as one of three signature landmarks across Alabama."
+    },
+    "al_cheaha_fire_tower": {
+      "real_world_name": "Cheaha Cloudwatch Tower",
+      "city_region": "Alabama",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Cheaha Cloudwatch Tower is a notable radar tower site representing the geography and engineering heritage of Alabama. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Cheaha Cloudwatch Tower site is cataloged in the state's explorer codex as one of three signature landmarks across Alabama."
+    },
+    "ak_glacier_pipeline": {
+      "real_world_name": "Glacier Fjord & Trans-Arctic Pipeline",
+      "city_region": "Alaska",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Glacier Fjord & Trans-Arctic Pipeline is a notable glacier pipeline site representing the geography and engineering heritage of Alaska. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Glacier Fjord & Trans-Arctic Pipeline site is cataloged in the state's explorer codex as one of three signature landmarks across Alaska."
+    },
+    "ak_denali_aurora_spire": {
+      "real_world_name": "Denali Aurora Relay Spire",
+      "city_region": "Alaska",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Denali Aurora Relay Spire is a notable glacier overlook site representing the geography and engineering heritage of Alaska. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Denali Aurora Relay Spire site is cataloged in the state's explorer codex as one of three signature landmarks across Alaska."
+    },
+    "ak_mendenhall_ice_vault": {
+      "real_world_name": "Mendenhall Ice Vault",
+      "city_region": "Alaska",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Mendenhall Ice Vault is a notable volcanic caldera site representing the geography and engineering heritage of Alaska. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Mendenhall Ice Vault site is cataloged in the state's explorer codex as one of three signature landmarks across Alaska."
+    },
+    "az_canyon_span": {
+      "real_world_name": "Grand Canyon",
+      "city_region": "Northern Arizona",
+      "year_established": "Formed ~5\u20136 million years ago",
+      "history_summary": "Carved by the Colorado River across the Colorado Plateau, the Grand Canyon exposes nearly two billion years of Earth's geological history in colorful layered rock. It became a national park in 1919 and stretches 277 river miles.",
+      "fun_fact": "At its widest point, the canyon measures 18 miles across and plunges over a mile deep."
+    },
+    "az_monument_buttes": {
+      "real_world_name": "Monument Valley",
+      "city_region": "Arizona\u2013Utah Border",
+      "year_established": "Formed ~50 million years ago",
+      "history_summary": "Famous for its towering sandstone buttes rising up to 1,000 feet above the desert floor, Monument Valley lies within the Navajo Nation. Wind and water erosion stripped away softer rock layers, leaving behind its iconic iron-oxide silhouettes.",
+      "fun_fact": "The valley's vivid red hue comes from iron oxide\u2014essentially rust\u2014exposed in the weathered siltstone."
+    },
+    "az_sedona_vortex_spire": {
+      "real_world_name": "Sedona Red Rocks",
+      "city_region": "Sedona, Arizona",
+      "year_established": "Formed ~275 million years ago",
+      "history_summary": "Sedona's dramatic sandstone spires and mesas originated as ancient desert dunes and coastal sediment compacted over hundreds of millions of years. The area is renowned for its hiking trails, dark-sky stargazing, and striking sunset reflections.",
+      "fun_fact": "Cathedral Rock and Bell Rock are part of the Schnebly Hill Formation, found nowhere else in the world."
+    },
+    "ar_diamond_dome": {
+      "real_world_name": "Crater Diamond Dome",
+      "city_region": "Arkansas",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Crater Diamond Dome is a notable diamond dome site representing the geography and engineering heritage of Arkansas. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Crater Diamond Dome site is cataloged in the state's explorer codex as one of three signature landmarks across Arkansas."
+    },
+    "ar_hot_springs_boiler": {
+      "real_world_name": "Hot Springs Steam Boiler",
+      "city_region": "Arkansas",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Hot Springs Steam Boiler is a notable geyser basin site representing the geography and engineering heritage of Arkansas. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Hot Springs Steam Boiler site is cataloged in the state's explorer codex as one of three signature landmarks across Arkansas."
+    },
+    "ar_ozark_crystal_cavern": {
+      "real_world_name": "Ozark Crystal Cavern",
+      "city_region": "Arkansas",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Ozark Crystal Cavern is a notable diamond dome site representing the geography and engineering heritage of Arkansas. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Ozark Crystal Cavern site is cataloged in the state's explorer codex as one of three signature landmarks across Arkansas."
+    },
+    "ca_golden_bridge": {
+      "real_world_name": "Golden Gate Bridge",
+      "city_region": "San Francisco, California",
+      "year_established": "1937",
+      "history_summary": "Built across the Golden Gate strait, this iconic suspension bridge connected San Francisco to Marin County after four years of daring construction. Its International Orange paint was originally meant as a sealant before architects championed it for visibility in thick Pacific fog.",
+      "fun_fact": "Its two main cables contain roughly 80,000 miles of steel wire\u2014enough to circle the Earth more than three times."
+    },
+    "ca_hollywood_sign": {
+      "real_world_name": "Hollywood Sign",
+      "city_region": "Los Angeles, California",
+      "year_established": "1923",
+      "history_summary": "Originally erected as a temporary real estate advertisement reading 'Hollywoodland', the sign on Mount Lee quickly became an enduring symbol of the American film industry. The last four letters were removed during a 1949 restoration by the Hollywood Chamber of Commerce.",
+      "fun_fact": "Each letter stands 45 feet tall and was originally illuminated by about 4,000 light bulbs."
+    },
+    "ca_yosemite_half_dome": {
+      "real_world_name": "Half Dome",
+      "city_region": "Yosemite Valley, California",
+      "year_established": "Formed ~10 million years ago",
+      "history_summary": "Rising nearly 4,800 feet above Yosemite Valley, this granite crest was sculpted by glacial erosion and exfoliation over millions of years. The first documented ascent to the summit was completed by George Anderson in 1875.",
+      "fun_fact": "Its sheer northwest face drops about 2,200 feet nearly straight down into the valley."
+    },
+    "co_summit_observatory": {
+      "real_world_name": "Rockies Summit Observatory",
+      "city_region": "Colorado",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Rockies Summit Observatory is a notable summit observatory site representing the geography and engineering heritage of Colorado. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Rockies Summit Observatory site is cataloged in the state's explorer codex as one of three signature landmarks across Colorado."
+    },
+    "co_garden_red_spires": {
+      "real_world_name": "Red Spires Amphitheater",
+      "city_region": "Colorado",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Red Spires Amphitheater is a notable red rock arch site representing the geography and engineering heritage of Colorado. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Red Spires Amphitheater site is cataloged in the state's explorer codex as one of three signature landmarks across Colorado."
+    },
+    "co_royal_gorge_span": {
+      "real_world_name": "Royal Gorge Suspension Span",
+      "city_region": "Colorado",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Royal Gorge Suspension Span is a notable gorge bridge site representing the geography and engineering heritage of Colorado. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Royal Gorge Suspension Span site is cataloged in the state's explorer codex as one of three signature landmarks across Colorado."
+    },
+    "ct_submarine_drydock": {
+      "real_world_name": "Maritime Submarine Drydock",
+      "city_region": "Connecticut",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Maritime Submarine Drydock is a notable submarine drydock site representing the geography and engineering heritage of Connecticut. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Maritime Submarine Drydock site is cataloged in the state's explorer codex as one of three signature landmarks across Connecticut."
+    },
+    "ct_mystic_seaport_pier": {
+      "real_world_name": "Mystic Tall-Ship Pier",
+      "city_region": "Connecticut",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Mystic Tall-Ship Pier is a notable lighthouse site representing the geography and engineering heritage of Connecticut. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Mystic Tall-Ship Pier site is cataloged in the state's explorer codex as one of three signature landmarks across Connecticut."
+    },
+    "ct_yale_archive_tower": {
+      "real_world_name": "Old Campus Archive Tower",
+      "city_region": "Connecticut",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Old Campus Archive Tower is a notable colonial spire site representing the geography and engineering heritage of Connecticut. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Old Campus Archive Tower site is cataloged in the state's explorer codex as one of three signature landmarks across Connecticut."
+    },
+    "de_spire_plaza": {
+      "real_world_name": "Corporate Spire Toll-Plaza",
+      "city_region": "Delaware",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Corporate Spire Toll-Plaza is a notable toll spire site representing the geography and engineering heritage of Delaware. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Corporate Spire Toll-Plaza site is cataloged in the state's explorer codex as one of three signature landmarks across Delaware."
+    },
+    "de_henlopen_dune_beacon": {
+      "real_world_name": "Cape Dune Beacon",
+      "city_region": "Delaware",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Cape Dune Beacon is a notable lighthouse site representing the geography and engineering heritage of Delaware. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Cape Dune Beacon site is cataloged in the state's explorer codex as one of three signature landmarks across Delaware."
+    },
+    "de_dover_speedway_oval": {
+      "real_world_name": "Dover Concrete Oval",
+      "city_region": "Delaware",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Dover Concrete Oval is a notable speedway oval site representing the geography and engineering heritage of Delaware. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Dover Concrete Oval site is cataloged in the state's explorer codex as one of three signature landmarks across Delaware."
+    },
+    "fl_sunshine_causeway": {
+      "real_world_name": "Sunshine Skyway Bridge",
+      "city_region": "Tampa Bay, Florida",
+      "year_established": "1987",
+      "history_summary": "This cable-stayed bridge spans the mouth of Tampa Bay, replacing an earlier steel cantilever span struck by a freighter in 1980. Its signature yellow cables stand out against the Gulf horizon and carry tens of thousands of vehicles daily.",
+      "fun_fact": "It is protected by massive concrete dolphins designed to absorb the impact of ships up to 87,000 tons."
+    },
+    "fl_cape_space_center": {
+      "real_world_name": "Kennedy Space Center",
+      "city_region": "Merritt Island, Florida",
+      "year_established": "1962",
+      "history_summary": "Serving as the primary launch site for human spaceflight in the United States, Kennedy Space Center launched every Apollo Moon mission and the entire Space Shuttle fleet. Its Vehicle Assembly Building remains one of the largest single-story buildings in the world by volume.",
+      "fun_fact": "The Vehicle Assembly Building is so vast that it can form its own indoor rain clouds on humid days unless its ventilation runs continuously."
+    },
+    "fl_everglades_airboat_hub": {
+      "real_world_name": "Everglades National Park",
+      "city_region": "South Florida",
+      "year_established": "1947",
+      "history_summary": "Protecting the largest subtropical wilderness in the United States, the Everglades is a slow-moving sheet of freshwater famously called the 'River of Grass.' It supports a unique mosaic of sawgrass marshes, cypress swamps, and mangrove forests.",
+      "fun_fact": "The Everglades is the only place in the world where both alligators and crocodiles coexist naturally in the wild."
+    },
+    "ga_peach_dome": {
+      "real_world_name": "Golden Peach Dome",
+      "city_region": "Georgia",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Golden Peach Dome is a notable peach dome site representing the geography and engineering heritage of Georgia. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Golden Peach Dome site is cataloged in the state's explorer codex as one of three signature landmarks across Georgia."
+    },
+    "ga_stone_granite_face": {
+      "real_world_name": "Stone Mountain Monolith",
+      "city_region": "Georgia",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Stone Mountain Monolith is a notable cliff monument site representing the geography and engineering heritage of Georgia. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Stone Mountain Monolith site is cataloged in the state's explorer codex as one of three signature landmarks across Georgia."
+    },
+    "ga_savannah_oak_square": {
+      "real_world_name": "Savannah Mossy Square",
+      "city_region": "Georgia",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Savannah Mossy Square is a notable colonial spire site representing the geography and engineering heritage of Georgia. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Savannah Mossy Square site is cataloged in the state's explorer codex as one of three signature landmarks across Georgia."
+    },
+    "hi_volcanic_caldera": {
+      "real_world_name": "Active Volcanic Caldera",
+      "city_region": "Hawaii",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Active Volcanic Caldera is a notable volcanic caldera site representing the geography and engineering heritage of Hawaii. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Active Volcanic Caldera site is cataloged in the state's explorer codex as one of three signature landmarks across Hawaii."
+    },
+    "hi_waikiki_surf_pier": {
+      "real_world_name": "Waikiki Wave Pier",
+      "city_region": "Hawaii",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Waikiki Wave Pier is a notable ferris pier site representing the geography and engineering heritage of Hawaii. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Waikiki Wave Pier site is cataloged in the state's explorer codex as one of three signature landmarks across Hawaii."
+    },
+    "hi_mauna_star_dome": {
+      "real_world_name": "Mauna Summit Star Dome",
+      "city_region": "Hawaii",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Mauna Summit Star Dome is a notable summit observatory site representing the geography and engineering heritage of Hawaii. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Mauna Summit Star Dome site is cataloged in the state's explorer codex as one of three signature landmarks across Hawaii."
+    },
+    "id_twin_falls_dam": {
+      "real_world_name": "Twin-Falls Canyon Dam",
+      "city_region": "Idaho",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Twin-Falls Canyon Dam is a notable canyon dam site representing the geography and engineering heritage of Idaho. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Twin-Falls Canyon Dam site is cataloged in the state's explorer codex as one of three signature landmarks across Idaho."
+    },
+    "id_craters_lava_field": {
+      "real_world_name": "Lunar Lava Field",
+      "city_region": "Idaho",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Lunar Lava Field is a notable volcanic caldera site representing the geography and engineering heritage of Idaho. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Lunar Lava Field site is cataloged in the state's explorer codex as one of three signature landmarks across Idaho."
+    },
+    "id_shoshone_hydro_chute": {
+      "real_world_name": "Shoshone Canyon Chute",
+      "city_region": "Idaho",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Shoshone Canyon Chute is a notable canyon dam site representing the geography and engineering heritage of Idaho. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Shoshone Canyon Chute site is cataloged in the state's explorer codex as one of three signature landmarks across Idaho."
+    },
+    "il_cloud_mirror": {
+      "real_world_name": "Lakeside Cloud-Mirror Plaza",
+      "city_region": "Illinois",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Lakeside Cloud-Mirror Plaza is a notable cloud mirror site representing the geography and engineering heritage of Illinois. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Lakeside Cloud-Mirror Plaza site is cataloged in the state's explorer codex as one of three signature landmarks across Illinois."
+    },
+    "il_skydeck_glass_spire": {
+      "real_world_name": "Lakefront Glass Spire",
+      "city_region": "Illinois",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Lakefront Glass Spire is a notable toll spire site representing the geography and engineering heritage of Illinois. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Lakefront Glass Spire site is cataloged in the state's explorer codex as one of three signature landmarks across Illinois."
+    },
+    "il_starved_rock_bluffs": {
+      "real_world_name": "Starved Rock Bluffs",
+      "city_region": "Illinois",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Starved Rock Bluffs is a notable gorge bridge site representing the geography and engineering heritage of Illinois. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Starved Rock Bluffs site is cataloged in the state's explorer codex as one of three signature landmarks across Illinois."
+    },
+    "in_cyber_speedway": {
+      "real_world_name": "Oval Cyber-Speedway Grandstand",
+      "city_region": "Indiana",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Oval Cyber-Speedway Grandstand is a notable speedway oval site representing the geography and engineering heritage of Indiana. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Oval Cyber-Speedway Grandstand site is cataloged in the state's explorer codex as one of three signature landmarks across Indiana."
+    },
+    "in_dunes_lake_station": {
+      "real_world_name": "Indiana Dunes Station",
+      "city_region": "Indiana",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Indiana Dunes Station is a notable ore dock site representing the geography and engineering heritage of Indiana. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Indiana Dunes Station site is cataloged in the state's explorer codex as one of three signature landmarks across Indiana."
+    },
+    "in_french_lick_dome": {
+      "real_world_name": "Grand Mineral Dome",
+      "city_region": "Indiana",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Grand Mineral Dome is a notable diamond dome site representing the geography and engineering heritage of Indiana. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Grand Mineral Dome site is cataloged in the state's explorer codex as one of three signature landmarks across Indiana."
+    },
+    "ia_wind_array": {
+      "real_world_name": "Giant Golden Wind-Turbine Array",
+      "city_region": "Iowa",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Giant Golden Wind-Turbine Array is a notable wind turbine array site representing the geography and engineering heritage of Iowa. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Giant Golden Wind-Turbine Array site is cataloged in the state's explorer codex as one of three signature landmarks across Iowa."
+    },
+    "ia_loess_ridge_tower": {
+      "real_world_name": "Loess Hills Relay",
+      "city_region": "Iowa",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Loess Hills Relay is a notable radar tower site representing the geography and engineering heritage of Iowa. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Loess Hills Relay site is cataloged in the state's explorer codex as one of three signature landmarks across Iowa."
+    },
+    "ia_field_stadium_lights": {
+      "real_world_name": "Prairie Diamond Lights",
+      "city_region": "Iowa",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Prairie Diamond Lights is a notable music amphitheater site representing the geography and engineering heritage of Iowa. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Prairie Diamond Lights site is cataloged in the state's explorer codex as one of three signature landmarks across Iowa."
+    },
+    "ks_storm_radar": {
+      "real_world_name": "Prairie Storm-Radar Tower",
+      "city_region": "Kansas",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Prairie Storm-Radar Tower is a notable radar tower site representing the geography and engineering heritage of Kansas. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Prairie Storm-Radar Tower site is cataloged in the state's explorer codex as one of three signature landmarks across Kansas."
+    },
+    "ks_flint_hills_trestle": {
+      "real_world_name": "Flint Hills Trestle",
+      "city_region": "Kansas",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Flint Hills Trestle is a notable rail viaduct site representing the geography and engineering heritage of Kansas. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Flint Hills Trestle site is cataloged in the state's explorer codex as one of three signature landmarks across Kansas."
+    },
+    "ks_cosmo_rocket_hall": {
+      "real_world_name": "Prairie Rocket Hall",
+      "city_region": "Kansas",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Prairie Rocket Hall is a notable rocket test stand site representing the geography and engineering heritage of Kansas. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Prairie Rocket Hall site is cataloged in the state's explorer codex as one of three signature landmarks across Kansas."
+    },
+    "ky_derby_grandstand": {
+      "real_world_name": "Twin-Spire Derby Grandstand",
+      "city_region": "Kentucky",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Twin-Spire Derby Grandstand is a notable derby grandstand site representing the geography and engineering heritage of Kentucky. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Twin-Spire Derby Grandstand site is cataloged in the state's explorer codex as one of three signature landmarks across Kentucky."
+    },
+    "ky_mammoth_cave_shaft": {
+      "real_world_name": "Mammoth Cavern Shaft",
+      "city_region": "Kentucky",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Mammoth Cavern Shaft is a notable diamond dome site representing the geography and engineering heritage of Kentucky. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Mammoth Cavern Shaft site is cataloged in the state's explorer codex as one of three signature landmarks across Kentucky."
+    },
+    "ky_bourbon_copper_still": {
+      "real_world_name": "Copper Still Distillery",
+      "city_region": "Kentucky",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Copper Still Distillery is a notable refinery derrick site representing the geography and engineering heritage of Kentucky. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Copper Still Distillery site is cataloged in the state's explorer codex as one of three signature landmarks across Kentucky."
+    },
+    "la_bayou_dock": {
+      "real_world_name": "Bayou Stilt Riverboat Dock",
+      "city_region": "Louisiana",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Bayou Stilt Riverboat Dock is a notable riverboat dock site representing the geography and engineering heritage of Louisiana. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Bayou Stilt Riverboat Dock site is cataloged in the state's explorer codex as one of three signature landmarks across Louisiana."
+    },
+    "la_atchafalaya_bridge": {
+      "real_world_name": "Atchafalaya Basin Span",
+      "city_region": "Louisiana",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Atchafalaya Basin Span is a notable causeway bridge site representing the geography and engineering heritage of Louisiana. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Atchafalaya Basin Span site is cataloged in the state's explorer codex as one of three signature landmarks across Louisiana."
+    },
+    "la_french_quarter_arch": {
+      "real_world_name": "Canal Street Neon Arch",
+      "city_region": "Louisiana",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Canal Street Neon Arch is a notable neon marquee site representing the geography and engineering heritage of Louisiana. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Canal Street Neon Arch site is cataloged in the state's explorer codex as one of three signature landmarks across Louisiana."
+    },
+    "me_headland_lighthouse": {
+      "real_world_name": "Red-and-White Rocky Headland Lighthouse",
+      "city_region": "Maine",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Red-and-White Rocky Headland Lighthouse is a notable lighthouse site representing the geography and engineering heritage of Maine. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Red-and-White Rocky Headland Lighthouse site is cataloged in the state's explorer codex as one of three signature landmarks across Maine."
+    },
+    "me_acadia_granite_peak": {
+      "real_world_name": "Acadia Cadillac Peak",
+      "city_region": "Maine",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Acadia Cadillac Peak is a notable glacier overlook site representing the geography and engineering heritage of Maine. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Acadia Cadillac Peak site is cataloged in the state's explorer codex as one of three signature landmarks across Maine."
+    },
+    "me_bar_harbor_pier": {
+      "real_world_name": "Bar Harbor Tidal Pier",
+      "city_region": "Maine",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Bar Harbor Tidal Pier is a notable harbor fort site representing the geography and engineering heritage of Maine. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Bar Harbor Tidal Pier site is cataloged in the state's explorer codex as one of three signature landmarks across Maine."
+    },
+    "md_harbor_fort": {
+      "real_world_name": "Chesapeake Harbor Fort & Bay Bridge",
+      "city_region": "Maryland",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Chesapeake Harbor Fort & Bay Bridge is a notable harbor fort site representing the geography and engineering heritage of Maryland. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Chesapeake Harbor Fort & Bay Bridge site is cataloged in the state's explorer codex as one of three signature landmarks across Maryland."
+    },
+    "md_chesapeake_bay_span": {
+      "real_world_name": "Chesapeake Bay Twin Span",
+      "city_region": "Maryland",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Chesapeake Bay Twin Span is a notable twin tower bridge site representing the geography and engineering heritage of Maryland. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Chesapeake Bay Twin Span site is cataloged in the state's explorer codex as one of three signature landmarks across Maryland."
+    },
+    "md_annapolis_dome_hall": {
+      "real_world_name": "Annapolis Rotunda Dome",
+      "city_region": "Maryland",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Annapolis Rotunda Dome is a notable colonial spire site representing the geography and engineering heritage of Maryland. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Annapolis Rotunda Dome site is cataloged in the state's explorer codex as one of three signature landmarks across Maryland."
+    },
+    "ma_harbor_spire": {
+      "real_world_name": "Harbor Colonial-Cyber Spire",
+      "city_region": "Massachusetts",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Harbor Colonial-Cyber Spire is a notable colonial spire site representing the geography and engineering heritage of Massachusetts. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Harbor Colonial-Cyber Spire site is cataloged in the state's explorer codex as one of three signature landmarks across Massachusetts."
+    },
+    "ma_cape_cod_beacon": {
+      "real_world_name": "Cape Cod Dune Beacon",
+      "city_region": "Massachusetts",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Cape Cod Dune Beacon is a notable lighthouse site representing the geography and engineering heritage of Massachusetts. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Cape Cod Dune Beacon site is cataloged in the state's explorer codex as one of three signature landmarks across Massachusetts."
+    },
+    "ma_fenway_green_wall": {
+      "real_world_name": "Green Wall Park",
+      "city_region": "Massachusetts",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Green Wall Park is a notable music amphitheater site representing the geography and engineering heritage of Massachusetts. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Green Wall Park site is cataloged in the state's explorer codex as one of three signature landmarks across Massachusetts."
+    },
+    "mi_mackinac_bridge": {
+      "real_world_name": "Mackinac Twin-Tower Suspension Bridge",
+      "city_region": "Michigan",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Mackinac Twin-Tower Suspension Bridge is a notable twin tower bridge site representing the geography and engineering heritage of Michigan. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Mackinac Twin-Tower Suspension Bridge site is cataloged in the state's explorer codex as one of three signature landmarks across Michigan."
+    },
+    "mi_pictured_rocks_cliff": {
+      "real_world_name": "Pictured Rocks Cliff",
+      "city_region": "Michigan",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Pictured Rocks Cliff is a notable cliff monument site representing the geography and engineering heritage of Michigan. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Pictured Rocks Cliff site is cataloged in the state's explorer codex as one of three signature landmarks across Michigan."
+    },
+    "mi_detroit_river_vault": {
+      "real_world_name": "Riverfront Foundry Vault",
+      "city_region": "Michigan",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Riverfront Foundry Vault is a notable foundry bridge site representing the geography and engineering heritage of Michigan. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Riverfront Foundry Vault site is cataloged in the state's explorer codex as one of three signature landmarks across Michigan."
+    },
+    "mn_ore_dock": {
+      "real_world_name": "Mesabi Iron-Ore Loading Dock",
+      "city_region": "Minnesota",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Mesabi Iron-Ore Loading Dock is a notable ore dock site representing the geography and engineering heritage of Minnesota. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Mesabi Iron-Ore Loading Dock site is cataloged in the state's explorer codex as one of three signature landmarks across Minnesota."
+    },
+    "mn_boundary_waters_dock": {
+      "real_world_name": "Boundary Waters Dock",
+      "city_region": "Minnesota",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Boundary Waters Dock is a notable riverboat dock site representing the geography and engineering heritage of Minnesota. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Boundary Waters Dock site is cataloged in the state's explorer codex as one of three signature landmarks across Minnesota."
+    },
+    "mn_split_rock_beacon": {
+      "real_world_name": "Split Rock Cliff Beacon",
+      "city_region": "Minnesota",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Split Rock Cliff Beacon is a notable lighthouse site representing the geography and engineering heritage of Minnesota. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Split Rock Cliff Beacon site is cataloged in the state's explorer codex as one of three signature landmarks across Minnesota."
+    },
+    "ms_paddle_terminal": {
+      "real_world_name": "River Delta Paddle-Wheel Terminal",
+      "city_region": "Mississippi",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "River Delta Paddle-Wheel Terminal is a notable paddle terminal site representing the geography and engineering heritage of Mississippi. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The River Delta Paddle-Wheel Terminal site is cataloged in the state's explorer codex as one of three signature landmarks across Mississippi."
+    },
+    "ms_vicksburg_bluff_fort": {
+      "real_world_name": "Vicksburg River Bluff",
+      "city_region": "Mississippi",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Vicksburg River Bluff is a notable harbor fort site representing the geography and engineering heritage of Mississippi. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Vicksburg River Bluff site is cataloged in the state's explorer codex as one of three signature landmarks across Mississippi."
+    },
+    "ms_natchez_trace_span": {
+      "real_world_name": "Natchez Trace Arches",
+      "city_region": "Mississippi",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Natchez Trace Arches is a notable gorge bridge site representing the geography and engineering heritage of Mississippi. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Natchez Trace Arches site is cataloged in the state's explorer codex as one of three signature landmarks across Mississippi."
+    },
+    "mo_gateway_arch": {
+      "real_world_name": "Gateway Arch",
+      "city_region": "St. Louis, Missouri",
+      "year_established": "1965",
+      "history_summary": "Designed by Finnish-American architect Eero Saarinen, the 630-foot stainless-steel catenary arch commemorates St. Louis's role as the Gateway to the West. A unique tram system carries visitors inside the hollow legs to an observation deck at the apex.",
+      "fun_fact": "It is the tallest arch in the world and is just as wide at its base (630 feet) as it is tall."
+    },
+    "mo_ozarks_hydro_dam": {
+      "real_world_name": "Bagnell Dam",
+      "city_region": "Lake of the Ozarks, Missouri",
+      "year_established": "1931",
+      "history_summary": "Constructed across the Osage River during the Great Depression, Bagnell Dam created the sprawling Lake of the Ozarks with over 1,150 miles of shoreline. The hydroelectric station supplied vital electricity to St. Louis and surrounding communities.",
+      "fun_fact": "Lake of the Ozarks has more total shoreline than the entire coast of California."
+    },
+    "mo_twain_caverns": {
+      "real_world_name": "Mark Twain Cave",
+      "city_region": "Hannibal, Missouri",
+      "year_established": "Discovered 1819",
+      "history_summary": "This winding limestone labyrinth along the Mississippi River famously inspired scenes in Mark Twain's classic novel 'The Adventures of Tom Sawyer.' Its natural passages maintain a steady, cool temperature year-round.",
+      "fun_fact": "Inside the cave's maze of 260 passages, the air remains a constant 52 degrees Fahrenheit in every season."
+    },
+    "mt_glacier_overlook": {
+      "real_world_name": "Big-Sky Glacier Pass Overlook",
+      "city_region": "Montana",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Big-Sky Glacier Pass Overlook is a notable glacier overlook site representing the geography and engineering heritage of Montana. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Big-Sky Glacier Pass Overlook site is cataloged in the state's explorer codex as one of three signature landmarks across Montana."
+    },
+    "mt_yellowstone_north_arch": {
+      "real_world_name": "Northern Park Stone Arch",
+      "city_region": "Montana",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Northern Park Stone Arch is a notable red rock arch site representing the geography and engineering heritage of Montana. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Northern Park Stone Arch site is cataloged in the state's explorer codex as one of three signature landmarks across Montana."
+    },
+    "mt_butte_copper_pit": {
+      "real_world_name": "Butte Copper Pit",
+      "city_region": "Montana",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Butte Copper Pit is a notable refinery derrick site representing the geography and engineering heritage of Montana. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Butte Copper Pit site is cataloged in the state's explorer codex as one of three signature landmarks across Montana."
+    },
+    "ne_rail_viaduct": {
+      "real_world_name": "Heartland Rail Viaduct",
+      "city_region": "Nebraska",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Heartland Rail Viaduct is a notable rail viaduct site representing the geography and engineering heritage of Nebraska. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Heartland Rail Viaduct site is cataloged in the state's explorer codex as one of three signature landmarks across Nebraska."
+    },
+    "ne_chimney_rock_spire": {
+      "real_world_name": "Chimney Rock Spire",
+      "city_region": "Nebraska",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Chimney Rock Spire is a notable cliff monument site representing the geography and engineering heritage of Nebraska. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Chimney Rock Spire site is cataloged in the state's explorer codex as one of three signature landmarks across Nebraska."
+    },
+    "ne_scotts_bluff_pass": {
+      "real_world_name": "Scotts Bluff Ridge",
+      "city_region": "Nebraska",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Scotts Bluff Ridge is a notable gorge bridge site representing the geography and engineering heritage of Nebraska. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Scotts Bluff Ridge site is cataloged in the state's explorer codex as one of three signature landmarks across Nebraska."
+    },
+    "nv_neon_marquee": {
+      "real_world_name": "Neon Strip Mega-Marquee & Dam",
+      "city_region": "Nevada",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Neon Strip Mega-Marquee & Dam is a notable neon marquee site representing the geography and engineering heritage of Nevada. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Neon Strip Mega-Marquee & Dam site is cataloged in the state's explorer codex as one of three signature landmarks across Nevada."
+    },
+    "nv_hoover_mega_dam": {
+      "real_world_name": "Hoover Gorge Mega-Dam",
+      "city_region": "Nevada",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Hoover Gorge Mega-Dam is a notable canyon dam site representing the geography and engineering heritage of Nevada. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Hoover Gorge Mega-Dam site is cataloged in the state's explorer codex as one of three signature landmarks across Nevada."
+    },
+    "nv_area_basin_dish": {
+      "real_world_name": "Desert Basin Dish Array",
+      "city_region": "Nevada",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Desert Basin Dish Array is a notable dish array site representing the geography and engineering heritage of Nevada. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Desert Basin Dish Array site is cataloged in the state's explorer codex as one of three signature landmarks across Nevada."
+    },
+    "nh_cog_rail": {
+      "real_world_name": "Granite Peak Cog-Rail Summit",
+      "city_region": "New Hampshire",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Granite Peak Cog-Rail Summit is a notable cog rail summit site representing the geography and engineering heritage of New Hampshire. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Granite Peak Cog-Rail Summit site is cataloged in the state's explorer codex as one of three signature landmarks across New Hampshire."
+    },
+    "nh_old_profile_cliff": {
+      "real_world_name": "Granite Profile Ridge",
+      "city_region": "New Hampshire",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Granite Profile Ridge is a notable cliff monument site representing the geography and engineering heritage of New Hampshire. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Granite Profile Ridge site is cataloged in the state's explorer codex as one of three signature landmarks across New Hampshire."
+    },
+    "nh_portsmouth_drydock": {
+      "real_world_name": "Portsmouth Naval Yard",
+      "city_region": "New Hampshire",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Portsmouth Naval Yard is a notable naval drydock site representing the geography and engineering heritage of New Hampshire. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Portsmouth Naval Yard site is cataloged in the state's explorer codex as one of three signature landmarks across New Hampshire."
+    },
+    "nj_ferris_pier": {
+      "real_world_name": "Boardwalk Ferris-Wheel Pier",
+      "city_region": "New Jersey",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Boardwalk Ferris-Wheel Pier is a notable ferris pier site representing the geography and engineering heritage of New Jersey. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Boardwalk Ferris-Wheel Pier site is cataloged in the state's explorer codex as one of three signature landmarks across New Jersey."
+    },
+    "nj_atlantic_boardwalk": {
+      "real_world_name": "Boardwalk Neon Pier",
+      "city_region": "New Jersey",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Boardwalk Neon Pier is a notable neon marquee site representing the geography and engineering heritage of New Jersey. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Boardwalk Neon Pier site is cataloged in the state's explorer codex as one of three signature landmarks across New Jersey."
+    },
+    "nj_delaware_water_gap": {
+      "real_world_name": "Water Gap Cliff Span",
+      "city_region": "New Jersey",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Water Gap Cliff Span is a notable gorge bridge site representing the geography and engineering heritage of New Jersey. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Water Gap Cliff Span site is cataloged in the state's explorer codex as one of three signature landmarks across New Jersey."
+    },
+    "nm_dish_array": {
+      "real_world_name": "Roswell Desert Dish Array",
+      "city_region": "New Mexico",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Roswell Desert Dish Array is a notable dish array site representing the geography and engineering heritage of New Mexico. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Roswell Desert Dish Array site is cataloged in the state's explorer codex as one of three signature landmarks across New Mexico."
+    },
+    "nm_carlsbad_caverns": {
+      "real_world_name": "Carlsbad Limestone Vault",
+      "city_region": "New Mexico",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Carlsbad Limestone Vault is a notable diamond dome site representing the geography and engineering heritage of New Mexico. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Carlsbad Limestone Vault site is cataloged in the state's explorer codex as one of three signature landmarks across New Mexico."
+    },
+    "nm_white_sands_dunes": {
+      "real_world_name": "White Sands Gypsum Dunes",
+      "city_region": "New Mexico",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "White Sands Gypsum Dunes is a notable geyser basin site representing the geography and engineering heritage of New Mexico. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The White Sands Gypsum Dunes site is cataloged in the state's explorer codex as one of three signature landmarks across New Mexico."
+    },
+    "ny_breach_plaza": {
+      "real_world_name": "Lower Manhattan Plaza",
+      "city_region": "New York City, New York",
+      "year_established": "1625",
+      "history_summary": "Growing from a Dutch trading post at the tip of Manhattan Island into a global financial and cultural center, Lower Manhattan's dense skyline reflects centuries of architectural ambition. Its layered transit tunnels and skyscrapers form one of the most engineered urban corridors on Earth.",
+      "fun_fact": "Bedrock lies unusually close to the surface in Midtown and Downtown Manhattan, which made early skyscraper construction practical."
+    },
+    "ny_niagara_hydro_falls": {
+      "real_world_name": "Niagara Falls",
+      "city_region": "Niagara Falls, New York",
+      "year_established": "Formed ~12,000 years ago",
+      "history_summary": "Carved by retreating glaciers at the end of the last Ice Age, Niagara Falls comprises the American, Bridal Veil, and Horseshoe Falls along the US-Canada border. It became a cradle of large-scale hydroelectric power in the late 19th century.",
+      "fun_fact": "More than six million cubic feet of water plunge over the crest line every minute during peak daytime flow."
+    },
+    "ny_statue_harbor_torch": {
+      "real_world_name": "Statue of Liberty",
+      "city_region": "New York Harbor, New York",
+      "year_established": "1886",
+      "history_summary": "Designed by French sculptor Fr\u00e9d\u00e9ric Auguste Bartholdi with an internal iron framework by Gustave Eiffel, the Statue of Liberty was gifted to the United States by France. Standing on Liberty Island, it greeted millions of immigrants arriving through New York Harbor.",
+      "fun_fact": "Its iconic green patina is a thin layer of oxidized copper that protects the metal beneath from further weathering."
+    },
+    "nc_aero_hangar": {
+      "real_world_name": "Kitty-Hawk Aero Hangar",
+      "city_region": "North Carolina",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Kitty-Hawk Aero Hangar is a notable aero hangar site representing the geography and engineering heritage of North Carolina. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Kitty-Hawk Aero Hangar site is cataloged in the state's explorer codex as one of three signature landmarks across North Carolina."
+    },
+    "nc_kitty_hawk_dunes": {
+      "real_world_name": "Outer Banks Flight Dunes",
+      "city_region": "North Carolina",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Outer Banks Flight Dunes is a notable wind turbine array site representing the geography and engineering heritage of North Carolina. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Outer Banks Flight Dunes site is cataloged in the state's explorer codex as one of three signature landmarks across North Carolina."
+    },
+    "nc_hatteras_striped_tower": {
+      "real_world_name": "Hatteras Striped Beacon",
+      "city_region": "North Carolina",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Hatteras Striped Beacon is a notable lighthouse site representing the geography and engineering heritage of North Carolina. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Hatteras Striped Beacon site is cataloged in the state's explorer codex as one of three signature landmarks across North Carolina."
+    },
+    "nd_badlands_derrick": {
+      "real_world_name": "Badlands Energy Derrick",
+      "city_region": "North Dakota",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Badlands Energy Derrick is a notable energy derrick site representing the geography and engineering heritage of North Dakota. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Badlands Energy Derrick site is cataloged in the state's explorer codex as one of three signature landmarks across North Dakota."
+    },
+    "nd_medora_badlands_butte": {
+      "real_world_name": "Badlands Painted Butte",
+      "city_region": "North Dakota",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Badlands Painted Butte is a notable cliff monument site representing the geography and engineering heritage of North Dakota. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Badlands Painted Butte site is cataloged in the state's explorer codex as one of three signature landmarks across North Dakota."
+    },
+    "nd_garrison_dam_spill": {
+      "real_world_name": "Garrison Reservoir Dam",
+      "city_region": "North Dakota",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Garrison Reservoir Dam is a notable canyon dam site representing the geography and engineering heritage of North Dakota. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Garrison Reservoir Dam site is cataloged in the state's explorer codex as one of three signature landmarks across North Dakota."
+    },
+    "oh_launch_pad": {
+      "real_world_name": "Orbital Rocket Launch Pad",
+      "city_region": "Ohio",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Orbital Rocket Launch Pad is a notable launch pad site representing the geography and engineering heritage of Ohio. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Orbital Rocket Launch Pad site is cataloged in the state's explorer codex as one of three signature landmarks across Ohio."
+    },
+    "oh_rock_neon_pyramid": {
+      "real_world_name": "Lakefront Glass Pyramid",
+      "city_region": "Ohio",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Lakefront Glass Pyramid is a notable diamond dome site representing the geography and engineering heritage of Ohio. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Lakefront Glass Pyramid site is cataloged in the state's explorer codex as one of three signature landmarks across Ohio."
+    },
+    "oh_cedar_coaster_pier": {
+      "real_world_name": "Sandusky Coaster Pier",
+      "city_region": "Ohio",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Sandusky Coaster Pier is a notable ferris pier site representing the geography and engineering heritage of Ohio. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Sandusky Coaster Pier site is cataloged in the state's explorer codex as one of three signature landmarks across Ohio."
+    },
+    "ok_oil_windmill": {
+      "real_world_name": "Golden Oil-Field Windmill Plaza",
+      "city_region": "Oklahoma",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Golden Oil-Field Windmill Plaza is a notable oil windmill site representing the geography and engineering heritage of Oklahoma. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Golden Oil-Field Windmill Plaza site is cataloged in the state's explorer codex as one of three signature landmarks across Oklahoma."
+    },
+    "ok_route_neon_arch": {
+      "real_world_name": "Mother Road Neon Arch",
+      "city_region": "Oklahoma",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Mother Road Neon Arch is a notable neon marquee site representing the geography and engineering heritage of Oklahoma. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Mother Road Neon Arch site is cataloged in the state's explorer codex as one of three signature landmarks across Oklahoma."
+    },
+    "ok_wichita_boulder_ridge": {
+      "real_world_name": "Wichita Boulder Ridge",
+      "city_region": "Oklahoma",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Wichita Boulder Ridge is a notable radar tower site representing the geography and engineering heritage of Oklahoma. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Wichita Boulder Ridge site is cataloged in the state's explorer codex as one of three signature landmarks across Oklahoma."
+    },
+    "or_crater_overlook": {
+      "real_world_name": "Crater Lake Rim Overlook",
+      "city_region": "Oregon",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Crater Lake Rim Overlook is a notable crater overlook site representing the geography and engineering heritage of Oregon. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Crater Lake Rim Overlook site is cataloged in the state's explorer codex as one of three signature landmarks across Oregon."
+    },
+    "or_multnomah_falls_span": {
+      "real_world_name": "Multnomah Falls Bridge",
+      "city_region": "Oregon",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Multnomah Falls Bridge is a notable gorge bridge site representing the geography and engineering heritage of Oregon. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Multnomah Falls Bridge site is cataloged in the state's explorer codex as one of three signature landmarks across Oregon."
+    },
+    "or_haystack_sea_spire": {
+      "real_world_name": "Haystack Coastal Spire",
+      "city_region": "Oregon",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Haystack Coastal Spire is a notable lighthouse site representing the geography and engineering heritage of Oregon. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Haystack Coastal Spire site is cataloged in the state's explorer codex as one of three signature landmarks across Oregon."
+    },
+    "pa_foundry_bridge": {
+      "real_world_name": "Steel Blast-Furnace Foundry Bridge",
+      "city_region": "Pennsylvania",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Steel Blast-Furnace Foundry Bridge is a notable foundry bridge site representing the geography and engineering heritage of Pennsylvania. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Steel Blast-Furnace Foundry Bridge site is cataloged in the state's explorer codex as one of three signature landmarks across Pennsylvania."
+    },
+    "pa_liberty_bell_hall": {
+      "real_world_name": "Independence Bell Hall",
+      "city_region": "Pennsylvania",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Independence Bell Hall is a notable colonial spire site representing the geography and engineering heritage of Pennsylvania. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Independence Bell Hall site is cataloged in the state's explorer codex as one of three signature landmarks across Pennsylvania."
+    },
+    "pa_gettysburg_ridge_tower": {
+      "real_world_name": "Seminary Observation Tower",
+      "city_region": "Pennsylvania",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Seminary Observation Tower is a notable radar tower site representing the geography and engineering heritage of Pennsylvania. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Seminary Observation Tower site is cataloged in the state's explorer codex as one of three signature landmarks across Pennsylvania."
+    },
+    "ri_cliff_mansion": {
+      "real_world_name": "Ocean Cliff Mansion & Yacht Pier",
+      "city_region": "Rhode Island",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Ocean Cliff Mansion & Yacht Pier is a notable cliff mansion site representing the geography and engineering heritage of Rhode Island. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Ocean Cliff Mansion & Yacht Pier site is cataloged in the state's explorer codex as one of three signature landmarks across Rhode Island."
+    },
+    "ri_block_island_bluffs": {
+      "real_world_name": "Block Island Bluffs",
+      "city_region": "Rhode Island",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Block Island Bluffs is a notable lighthouse site representing the geography and engineering heritage of Rhode Island. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Block Island Bluffs site is cataloged in the state's explorer codex as one of three signature landmarks across Rhode Island."
+    },
+    "ri_newport_bay_bridge": {
+      "real_world_name": "Newport Suspension Span",
+      "city_region": "Rhode Island",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Newport Suspension Span is a notable twin tower bridge site representing the geography and engineering heritage of Rhode Island. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Newport Suspension Span site is cataloged in the state's explorer codex as one of three signature landmarks across Rhode Island."
+    },
+    "sc_harbor_battery": {
+      "real_world_name": "Palmetto Harbor Battery",
+      "city_region": "South Carolina",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Palmetto Harbor Battery is a notable harbor battery site representing the geography and engineering heritage of South Carolina. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Palmetto Harbor Battery site is cataloged in the state's explorer codex as one of three signature landmarks across South Carolina."
+    },
+    "sc_sumter_harbor_fort": {
+      "real_world_name": "Harbor Island Fort",
+      "city_region": "South Carolina",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Harbor Island Fort is a notable harbor fort site representing the geography and engineering heritage of South Carolina. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Harbor Island Fort site is cataloged in the state's explorer codex as one of three signature landmarks across South Carolina."
+    },
+    "sc_myrtle_sky_wheel": {
+      "real_world_name": "Grand Strand Sky Wheel",
+      "city_region": "South Carolina",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Grand Strand Sky Wheel is a notable ferris pier site representing the geography and engineering heritage of South Carolina. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Grand Strand Sky Wheel site is cataloged in the state's explorer codex as one of three signature landmarks across South Carolina."
+    },
+    "sd_cliff_monument": {
+      "real_world_name": "Carved Cliffside Monument",
+      "city_region": "South Dakota",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Carved Cliffside Monument is a notable cliff monument site representing the geography and engineering heritage of South Dakota. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Carved Cliffside Monument site is cataloged in the state's explorer codex as one of three signature landmarks across South Dakota."
+    },
+    "sd_badlands_wall_ridge": {
+      "real_world_name": "Badlands Eroded Wall",
+      "city_region": "South Dakota",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Badlands Eroded Wall is a notable red rock arch site representing the geography and engineering heritage of South Dakota. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Badlands Eroded Wall site is cataloged in the state's explorer codex as one of three signature landmarks across South Dakota."
+    },
+    "sd_wind_cave_shaft": {
+      "real_world_name": "Wind Cave Barometer",
+      "city_region": "South Dakota",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Wind Cave Barometer is a notable geyser basin site representing the geography and engineering heritage of South Dakota. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Wind Cave Barometer site is cataloged in the state's explorer codex as one of three signature landmarks across South Dakota."
+    },
+    "tn_music_amphitheater": {
+      "real_world_name": "Neon Music-Hall Amphitheater",
+      "city_region": "Tennessee",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Neon Music-Hall Amphitheater is a notable music amphitheater site representing the geography and engineering heritage of Tennessee. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Neon Music-Hall Amphitheater site is cataloged in the state's explorer codex as one of three signature landmarks across Tennessee."
+    },
+    "tn_smoky_clingmans_dome": {
+      "real_world_name": "Smoky Cloudtop Dome",
+      "city_region": "Tennessee",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Smoky Cloudtop Dome is a notable summit observatory site representing the geography and engineering heritage of Tennessee. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Smoky Cloudtop Dome site is cataloged in the state's explorer codex as one of three signature landmarks across Tennessee."
+    },
+    "tn_memphis_river_pyramid": {
+      "real_world_name": "Riverfront Steel Pyramid",
+      "city_region": "Tennessee",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Riverfront Steel Pyramid is a notable diamond dome site representing the geography and engineering heritage of Tennessee. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Riverfront Steel Pyramid site is cataloged in the state's explorer codex as one of three signature landmarks across Tennessee."
+    },
+    "tx_refinery_derrick": {
+      "real_world_name": "Spindletop Oil Field",
+      "city_region": "Beaumont, Texas",
+      "year_established": "1901",
+      "history_summary": "When the Lucas Gusher erupted at Spindletop Hill in January 1901, it launched the Texas oil boom and transformed the modern energy economy. Within months, hundreds of derricks crowded the hill and reshaped global fuel production.",
+      "fun_fact": "The initial gusher shot crude oil over 150 feet into the air for nine days before engineers capped it."
+    },
+    "tx_alamo_fortress": {
+      "real_world_name": "The Alamo",
+      "city_region": "San Antonio, Texas",
+      "year_established": "1744",
+      "history_summary": "Originally founded as Mission San Antonio de Valero, the stone compound became the site of a pivotal 13-day siege during the Texas Revolution in 1836. Today it stands as a preserved historic shrine in downtown San Antonio.",
+      "fun_fact": "More than 1.6 million visitors pass through the Alamo's limestone facade each year."
+    },
+    "tx_mission_control_dome": {
+      "real_world_name": "Johnson Space Center",
+      "city_region": "Houston, Texas",
+      "year_established": "1961",
+      "history_summary": "Home to NASA's historic Mission Control Center, this facility directed the Gemini, Apollo, Skylab, and Space Shuttle missions from Texas. The phrase 'Houston, Tranquility Base here' made it synonymous with human exploration beyond Earth.",
+      "fun_fact": "Mission Control's Apollo-era viewing room has been meticulously restored to look exactly as it did during the 1969 Moon landing."
+    },
+    "ut_stone_arch": {
+      "real_world_name": "Natural Red-Rock Stone Arch",
+      "city_region": "Utah",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Natural Red-Rock Stone Arch is a notable red rock arch site representing the geography and engineering heritage of Utah. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Natural Red-Rock Stone Arch site is cataloged in the state's explorer codex as one of three signature landmarks across Utah."
+    },
+    "ut_bryce_hoodoo_bowl": {
+      "real_world_name": "Bryce Hoodoo Amphitheater",
+      "city_region": "Utah",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Bryce Hoodoo Amphitheater is a notable red rock arch site representing the geography and engineering heritage of Utah. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Bryce Hoodoo Amphitheater site is cataloged in the state's explorer codex as one of three signature landmarks across Utah."
+    },
+    "ut_bonneville_salt_flats": {
+      "real_world_name": "Bonneville Salt Track",
+      "city_region": "Utah",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Bonneville Salt Track is a notable speedway oval site representing the geography and engineering heritage of Utah. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Bonneville Salt Track site is cataloged in the state's explorer codex as one of three signature landmarks across Utah."
+    },
+    "vt_covered_bridge": {
+      "real_world_name": "Covered Bridge & Maple Bio-Tower",
+      "city_region": "Vermont",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Covered Bridge & Maple Bio-Tower is a notable covered bridge site representing the geography and engineering heritage of Vermont. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Covered Bridge & Maple Bio-Tower site is cataloged in the state's explorer codex as one of three signature landmarks across Vermont."
+    },
+    "vt_champlain_ferry_dock": {
+      "real_world_name": "Champlain Lake Dock",
+      "city_region": "Vermont",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Champlain Lake Dock is a notable riverboat dock site representing the geography and engineering heritage of Vermont. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Champlain Lake Dock site is cataloged in the state's explorer codex as one of three signature landmarks across Vermont."
+    },
+    "vt_mansfield_ridge_mast": {
+      "real_world_name": "Mansfield Ridge Mast",
+      "city_region": "Vermont",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Mansfield Ridge Mast is a notable radar tower site representing the geography and engineering heritage of Vermont. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Mansfield Ridge Mast site is cataloged in the state's explorer codex as one of three signature landmarks across Vermont."
+    },
+    "va_naval_drydock": {
+      "real_world_name": "Naval Shipyard Drydock",
+      "city_region": "Virginia",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Naval Shipyard Drydock is a notable naval drydock site representing the geography and engineering heritage of Virginia. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Naval Shipyard Drydock site is cataloged in the state's explorer codex as one of three signature landmarks across Virginia."
+    },
+    "va_shenandoah_sky_pass": {
+      "real_world_name": "Shenandoah Sky Pass",
+      "city_region": "Virginia",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Shenandoah Sky Pass is a notable gorge bridge site representing the geography and engineering heritage of Virginia. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Shenandoah Sky Pass site is cataloged in the state's explorer codex as one of three signature landmarks across Virginia."
+    },
+    "va_monticello_dome_hall": {
+      "real_world_name": "Charlottesville Dome",
+      "city_region": "Virginia",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Charlottesville Dome is a notable colonial spire site representing the geography and engineering heritage of Virginia. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Charlottesville Dome site is cataloged in the state's explorer codex as one of three signature landmarks across Virginia."
+    },
+    "wa_space_needle": {
+      "real_world_name": "Space-Needle Spire & Volcano Peak",
+      "city_region": "Washington",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Space-Needle Spire & Volcano Peak is a notable space needle site representing the geography and engineering heritage of Washington. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Space-Needle Spire & Volcano Peak site is cataloged in the state's explorer codex as one of three signature landmarks across Washington."
+    },
+    "wa_rainier_glacier_camp": {
+      "real_world_name": "Rainier Glacier Camp",
+      "city_region": "Washington",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Rainier Glacier Camp is a notable glacier overlook site representing the geography and engineering heritage of Washington. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Rainier Glacier Camp site is cataloged in the state's explorer codex as one of three signature landmarks across Washington."
+    },
+    "wa_grand_coulee_dam": {
+      "real_world_name": "Grand Coulee Mega-Dam",
+      "city_region": "Washington",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Grand Coulee Mega-Dam is a notable canyon dam site representing the geography and engineering heritage of Washington. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Grand Coulee Mega-Dam site is cataloged in the state's explorer codex as one of three signature landmarks across Washington."
+    },
+    "wv_gorge_bridge": {
+      "real_world_name": "New-River Gorge Arch Bridge & Mine Headframe",
+      "city_region": "West Virginia",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "New-River Gorge Arch Bridge & Mine Headframe is a notable gorge bridge site representing the geography and engineering heritage of West Virginia. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The New-River Gorge Arch Bridge & Mine Headframe site is cataloged in the state's explorer codex as one of three signature landmarks across West Virginia."
+    },
+    "wv_seneca_rocks_spire": {
+      "real_world_name": "Seneca Twin Spires",
+      "city_region": "West Virginia",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Seneca Twin Spires is a notable cliff monument site representing the geography and engineering heritage of West Virginia. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Seneca Twin Spires site is cataloged in the state's explorer codex as one of three signature landmarks across West Virginia."
+    },
+    "wv_green_bank_dish": {
+      "real_world_name": "Green Bank Quiet Dish",
+      "city_region": "West Virginia",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Green Bank Quiet Dish is a notable dish array site representing the geography and engineering heritage of West Virginia. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Green Bank Quiet Dish site is cataloged in the state's explorer codex as one of three signature landmarks across West Virginia."
+    },
+    "wi_cheese_dome": {
+      "real_world_name": "Lakeside Cheese-Dome Stadium",
+      "city_region": "Wisconsin",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Lakeside Cheese-Dome Stadium is a notable cheese dome site representing the geography and engineering heritage of Wisconsin. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Lakeside Cheese-Dome Stadium site is cataloged in the state's explorer codex as one of three signature landmarks across Wisconsin."
+    },
+    "wi_apostle_sea_caves": {
+      "real_world_name": "Apostle Sea Caves",
+      "city_region": "Wisconsin",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Apostle Sea Caves is a notable glacier overlook site representing the geography and engineering heritage of Wisconsin. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Apostle Sea Caves site is cataloged in the state's explorer codex as one of three signature landmarks across Wisconsin."
+    },
+    "wi_dells_sandstone_gorge": {
+      "real_world_name": "Dells Sandstone Gorge",
+      "city_region": "Wisconsin",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Dells Sandstone Gorge is a notable gorge bridge site representing the geography and engineering heritage of Wisconsin. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Dells Sandstone Gorge site is cataloged in the state's explorer codex as one of three signature landmarks across Wisconsin."
+    },
+    "wy_geyser_basin": {
+      "real_world_name": "Steaming Geyser Basin & Boardwalk",
+      "city_region": "Wyoming",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Steaming Geyser Basin & Boardwalk is a notable geyser basin site representing the geography and engineering heritage of Wyoming. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Steaming Geyser Basin & Boardwalk site is cataloged in the state's explorer codex as one of three signature landmarks across Wyoming."
+    },
+    "wy_devils_tower_monolith": {
+      "real_world_name": "Devils Basalt Monolith",
+      "city_region": "Wyoming",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Devils Basalt Monolith is a notable cliff monument site representing the geography and engineering heritage of Wyoming. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Devils Basalt Monolith site is cataloged in the state's explorer codex as one of three signature landmarks across Wyoming."
+    },
+    "wy_grand_teton_spire": {
+      "real_world_name": "Teton Alpine Spire",
+      "city_region": "Wyoming",
+      "year_established": "Historic / Natural Landmark",
+      "history_summary": "Teton Alpine Spire is a notable summit observatory site representing the geography and engineering heritage of Wyoming. It has long served as a regional waypoint, drawing visitors for its distinctive silhouette and local significance.",
+      "fun_fact": "The Teton Alpine Spire site is cataloged in the state's explorer codex as one of three signature landmarks across Wyoming."
+    }
+  }
+}

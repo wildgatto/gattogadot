@@ -1,0 +1,31 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/interactable_object.gd" id="1_interact"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_terminal"]
+size = Vector3(1.0, 1.8, 0.8)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_terminal"]
+albedo_color = Color(0.18, 0.24, 0.3, 1)
+metallic = 0.5
+roughness = 0.35
+
+[sub_resource type="BoxMesh" id="BoxMesh_terminal"]
+material = SubResource("StandardMaterial3D_terminal")
+size = Vector3(1.0, 1.8, 0.8)
+
+[node name="BunkerTerminal" type="StaticBody3D"]
+script = ExtResource("1_interact")
+object_id = "nexus_terminal"
+tags = PackedStringArray("nexus", "terminal", "travel")
+display_name = "OmniSynergy Nexus Uplink"
+action_verb = "Access"
+inspect_message = "Nexus Uplink online. Ready for unauthorized sector travel."
+is_locked = false
+opens_nexus_terminal = true
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("BoxShape3D_terminal")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="."]
+mesh = SubResource("BoxMesh_terminal")

@@ -1,0 +1,94 @@
+{
+  "id": "base:thermal_runaway",
+  "title": "Thermal Runaway",
+  "missions": [
+    {
+      "id": "tr_m1_deep_freeze",
+      "title": "Deep Freeze",
+      "alignment_flag": "cryo_saboteur",
+      "reward_xp": 220,
+      "voiceover_start": "OmniSynergy's cooling servers are humming in the Cryo Server Tundra. Go introduce them to aggressive frostbite.",
+      "voiceover_complete": "Servers frozen solid. That counts as 'cold storage,' right?",
+      "objectives": [
+        {
+          "id": "visit_cryo",
+          "label": "Enter Cryo Server Tundra",
+          "event": "sector_visited",
+          "biome_id": "cryo_server_tundra",
+          "count": 1
+        },
+        {
+          "id": "cryo_kills",
+          "label": "Cryo-Eliminate Units",
+          "event": "elemental_kill",
+          "element": "CRYO",
+          "count": 3
+        }
+      ]
+    },
+    {
+      "id": "tr_m2_meltdown",
+      "title": "Foundry Meltdown",
+      "alignment_flag": "thermal_spike",
+      "reward_xp": 280,
+      "voiceover_start": "Now swing to the opposite extreme. Visit the Volcanic Foundry and cook some hardware with Incendiary or Corrosive fire.",
+      "voiceover_complete": "Foundry sensors just gave up and displayed a tiny shrugging emoji.",
+      "objectives": [
+        {
+          "id": "visit_volcano",
+          "label": "Enter Volcanic Foundry",
+          "event": "sector_visited",
+          "biome_id": "volcanic_foundry",
+          "count": 1
+        },
+        {
+          "id": "inc_kills",
+          "label": "Incendiary Kills",
+          "event": "elemental_kill",
+          "element": "INCENDIARY",
+          "count": 2
+        },
+        {
+          "id": "cor_kills",
+          "label": "Corrosive Kills",
+          "event": "elemental_kill",
+          "element": "CORROSIVE",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "id": "tr_m3_uplink_defense",
+      "title": "Broadcast Override",
+      "alignment_flag": "grid_hijacker",
+      "reward_xp": 350,
+      "voiceover_start": "Hold the broadcast ring for 20 seconds while I upload a very rude thermostat patch to the corporate grid.",
+      "voiceover_complete": "Upload complete. Every executive office is now alternating between sauna and glacier.",
+      "objectives": [
+        {
+          "id": "hold_uplink",
+          "label": "Hold Uplink Zone (20s)",
+          "event": "hold_zone",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "tr_m4_encore_override",
+      "title": "Encore Protocol",
+      "alignment_flag": "thermal_mastermind",
+      "reward_xp": 700,
+      "voiceover_start": "OmniSynergy's Juggernaut wants a rematch. Trigger the Encore Kiosk and clear a Tier-2 Simulation Encore.",
+      "voiceover_complete": "Thermal Runaway complete. You officially have a higher threat rating than their quarterly earnings call.",
+      "objectives": [
+        {
+          "id": "encore_t2",
+          "label": "Clear Tier-2 Encore Boss",
+          "event": "encore_clear",
+          "min_tier": 2,
+          "count": 1
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="BiomeProfile" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://core/world/biome_profile.gd" id="1_biome"]
+
+[resource]
+script = ExtResource("1_biome")
+biome_id = "base:orbital_scrapyard"
+display_name = "Orbital Scrapyard"
+ground_color = Color(0.48, 0.54, 0.62, 1)
+prop_color = Color(0.28, 0.34, 0.42, 1)
+accent_color = Color(0.35, 0.78, 1.0, 1)
+sky_top_color = Color(0.08, 0.14, 0.24, 1)
+sky_horizon_color = Color(0.42, 0.54, 0.68, 1)
+fog_color = Color(0.38, 0.48, 0.6, 1)
+fog_density = 0.0012
+volumetric_fog_density = 0.003
+terrain_amplitude = 5.4
+noise_frequency = 0.022
+prop_count = 135
+grapple_tower_count = 9
+supply_crate_count = 6
+hdri_path = "res://packs/base_campaign/assets/environments/hdri/syferfontein_0d_clear_puresky_2k.exr"
+terrain_albedo_path = "res://packs/base_campaign/assets/textures/terrain/snow_02_diff_2k.jpg"
+terrain_normal_path = "res://packs/base_campaign/assets/textures/terrain/snow_02_nor_gl_2k.jpg"
+terrain_rough_path = "res://packs/base_campaign/assets/textures/terrain/snow_02_rough_2k.jpg"
+terrain_uv_scale = 0.11

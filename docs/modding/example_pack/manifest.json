@@ -1,0 +1,21 @@
+{
+  "id": "example_pack",
+  "name": "Example Community Sector Pack",
+  "version": "1.0.0",
+  "author": "Community Creator",
+  "description": "Minimal template pack demonstrating a custom campaign and weapon part table.",
+  "biomes": [],
+  "maps": [],
+  "loot_tables": [
+    {
+      "id": "example_pack:weapon_parts",
+      "resource_path": "res://packs/example_pack/loot/sample_weapon_parts.json"
+    }
+  ],
+  "campaigns": [
+    {
+      "id": "example_pack:sample_mission",
+      "resource_path": "res://packs/example_pack/campaigns/sample_mission.json"
+    }
+  ]
+}

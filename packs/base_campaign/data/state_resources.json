@@ -1,0 +1,452 @@
+{
+  "AL": {
+    "state_name": "Alabama",
+    "short_resource": "Iron Ore",
+    "resources": "Iron Ore, Limestone & Coal Seams",
+    "resource_color": "#FF6633",
+    "megacorp": "NullForge",
+    "site_name": "Red Mountain Extraction Pit",
+    "flavor": "Automated strip-drills carving hematite veins out of the Appalachian foothills."
+  },
+  "AK": {
+    "state_name": "Alaska",
+    "short_resource": "Arctic Crude",
+    "resources": "Arctic Crude, Rare Earths & Glacial Ice",
+    "resource_color": "#88F4FF",
+    "megacorp": "OmniSynergy Dynamics",
+    "site_name": "North Slope Cryo-Derrick",
+    "flavor": "Heated siphon towers melting ancient permafrost to pump crude and rare-earth brine."
+  },
+  "AZ": {
+    "state_name": "Arizona",
+    "short_resource": "Copper",
+    "resources": "Copper, Potash & Solar Quartz",
+    "resource_color": "#FF7733",
+    "megacorp": "NullForge",
+    "site_name": "Sonoran Porphyry Pit",
+    "flavor": "Sun-baked terrace rigs leaching blister copper from canyon walls."
+  },
+  "AR": {
+    "state_name": "Arkansas",
+    "short_resource": "Crater Diamonds",
+    "resources": "Crater Diamonds & Bauxite",
+    "resource_color": "#AAEEFF",
+    "megacorp": "VektorCore",
+    "site_name": "Murfreesboro Kimberlite Bore",
+    "flavor": "High-pressure water cannons exposing industrial diamond and bauxite beds."
+  },
+  "CA": {
+    "state_name": "California",
+    "short_resource": "Lithium Brine",
+    "resources": "Lithium Brine & Geothermal Silicon",
+    "resource_color": "#FFD700",
+    "megacorp": "OmniSynergy Dynamics",
+    "site_name": "Salton Thermal Evaporation Array",
+    "flavor": "Sub-surface heat wells drawing battery-grade lithium brine from fractured fault lines."
+  },
+  "CO": {
+    "state_name": "Colorado",
+    "short_resource": "Molybdenum",
+    "resources": "Molybdenum, Gold & Alpine Freshwater",
+    "resource_color": "#66E0FF",
+    "megacorp": "VektorCore",
+    "site_name": "Front Range High-Altitude Siphon",
+    "flavor": "Glacier-melt conduits diverting alpine water and hard-rock alloys down-slope."
+  },
+  "CT": {
+    "state_name": "Connecticut",
+    "short_resource": "Feldspar",
+    "resources": "Feldspar, Quartz & Tidal Hydro",
+    "resource_color": "#44CCEE",
+    "megacorp": "OmniSynergy Dynamics",
+    "site_name": "Soundside Pegmatite Quarry",
+    "flavor": "Precision laser-cutters harvesting optical quartz from coastal granite ridges."
+  },
+  "DE": {
+    "state_name": "Delaware",
+    "short_resource": "Coastal Sand",
+    "resources": "Ilmenite Sand & Tidal Minerals",
+    "resource_color": "#66EECC",
+    "megacorp": "VektorCore",
+    "site_name": "Capes Dredge Station",
+    "flavor": "Amphibious vacuums skimming titanium-bearing mineral sands from the bay shelf."
+  },
+  "FL": {
+    "state_name": "Florida",
+    "short_resource": "Phosphate",
+    "resources": "Phosphate & Coastal Bio-Minerals",
+    "resource_color": "#00F0FF",
+    "megacorp": "OmniSynergy Dynamics",
+    "site_name": "Bone Valley Dragline Sector",
+    "flavor": "Glowing extraction spires draining phosphate beds and coastal aquifer bio-minerals."
+  },
+  "GA": {
+    "state_name": "Georgia",
+    "short_resource": "Kaolin",
+    "resources": "Kaolin Clay, Granite & Barite",
+    "resource_color": "#FFDD99",
+    "megacorp": "NullForge",
+    "site_name": "Piedmont White-Clay Basin",
+    "flavor": "Hydraulic harvesters piping ultra-pure kaolin slurry into orbital tankers."
+  },
+  "HI": {
+    "state_name": "Hawaii",
+    "short_resource": "Volcanic Basalt",
+    "resources": "Volcanic Basalt & Geothermal Magma",
+    "resource_color": "#FF3300",
+    "megacorp": "NullForge",
+    "site_name": "Caldera Thermal Tap",
+    "flavor": "Magma-cooled collector pylons siphoning raw geothermal flux from fresh basalt."
+  },
+  "ID": {
+    "state_name": "Idaho",
+    "short_resource": "Silver Ore",
+    "resources": "Silver, Phosphate & Cobalt",
+    "resource_color": "#C0D8FF",
+    "megacorp": "VektorCore",
+    "site_name": "Coeur d'Alene Deep Shaft",
+    "flavor": "Autonomous shaft-crawlers stripping silver and cobalt from granite veins."
+  },
+  "IL": {
+    "state_name": "Illinois",
+    "short_resource": "Silica Sand",
+    "resources": "Silica Sand, Coal & Aquifer Water",
+    "resource_color": "#EEDD55",
+    "megacorp": "OmniSynergy Dynamics",
+    "site_name": "Prairie Basin Frac-Core",
+    "flavor": "Industrial crushers refining high-purity silica sand beneath the central plains."
+  },
+  "IN": {
+    "state_name": "Indiana",
+    "short_resource": "Limestone",
+    "resources": "Indiana Limestone, Coal & Gypsum",
+    "resource_color": "#D8C8AA",
+    "megacorp": "NullForge",
+    "site_name": "Bedford Quarry Array",
+    "flavor": "Monolithic slab-cutters carving structural limestone blocks for orbital frames."
+  },
+  "IA": {
+    "state_name": "Iowa",
+    "short_resource": "Bio-Grain Topsoil",
+    "resources": "Bio-Grain Topsoil & Aquifer Water",
+    "resource_color": "#EEDD33",
+    "megacorp": "OmniSynergy Dynamics",
+    "site_name": "Heartland Nutrient Siphon",
+    "flavor": "Wide-beam harvesters stripping fertile black topsoil and deep aquifer moisture."
+  },
+  "KS": {
+    "state_name": "Kansas",
+    "short_resource": "Helium & Topsoil",
+    "resources": "Bio-Grain Topsoil, Helium & Aquifer Water",
+    "resource_color": "#EEDD33",
+    "megacorp": "VektorCore",
+    "site_name": "Ogallala Extraction Rig",
+    "flavor": "Deep-bore pumps drawing pressurized helium pockets and fossil groundwater."
+  },
+  "KY": {
+    "state_name": "Kentucky",
+    "short_resource": "Bituminous Coal",
+    "resources": "Coal, Fluorspar & Limestone",
+    "resource_color": "#FF6622",
+    "megacorp": "NullForge",
+    "site_name": "Cumberland Seam Strip-Site",
+    "flavor": "Heavy rotary excavators chewing through dark bituminous coal ridges."
+  },
+  "LA": {
+    "state_name": "Louisiana",
+    "short_resource": "Offshore Oil",
+    "resources": "Offshore Oil & Bayou Salt Domes",
+    "resource_color": "#CC66FF",
+    "megacorp": "OmniSynergy Dynamics",
+    "site_name": "Pelican Salt-Dome Derrick",
+    "flavor": "Elevated swamp rigs tapping pressurized hydrocarbon domes beneath the bayou."
+  },
+  "ME": {
+    "state_name": "Maine",
+    "short_resource": "Granite & Timber",
+    "resources": "Granite, Timber & Cold-Water Biomass",
+    "resource_color": "#33BBAA",
+    "megacorp": "VektorCore",
+    "site_name": "Acadia Biomass Pier",
+    "flavor": "Coastal harvesters hauling cold-water kelp biomass and quarried granite."
+  },
+  "MD": {
+    "state_name": "Maryland",
+    "short_resource": "Bay Silica",
+    "resources": "Bay Silica, Coal & Tidal Biomass",
+    "resource_color": "#33CCFF",
+    "megacorp": "OmniSynergy Dynamics",
+    "site_name": "Chesapeake Dredge Node",
+    "flavor": "Automated barges filtering mineral silt and biomass from tidal channels."
+  },
+  "MA": {
+    "state_name": "Massachusetts",
+    "short_resource": "Granite & Hydro",
+    "resources": "Granite, Glacial Sand & Tidal Power",
+    "resource_color": "#44D4FF",
+    "megacorp": "VektorCore",
+    "site_name": "Harbor Relay Extraction Dock",
+    "flavor": "Relay pylons siphoning tidal kinetic charge alongside crushed bedrock."
+  },
+  "MI": {
+    "state_name": "Michigan",
+    "short_resource": "Copper & Freshwater",
+    "resources": "Copper, Iron Ore & Great Lakes Freshwater",
+    "resource_color": "#44AAFF",
+    "megacorp": "NullForge",
+    "site_name": "Keweenaw Copper Intake",
+    "flavor": "Lakefront siphon towers draining pure freshwater and native copper veins."
+  },
+  "MN": {
+    "state_name": "Minnesota",
+    "short_resource": "Mesabi Iron Ore",
+    "resources": "Mesabi Iron Ore & Great Lakes Freshwater",
+    "resource_color": "#44AAFF",
+    "megacorp": "NullForge",
+    "site_name": "Mesabi Range Open Pit",
+    "flavor": "Tiered magnet-cranes ripping taconite iron ore from northern lake basins."
+  },
+  "MS": {
+    "state_name": "Mississippi",
+    "short_resource": "Delta Timber",
+    "resources": "Lignite, Natural Gas & Delta Timber",
+    "resource_color": "#AA88EE",
+    "megacorp": "OmniSynergy Dynamics",
+    "site_name": "Delta Gas Manifold",
+    "flavor": "Swamp-line compressors routing natural gas and lignite slurry off-world."
+  },
+  "MO": {
+    "state_name": "Missouri",
+    "short_resource": "Lead & Zinc",
+    "resources": "Lead, Zinc & Limestone",
+    "resource_color": "#99BBEE",
+    "megacorp": "NullForge",
+    "site_name": "Ozark Viburnum Shaft",
+    "flavor": "Subterranean haulers exporting high-density lead shielding from dolomite caves."
+  },
+  "MT": {
+    "state_name": "Montana",
+    "short_resource": "Copper & Palladium",
+    "resources": "Copper, Palladium & Coal",
+    "resource_color": "#66DDEE",
+    "megacorp": "VektorCore",
+    "site_name": "Butte Rim Extraction Basin",
+    "flavor": "High-altitude drones extracting platinum-group catalysts from exposed scree."
+  },
+  "NE": {
+    "state_name": "Nebraska",
+    "short_resource": "Aquifer Water",
+    "resources": "Bio-Grain Topsoil & Aquifer Water",
+    "resource_color": "#EEDD33",
+    "megacorp": "OmniSynergy Dynamics",
+    "site_name": "Sandhills Aquifer Tap",
+    "flavor": "Deep turbine wells pulling fossil freshwater from the Ogallala sheet."
+  },
+  "NV": {
+    "state_name": "Nevada",
+    "short_resource": "Silver & Lithium",
+    "resources": "Silver, Gold & Lithium",
+    "resource_color": "#FF33CC",
+    "megacorp": "VektorCore",
+    "site_name": "Silver Peak Brine Flats",
+    "flavor": "Neon-lit desert rigs vaporizing mineral flats for gold and lithium salts."
+  },
+  "NH": {
+    "state_name": "New Hampshire",
+    "short_resource": "White Granite",
+    "resources": "Granite, Mica & Alpine Timber",
+    "resource_color": "#55DDBB",
+    "megacorp": "NullForge",
+    "site_name": "White Mountain Quarry",
+    "flavor": "Saw-drones slicing dense structural granite and insulating mica sheets."
+  },
+  "NJ": {
+    "state_name": "New Jersey",
+    "short_resource": "Zinc & Greensand",
+    "resources": "Zinc, Greensand Marl & Industrial Silica",
+    "resource_color": "#33EE99",
+    "megacorp": "OmniSynergy Dynamics",
+    "site_name": "Pine Barrens Silica Siphon",
+    "flavor": "Refinery skimmers processing coastal greensand and specialty glass silica."
+  },
+  "NM": {
+    "state_name": "New Mexico",
+    "short_resource": "Potash & Copper",
+    "resources": "Potash, Copper & Uranium Salts",
+    "resource_color": "#FF7733",
+    "megacorp": "NullForge",
+    "site_name": "Permian Potash Bore",
+    "flavor": "Arid extraction spires hauling potash and heavy-metal ores from red mesas."
+  },
+  "NY": {
+    "state_name": "New York",
+    "short_resource": "Garnet & Salt",
+    "resources": "Garnet, Rock Salt & Hydro-Power",
+    "resource_color": "#00D4FF",
+    "megacorp": "OmniSynergy Dynamics",
+    "site_name": "Empire Conduit Sub-Vault",
+    "flavor": "Urban siphon arrays tapping deep salt caverns and hydro transmission lines."
+  },
+  "NC": {
+    "state_name": "North Carolina",
+    "short_resource": "Spodumene Lithium",
+    "resources": "Spodumene Lithium, Phosphate & Quartz",
+    "resource_color": "#33FFAA",
+    "megacorp": "VektorCore",
+    "site_name": "Kings Mountain Lithium Cut",
+    "flavor": "Precision rock-splitters mining hard-rock spodumene crystals from piedmont ridges."
+  },
+  "ND": {
+    "state_name": "North Dakota",
+    "short_resource": "Shale Oil",
+    "resources": "Shale Oil, Lignite & Potash",
+    "resource_color": "#FFAA33",
+    "megacorp": "OmniSynergy Dynamics",
+    "site_name": "Bakken Flare Rig",
+    "flavor": "Hydraulic pump-jacks pulling light sweet crude out of frozen shale beds."
+  },
+  "OH": {
+    "state_name": "Ohio",
+    "short_resource": "Rock Salt & Gas",
+    "resources": "Rock Salt, Natural Gas & Sandstone",
+    "resource_color": "#66BBFF",
+    "megacorp": "NullForge",
+    "site_name": "Erie Salt-Cavern Pump",
+    "flavor": "Under-lake mining rigs cutting halite veins and tapping shale gas."
+  },
+  "OK": {
+    "state_name": "Oklahoma",
+    "short_resource": "Crude & Helium",
+    "resources": "Crude Petroleum, Helium & Gypsum",
+    "resource_color": "#FF9900",
+    "megacorp": "OmniSynergy Dynamics",
+    "site_name": "Anadarko Pump Yard",
+    "flavor": "Dense derrick clusters draining crude oil and inert gas reserves."
+  },
+  "OR": {
+    "state_name": "Oregon",
+    "short_resource": "Timber & Hydro",
+    "resources": "Timber & Hydro-Geothermal Energy",
+    "resource_color": "#22DD88",
+    "megacorp": "VektorCore",
+    "site_name": "Cascade Geothermal Tap",
+    "flavor": "Mist-shrouded turbines drawing steam energy alongside old-growth cellulose."
+  },
+  "PA": {
+    "state_name": "Pennsylvania",
+    "short_resource": "Coal & Natural Gas",
+    "resources": "Anthracite Coal, Natural Gas & Iron Ore",
+    "resource_color": "#FF5522",
+    "megacorp": "NullForge",
+    "site_name": "Allegheny Anthracite Pit",
+    "flavor": "Soot-darkened rigs crushing anthracite coal and flaring Marcellus shale gas."
+  },
+  "RI": {
+    "state_name": "Rhode Island",
+    "short_resource": "Coastal Granite",
+    "resources": "Granite, Sand & Tidal Flux",
+    "resource_color": "#44DDEE",
+    "megacorp": "VektorCore",
+    "site_name": "Narragansett Tidal Array",
+    "flavor": "Compact buoy-extractors harvesting marine kinetic charge and granite aggregate."
+  },
+  "SC": {
+    "state_name": "South Carolina",
+    "short_resource": "Monazite & Clay",
+    "resources": "Kaolin, Granite & Rare-Earth Sands",
+    "resource_color": "#FFCC55",
+    "megacorp": "OmniSynergy Dynamics",
+    "site_name": "Lowcountry Mineral Dredge",
+    "flavor": "Coastal separators sorting rare-earth monazite grains from barrier sands."
+  },
+  "SD": {
+    "state_name": "South Dakota",
+    "short_resource": "Gold & Quartz",
+    "resources": "Gold, Silver & Rose Quartz",
+    "resource_color": "#FFDD44",
+    "megacorp": "VektorCore",
+    "site_name": "Black Hills Deep Cut",
+    "flavor": "Bore-crawlers cutting deep into gold-bearing schist formations."
+  },
+  "TN": {
+    "state_name": "Tennessee",
+    "short_resource": "Zinc & Ball Clay",
+    "resources": "Zinc, Ball Clay & Marble",
+    "resource_color": "#FF8844",
+    "megacorp": "NullForge",
+    "site_name": "Smoky Valley Zinc Shaft",
+    "flavor": "Reinforced extractors hauling sphalerite zinc ore from misty valley floors."
+  },
+  "TX": {
+    "state_name": "Texas",
+    "short_resource": "Crude Petroleum",
+    "resources": "Crude Petroleum & Helium",
+    "resource_color": "#FF9900",
+    "megacorp": "OmniSynergy Dynamics",
+    "site_name": "Permian Basin Overlord Rig",
+    "flavor": "Colossal pump-towers draining crude petroleum and pressurized helium reserves."
+  },
+  "UT": {
+    "state_name": "Utah",
+    "short_resource": "Potash & Copper",
+    "resources": "Copper, Potash & Solar Quartz",
+    "resource_color": "#FF7733",
+    "megacorp": "NullForge",
+    "site_name": "Bingham Canyon Terraces",
+    "flavor": "Step-walled excavation lasers stripping copper and crimson potash salts."
+  },
+  "VT": {
+    "state_name": "Vermont",
+    "short_resource": "Marble & Slate",
+    "resources": "Marble, Slate & Alpine Timber",
+    "resource_color": "#33CC99",
+    "megacorp": "VektorCore",
+    "site_name": "Green Mountain Quarry",
+    "flavor": "Low-profile cutters slicing veined marble and dense roofing slate."
+  },
+  "VA": {
+    "state_name": "Virginia",
+    "short_resource": "Titanium & Coal",
+    "resources": "Coal, Titanium Sands & Granite",
+    "resource_color": "#FF6633",
+    "megacorp": "NullForge",
+    "site_name": "Blue Ridge Ridge-Cut",
+    "flavor": "Heavy extraction arms stripping coal seams and titanium-rich piedmont sands."
+  },
+  "WA": {
+    "state_name": "Washington",
+    "short_resource": "Hydro & Timber",
+    "resources": "Timber & Hydro-Geothermal Energy",
+    "resource_color": "#22DD88",
+    "megacorp": "OmniSynergy Dynamics",
+    "site_name": "Columbia Hydro-Tap Foundry",
+    "flavor": "Steam-vented siphon towers diverting hydroelectric and geothermal flux."
+  },
+  "WV": {
+    "state_name": "West Virginia",
+    "short_resource": "Coal & Gas",
+    "resources": "Coal, Natural Gas & Iron Ore",
+    "resource_color": "#FF5522",
+    "megacorp": "NullForge",
+    "site_name": "Appalachian Ridge Strip-Site",
+    "flavor": "Automated ridge-levelers carving coal seams and shale gas pockets."
+  },
+  "WI": {
+    "state_name": "Wisconsin",
+    "short_resource": "Silica & Iron",
+    "resources": "Silica Sand, Iron Ore & Freshwater",
+    "resource_color": "#44AAFF",
+    "megacorp": "VektorCore",
+    "site_name": "Driftless Silica Array",
+    "flavor": "Conveyor rigs loading crystalline frac-sand and freshwater tankers."
+  },
+  "WY": {
+    "state_name": "Wyoming",
+    "short_resource": "Coal & Trona",
+    "resources": "Coal, Natural Gas & Trona Soda Ash",
+    "resource_color": "#FF5522",
+    "megacorp": "NullForge",
+    "site_name": "Powder River Basin Cut",
+    "flavor": "Horizon-spanning strip rigs excavating coal and trona mineral beds."
+  }
+}
